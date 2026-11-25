@@ -1826,6 +1826,17 @@
       ]
     },
     {
+      "id": "R-SESS-VER",
+      "title": "Site version stamp: a stored session from before the stamp or from an older version is dropped with a bilingual sign-in-again note (the photo-upload failure), a current session is kept, expireSession clears and tells, and every shared script tag carries ?v= equal to the site version",
+      "status": "active",
+      "owner": "refactor-2026-11",
+      "cmd": [
+        "node",
+        "tests/test_session_version.js",
+        "../.."
+      ]
+    },
+    {
       "id": "R-P25-B",
       "title": "Phase 2.5 B: teacher separation, generated from the routers: two real teachers (math, programming) with assistants, students, groups, payments, lessons, files and answers; every targeted action on the other teacher's things is Not authorized (token, session, assistant; both directions) with an own-things control; filtered lists never mention the other teacher; owner-only and unlisted actions refused; the owner unchanged; assistants and templates by hand; a teacher cannot turn another teacher's student into his assistant",
       "status": "active",

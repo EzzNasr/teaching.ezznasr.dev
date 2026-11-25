@@ -30,6 +30,12 @@ from _hermetic import seal   # no request leaves the machine (an outside load us
 HERE = os.path.dirname(os.path.abspath(__file__))
 QM = os.path.dirname(HERE)                                   # tools/quiz-maker-v2
 SITE_ROOT = os.path.abspath(os.path.join(QM, "..", ".."))    # the repo
+import re as _re
+with open(os.path.join(SITE_ROOT, "assets", "auth.js"), encoding="utf-8") as _f:
+    SESSION_V = int(_re.search(r"var SITE_VERSION = (\d+);", _f.read()).group(1))   # sessions are stamped with this
+def stamped(session):
+    return dict(session, site_v=session.get("site_v", SESSION_V))
+
 CODE_GS = os.path.join(QM, "apps_script", "Code.gs")
 
 
@@ -112,7 +118,7 @@ def page_html(kind, slot_html=None, scripts=True):
         extra = '<script type="application/json" id="quiz-data">{"subject":"zz","lesson":"step3"}</script><div id="quiz-root"></div>'
     if kind == "assignment":
         extra = '<div id="assign-root" data-subject="zz" data-lesson="step3"></div>'
-    tags = '<script src="/assets/auth.js"></script><script src="/assets/video.js"></script>' if scripts else ""
+    tags = '<script src="/assets/auth.js?v=20261125"></script><script src="/assets/video.js"></script>' if scripts else ""
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>t</title>'
         '<link rel="stylesheet" href="/assets/base.css"></head><body><main><div class="wrap">'
@@ -146,7 +152,7 @@ class Site:
         if session:
             self.ctx.add_init_script(
                 "try{if(!localStorage.getItem('teaching_session'))localStorage.setItem('teaching_session', %s)}catch(e){}"
-                % json.dumps(json.dumps(session))
+                % json.dumps(json.dumps(stamped(session)))
             )
         self.page = self.ctx.new_page()
         self.page.set_default_timeout(7000)

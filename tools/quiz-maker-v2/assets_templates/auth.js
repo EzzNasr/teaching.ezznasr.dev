@@ -46,6 +46,14 @@
   "use strict";
 
   var SESSION_KEY = "teaching_session";
+  // SITE VERSION STAMP. Every saved session carries the site version it was made under (site_v).
+  // A session older than MIN_SESSION_VERSION (or with no stamp) is dropped on read and the person
+  // is asked to sign in again - instead of failing silently on a photo upload with a token the
+  // server no longer accepts. Raise both numbers (and the ?v= on the shared <script> tags, which
+  // must equal SITE_VERSION - test R-SESS-VER) whenever sessions must be renewed.
+  var SITE_VERSION = 20261125;
+  var MIN_SESSION_VERSION = 20261125;
+  var NOTICE_KEY = "teaching_session_notice";
   var DRIVE_ENDPOINT = "{{DRIVE_ENDPOINT}}";
 
   // Handasa logo + name on top of every sign-in screen (modal and inline gate).
@@ -265,6 +273,7 @@
       // must read role, never infer it from is_admin alone. A reply or cached session from
       // before roles existed has none: admin if is_admin, else student.
       role: normalizeRole(data.role, data.is_admin),
+      site_v: Number(data.site_v) || SITE_VERSION,
     };
   }
 
@@ -283,6 +292,9 @@
       // a real token, instead of landing on completeProfile with a
       // session that fails with "Missing session." the moment it POSTs.
       if (!(parsed && parsed.student_id && parsed.session_token)) return null;
+      // Made under an older site version: expire it (checked BEFORE sessionFromResponse, which
+      // would otherwise stamp it as current).
+      if ((Number(parsed.site_v) || 0) < MIN_SESSION_VERSION) { expireSession(); return null; }
       // A session saved before names/phones were forced to text can hold a
       // number — repair it once, here, so nothing downstream ever sees one.
       var clean = sessionFromResponse(parsed);
@@ -299,6 +311,36 @@
     } catch (e) {
       /* localStorage unavailable — session just won't persist across reloads */
     }
+  }
+
+  // Clears the stored session and leaves a one-time note so the next render (this page or the
+  // reload) can say why. Used for stale-version sessions and for tokens the server refused.
+  function expireSession() {
+    clearSession();
+    try { localStorage.setItem(NOTICE_KEY, "1"); } catch (e) { /* no storage: no note */ }
+    showSignInAgainNotice();
+  }
+
+  function showSignInAgainNotice() {
+    try {
+      if (localStorage.getItem(NOTICE_KEY) !== "1" || !document.body) return;
+      if (document.getElementById("auth-relogin-note")) return;
+      localStorage.removeItem(NOTICE_KEY);
+      var box = document.createElement("div");
+      box.id = "auth-relogin-note";
+      box.setAttribute("role", "alert");
+      box.setAttribute("dir", "auto");
+      box.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:99999;padding:12px 16px;text-align:center;" +
+        "background:#fff3cd;color:#533f03;border-bottom:2px solid #e0a800;font:600 15px/1.5 system-ui,sans-serif";
+      box.appendChild(document.createTextNode("سجّل الدخول تاني من فضلك — الجلسة القديمة انتهت. / Please sign in again — your old session has ended. "));
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = "تسجيل الدخول / Sign in";
+      btn.style.cssText = "margin:0 8px;padding:6px 14px;font:inherit;cursor:pointer";
+      btn.onclick = function () { box.remove(); openSignInModal(btn); };
+      box.appendChild(btn);
+      document.body.appendChild(box);
+    } catch (e) { /* a note is a courtesy, never an error */ }
   }
 
   function clearSession() {
@@ -1079,6 +1121,9 @@
   }
 
   autoMountGlobalWidget();
+  // A session dropped before the page body existed (or on the previous page) is announced once here.
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", showSignInAgainNotice);
+  else showSignInAgainNotice();
 
   // -- Login/register gate (per-page, opt-in) -----------------------------
 
@@ -1594,6 +1639,8 @@
     mount: mount,
     getSession: getSession,
     clearSession: clearSession,
+    expireSession: expireSession,
+    siteVersion: SITE_VERSION,
     getMyResults: getMyResults,
     adminGetAll: adminGetAll,
     // Phone helpers, exposed so other pages (and tests) use the same rules.

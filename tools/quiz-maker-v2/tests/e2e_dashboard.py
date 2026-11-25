@@ -97,7 +97,7 @@ def open_dash(browser, session, width=1180, dark=False):
     ctx.route("https://fonts.googleapis.com/**", lambda r: r.fulfill(status=200, content_type="text/css", body=""))
     ctx.route("https://fonts.gstatic.com/**", lambda r: r.fulfill(status=200, body=""))
     if session:
-        ctx.add_init_script("localStorage.setItem('teaching_session', %s)" % json.dumps(json.dumps(session)))
+        ctx.add_init_script("localStorage.setItem('teaching_session', %s)" % json.dumps(json.dumps(E.stamped(session))))
     s.page = ctx.new_page()
     s.page.set_default_timeout(8000)
     s.page.goto(E.SITE + "/dashboard/access.html")

@@ -54,7 +54,7 @@ def quiz_page():
             '<link rel="stylesheet" href="/assets/base.css"><link rel="stylesheet" href="/assets/forms.css"></head>'
             '<body><main><div class="wrap"><div class="media-slot"></div><div id="quiz-root"></div></div></main>'
             '<script type="application/json" id="quiz-data">{"subject":"zz","lesson":"capture","title":"Capture quiz"}</script>'
-            '<script src="/assets/auth.js"></script><script src="/assets/quiz.js"></script>'
+            '<script src="/assets/auth.js?v=20261125"></script><script src="/assets/quiz.js?v=20261125"></script>'
             "<script>QuizEngine.mount('#quiz-root', '#quiz-data');</script></body></html>")
 
 
@@ -69,7 +69,7 @@ def hw_page():
             '<link rel="stylesheet" href="/assets/base.css"><link rel="stylesheet" href="/assets/forms.css"></head>'
             '<body><main><div class="wrap"><div id="assign-root" data-subject="zz" data-lesson="capture-hw" data-mode="graded"></div></div></main>'
             '<script type="application/json" id="assign-questions">' + json.dumps(HW_ITEMS) + '</script>'
-            '<script src="/assets/auth.js"></script><script src="/assets/assign.js"></script>'
+            '<script src="/assets/auth.js?v=20261125"></script><script src="/assets/assign.js?v=20261125"></script>'
             "<script>AssignEngine.mount('#assign-root');</script></body></html>")
 
 

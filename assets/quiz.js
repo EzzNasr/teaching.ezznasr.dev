@@ -355,7 +355,7 @@
     if (window.UploadGuard) { GUARD_LIB = window.UploadGuard; return; }
     try {
       var s = document.createElement("script");
-      s.src = "/assets/upload-guard.js?v=1";
+      s.src = "/assets/upload-guard.js?v=20261125";
       s.onload = function () { GUARD_LIB = window.UploadGuard || null; };
       document.head.appendChild(s);
     } catch (e) { /* uploads still work without the screen */ }
@@ -521,7 +521,7 @@
       if (window.TeachingCapture) return Promise.resolve(window.TeachingCapture);
       return new Promise(function (resolve, reject) {
         var s = document.createElement("script");
-        s.src = "/assets/capture.js?v=1";
+        s.src = "/assets/capture.js?v=20261125";
         s.onload = function () { window.TeachingCapture ? resolve(window.TeachingCapture) : reject(new Error("camera tools missing")); };
         s.onerror = function () { reject(new Error("Couldn't load the camera tools. Check your connection and refresh the page.")); };
         document.head.appendChild(s);

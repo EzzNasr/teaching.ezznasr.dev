@@ -8,6 +8,7 @@ const { makeDom, wireScripts, settle, SITE } = require('./test_p4_s7_fakedom');
 const WANT = process.argv[2] || 'all';
 let pass = 0, fail = 0;
 const t = (n, c, x) => { (c ? pass++ : fail++); console.log((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : '  -> ' + (x || ''))); };
+const SESSION_V = +fs.readFileSync(path.join(SITE, 'assets/auth.js'), 'utf8').match(/var SITE_VERSION = (\d+);/)[1];   // stored sessions carry the site version
 const read = rel => fs.readFileSync(path.join(SITE, rel), 'utf8');
 const M1 = 'math/sat/chapter-1/lesson-1';
 
@@ -43,7 +44,7 @@ async function runPage(file, o) {
     if (o.answer) { const r = o.answer(p); if (r !== undefined) return r; }
     return { ok: true };
   };
-  dom.window.localStorage.setItem('teaching_session', JSON.stringify(session));
+  dom.window.localStorage.setItem('teaching_session', JSON.stringify(Object.assign({ site_v: SESSION_V }, session)));
   const authStub = d => {
     d.window.AuthEngine = {
       mount(sel, cb) { setTimeout(() => cb(session), 0); }, getSession: () => session, clearSession() {},
@@ -53,7 +54,7 @@ async function runPage(file, o) {
   wireScripts(dom, { '/assets/auth.js': authStub });
   // static <script src> tags
   (html.match(/<script src="\/assets\/[^"]+"/g) || []).forEach(tag => {
-    const src = /"([^"]+)"/.exec(tag)[1];
+    const src = /"([^"]+)"/.exec(tag)[1].split('?')[0];   // ?v= is cache busting only
     if (/auth\.js$/.test(src)) authStub(dom);
     else if (/theme\.js$/.test(src)) return;
     else if (fs.existsSync(path.join(SITE, src.slice(1)))) dom.loadAsset(src.slice(1));
@@ -77,7 +78,7 @@ async function guard() {
     dom.loadAsset('assets/staff-guard.js');
     const calls = [];
     const session = { student_id: '01000000009', session_token: 'tok', role: (o && o.cachedRole) || 'student', is_admin: false };
-    dom.window.localStorage.setItem('teaching_session', JSON.stringify(session));
+    dom.window.localStorage.setItem('teaching_session', JSON.stringify(Object.assign({ site_v: SESSION_V }, session)));
     dom.window.AuthEngine = { getSession: () => session, adminCall: (s, p) => { calls.push(p.action); return (o && o.fail) ? Promise.reject(new Error('offline')) : Promise.resolve((o && o.legacy && p.action === 'p4_session_scope') ? { ok: false, error: 'Unknown action: p4_session_scope' } : (p.action === 'p3_session_role' ? { ok: true, role: who.role } : Object.assign({ ok: true }, who))); } };
     const role = await dom.window.StaffGuard.require(null, session);
     return { role, hrefs: dom.calls.hrefs, calls, dom };

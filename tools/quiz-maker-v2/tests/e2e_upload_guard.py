@@ -24,7 +24,7 @@ def file_page():
     return ('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<link rel="stylesheet" href="/assets/base.css"><link rel="stylesheet" href="/assets/forms.css"></head>'
             '<body><main><div class="wrap"><div id="assign-root" data-subject="zz" data-lesson="guard-file" data-mode="file"></div></div></main>'
-            '<script src="/assets/auth.js"></script><script src="/assets/assign.js"></script>'
+            '<script src="/assets/auth.js?v=20261125"></script><script src="/assets/assign.js?v=20261125"></script>'
             "<script>AssignEngine.mount('#assign-root');</script></body></html>")
 
 

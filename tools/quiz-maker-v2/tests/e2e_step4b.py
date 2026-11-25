@@ -34,7 +34,7 @@ def quiz_page_html():
         '{"subject":"programming","lesson":"' + L1 + '","title":"Functions",'
         '"questions":[{"q":"2+2?","options":["3","4"],"correct":1}]}'
         '</script>'
-        '<script src="/assets/auth.js"></script><script src="/assets/quiz.js"></script>'
+        '<script src="/assets/auth.js?v=20261125"></script><script src="/assets/quiz.js?v=20261125"></script>'
         '<script>QuizEngine.mount(\'#quiz-root\', \'#quiz-data\');</script>'
         '</body></html>'
     )
@@ -71,7 +71,7 @@ def run(browser):
     s2 = E.Site.__new__(E.Site)
     s2.ctx = browser.new_context(); s2.calls = []; s2.bodies = []; s2.mode = "offline"; s2.pages = {QPATH: quiz_page_html()}
     s2.ctx.route(E.SITE + "/**", s2._site); s2.ctx.route("https://script.google.com/**", s2._gas)
-    s2.ctx.add_init_script("localStorage.setItem('teaching_session', %s)" % json.dumps(json.dumps(stu)))
+    s2.ctx.add_init_script("localStorage.setItem('teaching_session', %s)" % json.dumps(json.dumps(E.stamped(stu))))
     s2.page = s2.ctx.new_page(); s2.page.set_default_timeout(7000)
     s2.page.goto(E.SITE + QPATH)
     s2.page.wait_for_selector(".qz-card", timeout=10000)
