@@ -109,6 +109,8 @@
     foot.appendChild(el("a", { href: "student.html?view=student", text: "صفحتي كطالب" }));
     foot.appendChild(el("button", { type: "button", id: "sh-out", text: "تسجيل خروج" }));
     root.appendChild(foot);
+    // A teacher and a teacher's assistant don't get «المطلوبات» (the owner's team only, for now).
+    if (window.StaffGuard) window.StaffGuard.hideBlockedLinks(root, role);
     document.getElementById("sh-out").addEventListener("click", function () { window.AuthEngine.clearSession(); location.reload(); });
 
     // Live "waiting for marks" count. Best effort: a failure just leaves the badge off.

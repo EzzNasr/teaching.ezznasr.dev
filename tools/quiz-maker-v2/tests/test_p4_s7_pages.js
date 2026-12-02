@@ -10,6 +10,8 @@ let pass = 0, fail = 0;
 const t = (n, c, x) => { (c ? pass++ : fail++); console.log((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : '  -> ' + (x || ''))); };
 const read = rel => fs.readFileSync(path.join(SITE, rel), 'utf8');
 const M1 = 'math/sat/chapter-1/lesson-1';
+// 2026-12 role flows: where the guard sends a role that may not open a page
+const HOME_OF = { owner: 'master.html', teacher: 'my-lessons.html', sassistant: 'staff.html', assistant: 'staff.html', student: 'student.html' };
 
 const WHO = {
   owner: { kind: 'owner', role: 'admin', scope: ['*'] },
@@ -96,7 +98,9 @@ async function guard() {
   for (const page of Object.keys(pages)) {
     for (const who of Object.keys(WHO)) {
       const r = await ask(WHO[who], page);
-      const allowed = !!r.role, bounced = r.hrefs.indexOf('student.html') >= 0;
+      // 2026-12 role flows: a bounced role goes to its own start page (teacher «دروسي», assistants the staff hub)
+      const HOME = { owner: 'master.html', teacher: 'my-lessons.html', sassistant: 'staff.html', assistant: 'staff.html', student: 'student.html' };
+      const allowed = !!r.role, bounced = r.hrefs.indexOf(HOME[who]) >= 0;
       t(`guard: ${page} / ${who} -> ${pages[page][who] ? 'allowed' : 'bounced'}`, allowed === !!pages[page][who] && bounced === !pages[page][who], JSON.stringify({ role: r.role, hrefs: r.hrefs }));
     }
   }
@@ -201,7 +205,7 @@ async function myteam() {
   t('my-team: no reload', dom.calls.reloads === 0);
   for (const who of ['owner', 'sassistant', 'assistant', 'student']) {
     const x = await runPage('my-team.html', { who, answer });
-    t(`my-team: ${who} is bounced and nothing is read`, x.dom.calls.hrefs.indexOf('student.html') >= 0 && sentOf(x.calls, 'p4_teacher_list_assistants').length === 0);
+    t(`my-team: ${who} is bounced and nothing is read`, x.dom.calls.hrefs.indexOf(HOME_OF[who]) >= 0 && sentOf(x.calls, 'p4_teacher_list_assistants').length === 0);
   }
 }
 
@@ -241,7 +245,7 @@ async function team() {
   t('team: no reload', dom.calls.reloads === 0);
   for (const who of ['teacher', 'sassistant', 'assistant', 'student']) {
     const x = await runPage('team.html', { who, answer });
-    t(`team: ${who} is bounced and no teacher list is read`, x.dom.calls.hrefs.indexOf('student.html') >= 0 && sentOf(x.calls, 'p4_admin_list_teachers').length === 0);
+    t(`team: ${who} is bounced and no teacher list is read`, x.dom.calls.hrefs.indexOf(HOME_OF[who]) >= 0 && sentOf(x.calls, 'p4_admin_list_teachers').length === 0);
   }
 }
 
@@ -366,7 +370,7 @@ async function access() {
   const st = sa.doc.querySelectorAll('button').map(b => b.textContent.trim());
   t('access (scoped assistant): no Requests, no Payment history, no Bulk access', !st.some(x => /^Requests/.test(x)) && !st.some(x => /^Payment history/.test(x)) && !st.some(x => /^Bulk access/.test(x)) && !st.some(x => /Approve/.test(x)));
   const la = await runPage('access.html', { who: 'assistant', answer });
-  t('access (the owner\'s own assistant): bounced as before', la.dom.calls.hrefs.indexOf('student.html') >= 0 && sentOf(la.calls, 'admin_access_overview').length === 0);
+  t('access (the owner\'s own assistant): bounced as before', la.dom.calls.hrefs.indexOf('staff.html') >= 0 && sentOf(la.calls, 'admin_access_overview').length === 0);
   // discard re-reads the server
   const dsc = await runPage('access.html', { who: 'teacher', answer });
   btn(dsc.doc, 'Lessons').click(); await settle(6); btn(dsc.doc, 'Lock the quiz…').click(); await settle(6); btn(dsc.doc, 'Lock it', true).click(); await settle(8);

@@ -137,6 +137,21 @@ Undo: `git revert 7997e57`. To extend it to the whole site later, move the two `
 blocks to `:root` / `html[data-theme="dark"]` in `assets/theme.css` and `assets/base.css`, and the inline `:root`
 blocks in `programming/index.html` and `science/index.html`.
 
+## Role flows (2026-12-02)
+
+Owner's request: everyone sees only what they should, in a streamlined flow. Convenience only: the server already re-checks every call (`p4_gate`); this changes where people land and which links they see. Front end only, no backend change. Commit "Role flows".
+
+| What | Detail |
+|---|---|
+| Start pages | `StaffGuard.HOMES` / `homeOf(role)`: owner `master.html`, teacher `my-lessons.html` («دروسي»), every assistant `staff.html`, student `student.html`. A page a role may not open now sends it to its own start page (was always `student.html`). |
+| Sign-in landing | Sign-in does not say who is staff, so `student.html` asks `p4_session_scope` once per sign-in (key `teaching_role_checked` = token + time, asked again after 6 hours so a student made a teacher moves on) while the dashboard loads, and sends staff to their start page. `?view=student` still opens a staff member's own student page, with a link back. `auth.js` `normalizeRole` now keeps `"teacher"` (it fell back to `"student"`, so a teacher's role was never remembered). |
+| Links | `StaffGuard.hideBlockedLinks(root, role)` hides every link to a staff page the role may not open, and points `[data-home]` links (follow-up 🏠, student summary 🏠, grading «الرئيسية») at the role's start page. Runs after `require()` and on the staff hub's footer. |
+| «المطلوبات» | Hidden for teachers and teacher-appointed assistants: the page and its `admin_req_*` actions are the owner's team only. Per-teacher requirements need a revamp (one shared list today); parked by the owner. |
+| Teacher menu | `master.html`, `access.html` and `grading.html` menus gain «دروسي», «فريقي», «إيراداتي» (`data-teacher-only`); the `my-*` pages already had them. |
+| Tests | New R-ROLE-FLOWS (`tests/test_role_flows.js`, 88 checks). R-P4-S7 (`test_p4_s7_pages.js`) now expects a bounce to the role's start page. |
+
+Parked by the owner (not built): payment codes, a teacher approving his own payments (dashboard or his own Telegram), teacher-made packages, per-teacher requirements. Dropped: a download sheet pairing purchases with what was watched.
+
 ## Notes and follow-ups found along the way
 
 - Do not run anything else heavy while the gate runs on Windows: a polling loop made Git Bash run out of processes and

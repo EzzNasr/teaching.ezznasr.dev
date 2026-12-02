@@ -1920,6 +1920,16 @@
       ]
     },
     {
+      "id": "R-ROLE-FLOWS",
+      "title": "Role flows (2026-12): after sign-in a teacher lands on «دروسي», assistants on the staff hub, the owner on master.html, a student stays (the student page asks p4_session_scope once per sign-in, again after 6 hours; ?view=student lets staff open their own page); a page a role may not open sends it to its own start page; on every staff page each visible staff link opens for that role and home links go to its start page; «المطلوبات» shows for the owner's team only (not teachers or their assistants); a teacher's menu reaches «دروسي», «فريقي» and «إيراداتي»; the saved sign-in keeps the teacher role",
+      "status": "active",
+      "owner": "role-flows-2026-12",
+      "cmd": [
+        "node",
+        "tests/test_role_flows.js"
+      ]
+    },
+    {
       "id": "R-P25-G-BULK",
       "title": "Phase 2.5 G: the browser's bulk-paste parser (assets/bulk-parse.js) gives exactly the Quiz Maker's questions (parse_bulk_graded_questions) on 17 blocks: multiple choice (stars, select-all, math stars, escaped star), true/false, matching, written (marks, model on several lines), Ch: lines, --- separators, CRLF, Arabic, junk; the AI instructions name the lesson and every keyword and their examples parse to one question of each kind",
       "status": "active",

@@ -261,7 +261,7 @@
       year: String(data.year || ""),
       parent_phone: canonicalPhone(data.parent_phone || ""),
       is_admin: !!data.is_admin,
-      // Phase 3: "admin" | "assistant" | "student". Assistants keep is_admin false, so pages
+      // Phase 3: "admin" | "assistant" | "teacher" | "student". Staff keep is_admin false, so pages
       // must read role, never infer it from is_admin alone. A reply or cached session from
       // before roles existed has none: admin if is_admin, else student.
       role: normalizeRole(data.role, data.is_admin),
@@ -270,7 +270,7 @@
 
   function normalizeRole(role, isAdmin) {
     if (isAdmin) return "admin";
-    return role === "assistant" || role === "admin" ? role : "student";
+    return role === "assistant" || role === "admin" || role === "teacher" ? role : "student";
   }
 
   function getSession() {
