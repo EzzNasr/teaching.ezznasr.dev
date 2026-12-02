@@ -50,9 +50,9 @@ ok(/Manual entry: Other - phone stolen/.test(rows("30000001")[0][col("review_not
 const su = signup("30000001", "h", "Typed By Student");
 ok(su.ok && su.status === "registered" && su.claimed === true && su.name === "Hand Student", "later, the student signs up on their own phone: the first phone is bound to that ID (name kept)");
 ok(gas.sheets.AttStudents._g.find(x => x[0] === "30000001")[2] !== "" && gas.sheets.AttDevices._g.some(d => d[1] === "30000001" && d[5] === "active"), "the student row now has the device, and the device is active");
-ok(signup("30000001", "x").code === "ID_TAKEN", "a second phone for that ID afterwards: ID_TAKEN (as for anyone)");
+ok(signup("30000001", "x").moved === true, "a second phone for that ID afterwards: welcome back, the device moves (D28, as for anyone)");
 ok(attend("30000001", "h").status === "recorded" && rows("30000001").length === 1, "their phone check-in in this lecture: recorded, still one row");
-ok(signup("20240001", "z").code === "ID_TAKEN", "a registered student (with a phone) is never claimable by another phone");
+ok(signup("20240001", "z").name !== "Z", "another phone signing up a registered ID keeps the stored name (D28: welcome back, not a new student)");
 
 console.log("validation and access");
 ok(man({ student_id: "12" }).code === "BAD_ID", "bad ID");

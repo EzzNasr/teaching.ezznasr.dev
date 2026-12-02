@@ -797,6 +797,16 @@
       "owner": "att-prod"
     },
     {
+      "id": "R-A18",
+      "title": "Attendance device rules (D28): any browser for a registered student; one browser = one student per lecture (the only 'cheating caught'); location never refuses; new browser + same phone fingerprint just before = 'possibly the same phone'; notes never reach Telegram",
+      "cmd": [
+        "node",
+        "../../tests/attendance/device_rules.test.js"
+      ],
+      "status": "active",
+      "owner": "att-prod"
+    },
+    {
       "id": "R-A10",
       "title": "Attendance live feed + two-mates cheating scenario (masked), legit re-registration not flagged",
       "cmd": [

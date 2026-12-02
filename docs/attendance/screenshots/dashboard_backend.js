@@ -25,9 +25,14 @@ http.createServer((req, res) => {
     const t = gas.ctx.att_makeTicket_(sid, "", Math.floor(Date.now() / 1000) + 60), id = String(20219000 + n), sec = "sim-" + n + "-".repeat(10);
     const names = ["Hana Mostafa", "Ahmed Tarek", "Laila Ibrahim", "Mostafa Nabil", "Farida Sherif", "Ziad Ehab", "Malak Hossam", "Seif Ashraf", "Jana Wael", "Hamza Magdy"];
     let r;
-    if (k === "bad") r = D({ action: "att_attend", ticket: t, student_id: id, secret: "a".repeat(16), fp: "f0", geo: HERE });   // Mona's phone for someone else
-    else { D({ action: "att_signup", ticket: t, student_id: id, name: names[n % names.length], secret: sec, fp: "fs" + n, geo: HERE });
-      r = k === "reg" ? { ok: true } : D({ action: "att_attend", ticket: t, student_id: id, secret: sec, fp: "fs" + n, geo: HERE }); }
+    if (k === "bad") {   // D28 cheating: the browser that just checked a student in tries a second, registered student
+      D({ action: "att_signup", ticket: t, student_id: id, name: names[n % names.length], secret: sec, fp: "fs" + n, geo: HERE });
+      const lend = (sim.last || {})[sid] || "a".repeat(16);
+      if (!(sim.last || {})[sid]) D({ action: "att_attend", ticket: t, student_id: "20210101", secret: lend, fp: "f0", geo: HERE });
+      r = D({ action: "att_attend", ticket: t, student_id: id, secret: lend, fp: "fs-lend", geo: HERE });
+    } else { D({ action: "att_signup", ticket: t, student_id: id, name: names[n % names.length], secret: sec, fp: "fs" + n, geo: HERE });
+      r = k === "reg" ? { ok: true } : D({ action: "att_attend", ticket: t, student_id: id, secret: sec, fp: "fs" + n, geo: HERE });
+      if (k === "att") (sim.last = sim.last || {})[sid] = sec; }
     res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(r)); return;
   }
   if (req.method === "POST") { let b = ""; req.on("data", c => b += c); req.on("end", () => { res.writeHead(200, { "content-type": "application/json", "access-control-allow-origin": "*" }); res.end(JSON.stringify(D(JSON.parse(b || "{}")))); }); return; }

@@ -20,27 +20,23 @@ const A = { token: "adm-secret" }, geo = () => ({ lat: 31.2001, lng: 29.9187, ac
   console.log("two mates register");
   ok((await reg("20240011", "Mona Adel", "A")).ok, "mate 1 registers");
   ok((await reg("20240022", "Karim Said", "B")).ok, "mate 2 registers");
-  console.log("mate 2 tries mate 1's ID (the live-test scenario)");
-  const bad = await reg("20240011", "Karim Said", "B");
-  ok(bad.code === "DEVICE_BOUND_OTHER_ID", "rejected as DEVICE_BOUND_OTHER_ID (was ID_TAKEN, which hid the cheat): " + bad.code);
-  const log = gas.sheets.AttFlagLog._g;
-  ok(log.length >= 2 && log.some(r => r[3] === "DEVICE_BOUND_OTHER_ID" && r[2] === "20240011"), "AttFlagLog row written");
-  console.log("legit re-registration is NOT flagged");
-  const n0 = gas.sheets.AttFlagLog._g.length;
-  ok((await reg("20240011", "Mona Adel", "Z")).code === "ID_TAKEN", "new phone claiming a taken ID -> ID_TAKEN (change-device flow)");
-  // Nov 2026: a sign-up retried after a lost answer (busy server) must not bounce the student into change-device.
+  console.log("a retried sign-up and a new phone are NOT flagged (D28)");
   const again = await reg("20240011", "Mona Adel", "A");
-  ok(again.ok && again.status === "registered" && gas.sheets.AttStudents._g.filter(r => r[0] === "20240011").length === 1,
+  ok(again.ok && again.status === "registered" && again.dup === true && gas.sheets.AttStudents._g.filter(r => r[0] === "20240011").length === 1,
     "same phone, own ID again -> already registered (a retry), no second row");
-  ok(gas.sheets.AttFlagLog._g.length === n0, "...neither writes a flag");
-  console.log("attend + other cheat");
-  ok((await att("20240011", "A")).ok, "mate 1 attends");
+  const moved = await reg("20240011", "Mona Adel", "Z");
+  ok(moved.ok && moved.moved === true, "mate 1 on a new phone -> welcome back (the device moves, no teacher approval)");
+  ok(!gas.sheets.AttFlagLog._g.some(r => r[3] === "SAME_DEVICE_TWO_IDS" || r[3] === "POSSIBLE_SAME_PHONE"), "...neither is a flag (only a DEVICE_MOVED log line)");
+  console.log("mate 2 checks in, then tries mate 1 from the same phone: the only 'cheating caught'");
   ok((await att("20240022", "B")).ok, "mate 2 attends");
-  ok((await att("20240011", "B")).code === "DEVICE_ID_CONFLICT", "mate 2 checks in as mate 1 -> DEVICE_ID_CONFLICT");
+  const bad = await att("20240011", "B");
+  ok(bad.code === "SAME_DEVICE_TWO_IDS", "mate 2's browser checks in mate 1 in the same lecture -> SAME_DEVICE_TWO_IDS: " + bad.code);
+  ok(gas.sheets.AttFlagLog._g.some(r => r[3] === "SAME_DEVICE_TWO_IDS" && r[2] === "20240011" && /owner=20240022/.test(r[4])), "AttFlagLog row written (names the browser's first student)");
+  ok((await att("20240011", "A")).ok, "mate 1 then checks in on their own phone (replaces the refused attempt)");
   const live = await api.call("att_live", { ...A, session_id: sid });
   ok(live.ok && Array.isArray(live.feed), "att_live returns feed");
   const f = live.feed, kinds = k => f.filter(e => e.k === k);
-  ok(kinds("reg").length === 2 && kinds("att").length === 2 && kinds("bad").length === 2, `feed has 2 registered, 2 attended, 2 cheating (${f.map(e => e.k).join(",")})`);
+  ok(kinds("reg").length === 2 && kinds("att").length === 2 && kinds("bad").length === 1, `feed has 2 registered, 2 attended, 1 cheating (${f.map(e => e.k).join(",")})`);
   ok(kinds("reg").every(e => e.n && e.id) && kinds("att").every(e => e.n && e.id), "registered/attended carry name + id");
   const bads = kinds("bad");
   ok(bads.every(e => Object.keys(e).sort().join() === "d,k,l,t"), "cheating events carry ONLY first letter + last 2 digits (+kind, time)");

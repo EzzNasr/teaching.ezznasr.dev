@@ -212,7 +212,7 @@
       countTo($("pAtt"), r.present); countTo($("pReg"), nReg); countTo($("pBad"), nBad); countTo($("pLook"), r.flagged);
       renderFeed(r.feed || []);
       var p = r.pending | 0;
-      ["pBadge", "pendBadge"].forEach(function (id) { setBadge($(id), p); });
+      ["pBadge", "pendBadge"].forEach(function (id) { setBadge($(id), 0); });   // D28: nothing waits for approval any more
     });
   }
   // Activity feed: registered = yellow, attended = green, attempted cheating = red (server sends only first letter + last 2 digits).
@@ -374,19 +374,15 @@
     A("att_requests", {}).then(function (r) {
       var box = $("reqList"); clear(box);
       if (!r.ok) return msg("reqMsg", "Could not load: " + (r.code || "error"), "err");
-      var list = r.requests.filter(function (q) { return !q.status || q.status === "pending"; });
-      msg("reqMsg", list.length ? "" : "Nobody is waiting for a phone change.");
+      // D28: phone changes are no longer needed (a student can check in from any phone or browser); old requests stay as history.
+      box.appendChild(mk("div", "Phone changes are no longer needed: a student can check in from any phone or browser. A move shows as a grey note on that check-in. Old requests are kept below for reference.", "msg"));
+      var list = r.requests.slice(0, 50);
+      msg("reqMsg", list.length ? "" : "No old requests.");
       list.forEach(function (q) {
-        var row = mk("div", null, "card"), top = mk("div", "ID " + q.student_id);
+        var row = mk("div", null, "card"), top = mk("div", "ID " + q.student_id + " · " + (q.status || "pending"));
         top.style.fontWeight = "700";
-        var hint = mk("div", q.fp_match ? "Looks like the same phone model as before" : "A different phone from the one registered: check their student ID card", q.fp_match ? "hint-ok" : "hint-bad");
-        var when = mk("div", q.created_at ? new Date(q.created_at).toLocaleTimeString("en-GB", { timeZone: CFG.TZ }) : "", "msg");
-        var btns = mk("div", null, "row");
-        var ok = mk("button", "Approve", "ok"), no = mk("button", "Deny", "bad");
-        ok.onclick = function () { decide(q.req_id, "approve", btns); };
-        no.onclick = function () { decide(q.req_id, "deny", btns); };
-        btns.appendChild(ok); btns.appendChild(no);
-        [top, hint, when, btns].forEach(function (x) { row.appendChild(x); });
+        var when = mk("div", q.created_at ? new Date(q.created_at).toLocaleString("en-GB", { timeZone: CFG.TZ }) : "", "msg");
+        [top, when].forEach(function (x) { row.appendChild(x); });
         box.appendChild(row);
       });
     });
@@ -405,7 +401,10 @@
     GEO_SKIPPED: "Checked in without location", GEO_WEAK: "Weak location signal", SAME_PHONE_MULTI_ID: "Same phone as another student",
     IDENTICAL_COORDS: "Exactly the same location as other students", REPEATED: "Flagged 3 or more times before", MANUAL: "Entered by hand",
     DEVICE_UNKNOWN: "Phone not registered to this ID", ID_BOUND_OTHER_DEVICE: "This ID is registered to another phone",
-    DEVICE_ID_CONFLICT: "Phone registered to another student", DEVICE_BOUND_OTHER_ID: "Phone registered to another student" };
+    DEVICE_ID_CONFLICT: "Phone registered to another student", DEVICE_BOUND_OTHER_ID: "Phone registered to another student",
+    // D28 (2026-12-02)
+    SAME_DEVICE_TWO_IDS: "Cheating: this browser already checked in another student", POSSIBLE_SAME_PHONE: "Possibly the same phone as another student (new browser)",
+    NEW_DEVICE: "Checked in from a new phone or browser" };
   function flagText(c) { return FLAG_TEXT[c] || c; }
   function setFlagBadge(n) { setBadge($("flagBadge"), n); }
   var F = { lect: {} };
@@ -442,7 +441,7 @@
         var lt = mk("td"); lt.appendChild(mk("b", L ? (L.course || "") : "")); lt.appendChild(mk("div", when(x.server_utc), "msg")); tr.appendChild(lt);
         var st = mk("td"); st.appendChild(mk("b", x.name || "(no name)")); st.appendChild(mk("div", String(x.student_id), "msg")); tr.appendChild(st);
         var why = mk("td", null, "dec");
-        String(x.flags || "").split(/[\s,;|]+/).filter(Boolean).forEach(function (c) { why.appendChild(mk("span", flagText(c), "tag " + (WARN[c] ? "warn" : "bad"))); });
+        String(x.flags || "").split(/[\s,;|]+/).filter(Boolean).forEach(function (c) { why.appendChild(mk("span", flagText(c), tagClass(c))); });
         if (x.dist_m !== "" && x.dist_m != null) why.appendChild(mk("div", Math.round(Number(x.dist_m)) + " m from the hall", "msg"));
         if (x.status === "blocked" && !x.review_status) why.appendChild(mk("div", "Counted absent until you accept", "msg"));
         tr.appendChild(why);
@@ -597,8 +596,11 @@
   var H = { items: [], cursor: null, sel: null, rows: [], users: null };
   var fWhen = new Intl.DateTimeFormat("en-GB", { timeZone: CFG.TZ, day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
   function when(iso) { var d = new Date(iso); return isNaN(d) ? "" : fWhen.format(d); }
-  var WARN = { GEO_UNAVAILABLE: 1, GEO_SKIPPED: 1, GEO_WEAK: 1, GEO_UPGRADED: 1 };
-  function tagFor(code) { return code === "MANUAL" ? mk("span", "Entered by hand", "tag good") : mk("span", flagText(code), "tag " + (WARN[code] ? "warn" : "bad")); }
+  var WARN = { GEO_UNAVAILABLE: 1, GEO_SKIPPED: 1, GEO_WEAK: 1, GEO_UPGRADED: 1, POSSIBLE_SAME_PHONE: 1, GEO_DENIED: 1, GEO_FAR: 1, IDENTICAL_COORDS: 1, REPEATED: 1 };
+  // D28: notes, not problems (grey); only SAME_DEVICE_TWO_IDS (and old device codes) stay red.
+  var SOFTTAG = { NEW_DEVICE: 1, SAME_PHONE_MULTI_ID: 1 };
+  function tagClass(c) { return "tag " + (SOFTTAG[c] ? "soft" : WARN[c] ? "warn" : "bad"); }
+  function tagFor(code) { return code === "MANUAL" ? mk("span", "Entered by hand", "tag good") : mk("span", flagText(code), tagClass(code)); }
   function isFlagged(r) { return String(r.flags || "").split(",").some(function (c) { return c && c !== "MANUAL"; }); }
   function geoTags(g) { var td = mk("td"); Object.keys(g || {}).forEach(function (k) { if (g[k]) td.appendChild(mk("span", k.replace("GEO_", "") + " " + g[k], "tag " + (WARN[k] ? "warn" : "bad"))); }); return td; }
   function showHisList() { $("hisList").hidden = false; $("hisDetail").hidden = true; H.sel = null; }
