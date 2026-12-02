@@ -82,7 +82,7 @@ const pageOf = href => { const m = /^(?:\.\/|\/dashboard\/)?([a-z-]+)\.html(?:[?
     const shown = visibleLinks(r.doc).map(a => pageOf(a.getAttribute('href'))).filter(Boolean);
     const req = shown.indexOf('requirements') >= 0;
     t(`staff hub / ${who}: «المطلوبات» ${who === 'owner' || who === 'assistant' ? 'shown' : 'hidden'}`, !r.err && req === (who === 'owner' || who === 'assistant'), (r.err && r.err.message) || shown.join());
-    t(`staff hub / ${who}: «دروسي» and «إيراداتي» only for a teacher`, (shown.indexOf('my-lessons') >= 0 && shown.indexOf('my-revenue') >= 0) === (who === 'teacher'), shown.join());
+    t(`staff hub / ${who}: «دروسي», «إيراداتي» and «فريقي» only for a teacher`, (shown.indexOf('my-lessons') >= 0 && shown.indexOf('my-revenue') >= 0 && shown.indexOf('my-team') >= 0) === (who === 'teacher'), shown.join());
     t(`staff hub / ${who}: follow-up and grading cards`, shown.indexOf('followup') >= 0 && shown.indexOf('grading') >= 0, shown.join());
   }
 
@@ -134,6 +134,7 @@ const pageOf = href => { const m = /^(?:\.\/|\/dashboard\/)?([a-z-]+)\.html(?:[?
   // ---- the saved sign-in keeps a teacher's role (it used to fall back to "student") -------------------------------
   for (const f of ['assets/auth.js', 'tools/quiz-maker-v2/assets_templates/auth.js']) {
     t(`${f}: normalizeRole keeps "teacher"`, /role === "assistant" \|\| role === "admin" \|\| role === "teacher" \? role : "student"/.test(read(f)));
+    t(`${f}: a teacher on a staff page is not asked for a student's year / parent phone`, /session\.role === "teacher" \|\| session\.role === "admin" \|\| session\.is_admin\)\) return false/.test(read(f)));
   }
 
   console.log(`\n${pass} passed, ${fail} failed`);

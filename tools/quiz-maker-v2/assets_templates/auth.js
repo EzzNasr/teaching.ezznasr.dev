@@ -1082,9 +1082,9 @@
 
   // -- Login/register gate (per-page, opt-in) -----------------------------
 
-  // opts.staff: staff pages (assistant/admin accounts) never ask for a student's year / parent phone.
+  // opts.staff: staff pages (assistant/teacher/admin accounts) never ask for a student's year / parent phone.
   function needsProfile(session, opts) {
-    if (opts && opts.staff && session && (session.role === "assistant" || session.role === "admin" || session.is_admin)) return false;
+    if (opts && opts.staff && session && (session.role === "assistant" || session.role === "teacher" || session.role === "admin" || session.is_admin)) return false;
     return !session.year || !session.parent_phone;
   }
 

@@ -106,6 +106,7 @@
     if (role === "admin") foot.appendChild(el("a", { href: "master.html", text: "لوحة المدرّس" }));
     if (role === "teacher") foot.appendChild(el("a", { href: "my-lessons.html", text: "دروسي" }));
     if (role === "teacher") foot.appendChild(el("a", { href: "my-revenue.html", text: "إيراداتي" }));
+    if (role === "teacher") foot.appendChild(el("a", { href: "my-team.html", text: "فريقي" }));
     foot.appendChild(el("a", { href: "student.html?view=student", text: "صفحتي كطالب" }));
     foot.appendChild(el("button", { type: "button", id: "sh-out", text: "تسجيل خروج" }));
     root.appendChild(foot);

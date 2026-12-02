@@ -148,7 +148,8 @@ Owner's request: everyone sees only what they should, in a streamlined flow. Con
 | Links | `StaffGuard.hideBlockedLinks(root, role)` hides every link to a staff page the role may not open, and points `[data-home]` links (follow-up 🏠, student summary 🏠, grading «الرئيسية») at the role's start page. Runs after `require()` and on the staff hub's footer. |
 | «المطلوبات» | Hidden for teachers and teacher-appointed assistants: the page and its `admin_req_*` actions are the owner's team only. Per-teacher requirements need a revamp (one shared list today); parked by the owner. |
 | Teacher menu | `master.html`, `access.html` and `grading.html` menus gain «دروسي», «فريقي», «إيراداتي» (`data-teacher-only`); the `my-*` pages already had them. |
-| Tests | New R-ROLE-FLOWS (`tests/test_role_flows.js`, 88 checks). R-P4-S7 (`test_p4_s7_pages.js`) now expects a bounce to the role's start page. |
+| Profile form | `auth.js` `needsProfile`: a teacher on a staff page is not asked for a student's year / parent phone (assistants and the owner already were not). The staff hub footer gains «فريقي» for a teacher. |
+| Tests | New R-ROLE-FLOWS (`tests/test_role_flows.js`, 90 checks). R-P4-S7 (`test_p4_s7_pages.js`) now expects a bounce to the role's start page. |
 
 Parked by the owner (not built): payment codes, a teacher approving his own payments (dashboard or his own Telegram), teacher-made packages, per-teacher requirements. Dropped: a download sheet pairing purchases with what was watched.
 
