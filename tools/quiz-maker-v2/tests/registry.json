@@ -1982,6 +1982,17 @@
         "python",
         "tests/test_brand_handasa.py"
       ]
+    },
+    {
+      "id": "R-QM-WIN-1",
+      "title": "Quiz Maker reopens on a connected monitor, never off-screen after a display is unplugged",
+      "status": "active",
+      "owner": "refactor-2026-11",
+      "needs": "python",
+      "cmd": [
+        "python",
+        "tests/test_window_geometry.py"
+      ]
     }
   ]
 }

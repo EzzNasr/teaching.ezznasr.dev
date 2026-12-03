@@ -101,11 +101,10 @@ class App(tk.Tk):
 
         self.config_data = common.load_config()
         saved = self.config_data.get("ui_window_geometry")
-        if isinstance(saved, str) and saved.count("x") == 1:
-            try:                                   # where you left it last time (if it still fits the screen)
-                w, rest = saved.split("x", 1)
-                h = rest.split("+")[0]
-                if int(w) <= self.winfo_screenwidth() and int(h) <= self.winfo_screenheight():
+        if isinstance(saved, str):
+            try:                                   # where you left it last time, if a connected monitor still shows it
+                if common.geometry_visible(saved, self.winfo_screenwidth(), self.winfo_screenheight(),
+                                           common._monitor_rects()):
                     self.geometry(saved)
             except (ValueError, tk.TclError):
                 pass
