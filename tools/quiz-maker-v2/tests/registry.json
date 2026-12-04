@@ -136,7 +136,7 @@
     },
     {
       "id": "R-SUB-SCIENCE",
-      "title": "Science packages (chapter 100, half-year revision 300, full year 500): what each one opens (the half-year list is fixed, later lessons are not in it), nothing on sale without a video and a payment text, prices and scope decided by the server, approval to the year end, revenue reads the amounts apart from Programming",
+      "title": "Science packages (chapter 100, half-year revision 300, full year 500): what each one opens (the half-year list is fixed, later lessons are not in it), on sale with or without videos once a payment text is set, prices and scope decided by the server, approval to the year end, revenue reads the amounts apart from Programming",
       "status": "active",
       "owner": "S1",
       "cmd": [

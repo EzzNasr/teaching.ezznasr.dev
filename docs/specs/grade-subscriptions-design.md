@@ -11,7 +11,7 @@ Prep 3 and Senior 1 Science sell three packages. Prices and lists are in `SCIENC
 | Full year | 500 EGP | `#y1` | everything in that grade, later lessons too |
 
 - No lesson tags: the chapter comes from the folder name (`chapter-2-lesson-3`).
-- A package shows its price but says "soon" until one of its lessons has a video **and** the Script Property `PAY_INSTRUCTIONS_SCIENCE` (the payment text with the number) is set.
+- A package shows its price but says "soon" until the Script Property `PAY_INSTRUCTIONS_SCIENCE` (the payment text with the number) is set. It can be bought before its lessons have videos; videos added to them later open for the buyer.
 - Access runs to the year end: `YEAR_END_SCP3`, `YEAR_END_SCS1`, default `2027-08-01`.
 - The owner approves the payments, as for Programming.
 

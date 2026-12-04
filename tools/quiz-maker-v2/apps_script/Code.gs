@@ -2860,8 +2860,8 @@ function _scienceLabel(base, kind, n) {
 }
 
 // Every science package of this grade with this student's state, keyed by tag ("ch1", "t1", "y1").
-// "soon" = cannot be bought yet: none of its lessons has a video, or no payment text is set
-// (Script Property PAY_INSTRUCTIONS_SCIENCE), so nobody pays for empty lessons or to nowhere.
+// A package can be bought whether or not its lessons have videos yet (owner, 2026-12-04).
+// "soon" = no payment text is set (Script Property PAY_INSTRUCTIONS_SCIENCE), so there is nowhere to pay.
 function _sciencePackages(ss, base, phone) {
   var held = phone ? _heldSubscriptionScopes(ss, phone) : {};
   var pending = phone ? _pendingSubscriptionScopes(ss, phone) : {};
@@ -2886,7 +2886,7 @@ function _sciencePackages(ss, base, phone) {
       SCIENCE_PACKAGES[base].half[n] && inside.every(function (l) { return tags[l].term === 1; })));
     out[tag] = { kind: kind, n: n, lessons: inside.length, price: SCIENCE_PRICE_EGP[kind],
                  state: held[scope] ? "owned" : covered ? "covered" : pending[scope] ? "pending" :
-                        inside.length && payable ? "available" : "soon" };
+                        payable ? "available" : "soon" };
   };
   Object.keys(chapters).map(Number).sort(function (a, b) { return a - b; }).forEach(function (n) { add("ch", n); });
   add("t", 1);
