@@ -16,3 +16,4 @@ Older, hand-pasted deploys are recorded in `docs/attendance/decisions.md`.*
 | 2026-12-04 16:21 | 77 | `9fcc63b` | 76 | Code, Revenue.gs | smoke green |
 | 2026-12-04 16:47 | 78 | `1403485` | 77 | Code | ROLLED BACK to Version 77: the live smoke test failed |
 | 2026-12-04 16:54 | 79 | `09309c7` | 77 | Code | smoke green |
+| 2026-12-05 00:21 | 80 | `8c49ebf` | 79 | Code, Revenue.gs, Packages (new) | smoke green |
