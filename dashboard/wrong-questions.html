@@ -1191,6 +1191,7 @@ html[data-theme] .ac-cq { margin-left: 22px; padding: 5px 12px; border-left: 2px
 })();
 </script>
 <script src="/assets/auth.js?v=20261125"></script>
+<script src="/assets/grades.js"></script>
 <script>
 (function () {
   "use strict";
@@ -1202,7 +1203,7 @@ html[data-theme] .ac-cq { margin-left: 22px; padding: 5px 12px; border-left: 2px
     session: null,
     data: null,
     tab: null,
-    year: "",                   // Senior 1 / Senior 2 filter shared by every tab: "" all | "Senior 1" | "Senior 2" | "__none__"
+    year: "",                   // year filter shared by every tab: "" all | "Senior 1" | ... | "__none__"
     view: { access: "lesson" }, // Who-has-access grouping: "lesson" | "person"
     collapsed: {},              // folded groups, by key
     open: null,                 // which inline panel is open: "<kind>:<id>"
@@ -1299,23 +1300,20 @@ html[data-theme] .ac-cq { margin-left: 22px; padding: 5px 12px; border-left: 2px
     return i > 0 ? path.slice(0, i) : "";
   }
 
-  // ---- year (Senior 1 / Senior 2) -------------------------------------------------------------
-  // A lesson belongs to a year when it sits under a ".../grade-N-secondary/..." folder (the same
-  // rule the master dashboard uses). Anything else (English, Math, "other") is not year-specific.
-  var YEAR_LABELS = { "1": "Senior 1", "2": "Senior 2" };
-  function yearOf(path) {
-    var m = /(?:^|\/)grade-(\d+)-secondary(?:\/|#|$)/.exec(String(path || ""));
-    return m ? (YEAR_LABELS[m[1]] || "Grade " + m[1]) : "";
-  }
+  // ---- year (Prep 3 / Senior 1 / ...) ----------------------------------------------------------
+  // A lesson belongs to a year when it sits under a grade folder (assets/grades.js, the same rule as
+  // the master dashboard). Anything else (English, Math, "other") is not year-specific.
+  var yearOf = window.Grades.ofPath;
   function orderedYears(years) {
-    return years.slice().sort(function (a, b) {
-      if (a === b) return 0;
-      if (!a) return 1;
-      if (!b) return -1;
-      return a < b ? -1 : 1;
-    });
+    return window.Grades.sort(years).concat(years.indexOf("") !== -1 ? [""] : []);
   }
-  // filter: "" = all years | "Senior 1" | "Senior 2" | "__none__" = lessons not tied to a year
+  // The years on offer: the ones the lessons on this page are in (the server sends a teacher only his own),
+  // and for the owner also the years of the students in `counts`.
+  function yearsShown(counts) {
+    return window.Grades.tabs(allLessonsList(STATE.data).map(function (l) { return l.lesson; }), window.StaffGuard ? window.StaffGuard.STATE.scope : [],
+      Object.keys(counts || {}).filter(function (y) { return y && y !== "__none__" && (counts[y] || y === STATE.year); }));
+  }
+  // filter: "" = all years | "Senior 1" | ... | "__none__" = lessons not tied to a year
   function yearPass(filter, path) {
     if (!filter) return true;
     var y = yearOf(path);
@@ -1324,11 +1322,11 @@ html[data-theme] .ac-cq { margin-left: 22px; padding: 5px 12px; border-left: 2px
   function lessonYearSelect(current) {
     var s = el("select", { class: "ac-input", "aria-label": "Filter by year", "data-year-filter": "" }, [
       el("option", { value: "" }, ["All years"]),
-      el("option", { value: "Senior 1" }, ["Senior 1"]),
-      el("option", { value: "Senior 2" }, ["Senior 2"]),
+    ].concat(yearsShown().map(function (y) { return el("option", { value: y }, [y]); }), [
       el("option", { value: "__none__" }, ["Not year-specific"]),
-    ]);
+    ]));
     s.value = current || "";
+    if (s.selectedIndex < 0) s.value = "";   // the year bar can be on a year that has students but no lessons
     return s;
   }
   function sortLessonsByYear(list) {
@@ -1435,19 +1433,19 @@ html[data-theme] .ac-cq { margin-left: 22px; padding: 5px 12px; border-left: 2px
     return el("dl", { class: "ac-field" }, [el("dt", {}, [label]), el("dd", {}, [main, sub ? el("small", {}, [sub]) : null])]);
   }
 
-  // ---- sections: Senior 1 / Senior 2 / wide access / other -----------------------------------------
-  var SECTION_ORDER = ["Senior 1", "Senior 2", "Wide access", "Other lessons"];
-  var SECTION_NOTE = { "Wide access": "a whole folder or the whole site, so it covers several years", "Other lessons": "not tied to Senior 1 or Senior 2" };
+  // ---- sections: one per year, then wide access / other ---------------------------------------------
+  var LAST_SECTIONS = ["Wide access", "Other lessons"];
+  var SECTION_NOTE = { "Wide access": "a whole folder or the whole site, so it covers several years", "Other lessons": "not tied to one year" };
   function isWide(scope) { return scope === "*" || /\/\*$/.test(String(scope || "")); }
   function sectionOf(path) { return yearOf(path) || (isWide(path) ? "Wide access" : "Other lessons"); }
-  // Which sections a wide scope actually reaches (so a "*" grant shows up under Senior 1 AND Senior 2 when filtering).
+  // Which sections a wide scope actually reaches (so a "*" grant shows up under every year when filtering).
   function coveredSections(d, scope) {
     var seen = {};
-    if (scope === "*") { seen["Senior 1"] = 1; seen["Senior 2"] = 1; seen["Other lessons"] = 1; return seen; }
+    if (scope === "*") { yearsShown().concat("Other lessons").forEach(function (y) { seen[y] = 1; }); return seen; }
     allLessonsList(d).forEach(function (l) { if (scopeCovers(scope, l.lesson)) seen[yearOf(l.lesson) || "Other lessons"] = 1; });
     return seen;
   }
-  // filter: "" all | "Senior 1" | "Senior 2" | "__none__" (other lessons)
+  // filter: "" all | "Senior 1" | ... | "__none__" (other lessons)
   function sectionPass(d, filter, scope) {
     if (!filter) return true;
     var want = filter === "__none__" ? "Other lessons" : filter;
@@ -1457,13 +1455,14 @@ html[data-theme] .ac-cq { margin-left: 22px; padding: 5px 12px; border-left: 2px
   }
   function yearCounts(list, pass) {
     var out = {};
-    ["", "Senior 1", "Senior 2", "__none__"].forEach(function (f) { out[f] = list.filter(function (x) { return pass(f, x); }).length; });
+    ["", "__none__"].concat(yearsShown(), window.Grades.SIGNUP).forEach(function (f) { out[f] = list.filter(function (x) { return pass(f, x); }).length; });
     return out;
   }
   function bySection(items, secFn) {
     var m = {};
     items.forEach(function (x) { var s = secFn(x); (m[s] = m[s] || []).push(x); });
-    return SECTION_ORDER.filter(function (s) { return m[s]; }).map(function (s) { return { name: s, items: m[s] }; });
+    var years = Object.keys(m).filter(function (s) { return LAST_SECTIONS.indexOf(s) === -1; });
+    return window.Grades.sort(years).concat(LAST_SECTIONS).filter(function (s) { return m[s]; }).map(function (s) { return { name: s, items: m[s] }; });
   }
   function sectionHead(name, countText) {
     return el("h3", { class: "ac-sec-h", "data-sec": name, "data-year-group": name }, [
@@ -1488,8 +1487,8 @@ html[data-theme] .ac-cq { margin-left: 22px; padding: 5px 12px; border-left: 2px
     render();
   }
   function yearBar(counts) {
-    var opts = [["", "All years", counts[""]], ["Senior 1", "Senior 1", counts["Senior 1"]], ["Senior 2", "Senior 2", counts["Senior 2"]]];
-    if (counts["__none__"] || STATE.year === "__none__") opts.push(["__none__", "Other", counts["__none__"]]);
+    var opts = [["", "All years", counts[""]]].concat(yearsShown(counts).map(function (y) { return [y, y, counts[y]]; }));
+    if (counts["__none__"] || STATE.year === "__none__") opts.push(["__none__", "No year", counts["__none__"]]);
     var bar = segmented(opts, STATE.year, setYear, "data-year", "Year");
     bar.className += " ac-yearbar";
     return bar;
@@ -1671,7 +1670,7 @@ html[data-theme] .ac-cq { margin-left: 22px; padding: 5px 12px; border-left: 2px
         el("li", {}, [el("b", {}, ["Lock a lesson"]), " (Lessons tab) and every video in it needs access, whether or not that video exists yet; leave it open and each video still follows its own lock if you set one."]),
         el("li", {}, [el("b", {}, ["Quiz gate"]), " is separate from the lesson lock and always wins for the quiz itself \u2014 lock a quiz and it stays locked even if the lesson is open; leave it ungated and it stays open even if the lesson is locked."]),
         el("li", {}, [el("b", {}, ["Groups remember what they give."]), " Give a group access and anyone you add to it later gets the same access, ending on the group\u2019s end date. Revoking from the group stops that too. Removing a student never takes their access away."]),
-        el("li", {}, [el("b", {}, ["Senior 1 / Senior 2"]), " \u2014 every tab has a year bar at the top (All years / Senior 1 / Senior 2) with a count on each button, and lists are split under a coloured heading per year. Access that covers a whole folder or the whole site sits under \u201cWide access\u201d, and also shows when you pick a year it reaches. Student lists (Groups) follow the year on each student's account."]),
+        el("li", {}, [el("b", {}, ["Years"]), " \u2014 every tab has a year bar at the top (All years, then each year that has lessons) with a count on each button, and lists are split under a coloured heading per year. Access that covers a whole folder or the whole site sits under \u201cWide access\u201d, and also shows when you pick a year it reaches. Student lists (Groups) follow the year on each student's account."]),
         el("li", {}, [el("b", {}, ["Who has access"]), " can be grouped by ", el("b", {}, ["lesson"]), " (who can watch each lesson) or by ", el("b", {}, ["person"]), " (what each student can watch). Click a group to fold it, or use Expand all / Collapse all."]),
         el("li", {}, ["Revoking stops new views. Someone who already saved the video's link could still use it \u2014 that can't be taken back."]),
       ]),
@@ -2795,7 +2794,7 @@ html[data-theme] .ac-cq { margin-left: 22px; padding: 5px 12px; border-left: 2px
     if (t) root.appendChild(t);
     if (d.lessons_error) root.appendChild(el("div", { class: "ac-note", style: "margin:0 0 16px" }, [el("b", {}, ["The full lesson list didn\u2019t load, so dropdowns only show lessons already known here. "]), d.lessons_error]));
     root.appendChild(helpBlock());
-    var perYear = function (fn) { return "S1: " + fn("Senior 1") + "  \u00b7  S2: " + fn("Senior 2"); };
+    var perYear = function (fn) { return yearsShown().map(function (y) { return y.replace("Senior ", "S").replace("Prep ", "P") + ": " + fn(y); }).join("  \u00b7  "); };
     var pendingBy = function (y) { return d.payments.filter(function (p) { return p.status === "pending" && sectionPass(d, y, p.scope); }).length; };
     var peopleBy = function (y) { var s = {}; d.access.forEach(function (a) { if (a.state === "active" && sectionPass(d, y, a.scope)) s[keyOf(a.phone)] = 1; }); return Object.keys(s).length; };
     var soonBy = function (y) { return d.access.filter(function (a) { return a.state === "active" && a.days_left !== null && a.days_left <= 7 && sectionPass(d, y, a.scope); }).length; };

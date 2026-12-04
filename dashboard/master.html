@@ -693,6 +693,7 @@ html[data-theme] .dash-loadbar-fill {
 </script>
 <script src="/assets/auth.js?v=20261125"></script>
 <script src="/assets/staff-guard.js"></script>
+<script src="/assets/grades.js"></script>
 <script src="/assets/dash-review.js"></script>
 <script>
 (function () {
@@ -1025,9 +1026,8 @@ html[data-theme] .dash-loadbar-fill {
     showMore();
   }
 
-  // Splits rows into one block per year ("Senior 1", "Senior 2", then any
-  // other label, then the no-year bucket), keeping each block's row order.
-  var YEAR_ORDER = ["Senior 1", "Senior 2"];
+  // Splits rows into one block per year (in the order of assets/grades.js,
+  // then the no-year bucket), keeping each block's row order.
   function groupByYear(rows, yearOf, emptyLabel) {
     var groups = {}, order = [];
     rows.forEach(function (r) {
@@ -1035,12 +1035,7 @@ html[data-theme] .dash-loadbar-fill {
       if (!groups[y]) { groups[y] = []; order.push(y); }
       groups[y].push(r);
     });
-    order.sort(function (a, b) {
-      var ia = YEAR_ORDER.indexOf(a), ib = YEAR_ORDER.indexOf(b);
-      if (!a) return 1; if (!b) return -1;
-      if (ia !== -1 || ib !== -1) return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
-      return a.localeCompare(b);
-    });
+    order = window.Grades.sort(order).concat(groups[""] ? [""] : []);
     return order.map(function (y) { return { label: y || emptyLabel || "No year on file", rows: groups[y] }; });
   }
 
@@ -1223,11 +1218,10 @@ html[data-theme] .dash-loadbar-fill {
   }
 
   // -- Assignment catalog (GitHub tree) --------------------------------
-  // Programming-only year folders, e.g.
+  // Year folders (see assets/grades.js for their names), e.g.
   // programming/baccalaureate/grade-2-secondary/loops-iteration/assignment.html
-  // Any assignment.html NOT under a grade-N-secondary folder (English,
-  // Math, and any Programming lesson outside the year split) applies to
-  // both years. This is read straight from the live repo tree, so it's
+  // Any assignment.html NOT under a grade folder (English, Math, and any
+  // Programming lesson outside the year split) applies to every year. This is read straight from the live repo tree, so it's
   // always current with zero manifest to maintain.
   // Lessons left out of EVERY number on this page (quiz attempts, submissions,
   // averages, chapters, most-missed, assignment completion, roster counts).
@@ -1236,10 +1230,6 @@ html[data-theme] .dash-loadbar-fill {
   function isExcluded(lesson) { return EXCLUDED_LESSONS.indexOf(String(lesson || "")) !== -1; }
 
   var GITHUB_REPO = "EzzNasr/teaching.ezznasr.dev";
-  var YEAR_FOLDER_RE = /^grade-(\d+)-secondary$/i;
-  // NOTE: assumes grade-1-secondary = "Senior 1", grade-2-secondary =
-  // "Senior 2" — flip this map if that's backwards.
-  var FOLDER_TO_YEAR = { "grade-1-secondary": "Senior 1", "grade-2-secondary": "Senior 2" };
 
   // A catalog entry with no year folder (English, Math, and any
   // ungrouped Programming lesson) used to just render as "both years" —
@@ -1248,7 +1238,7 @@ html[data-theme] .dash-loadbar-fill {
   // This gives every such entry its own subject-based tag instead:
   // "English" / "Math" / "Other Programming" (the "Other" distinguishes
   // it from a grade-split Programming lesson, which already gets a real
-  // "Senior 1"/"Senior 2" tag from FOLDER_TO_YEAR above). A year-tagged
+  // "Senior 1"/"Prep 3" tag from its folder). A year-tagged
   // entry keeps showing its year exactly as before — this only changes
   // the year-less fallback.
   var SUBJECT_TAG_LABELS = { programming: "Other Programming", english: "English", math: "Math", science: "Science" };
@@ -1286,12 +1276,13 @@ html[data-theme] .dash-loadbar-fill {
       var subject = segments[0];
       var lesson = segments[segments.length - 2];
       if (isExcluded(lesson)) return;
+      if (!window.Grades.inScope(entry.path, window.StaffGuard.STATE.scope)) return;   // a teacher: his own subjects only
       var year = null;
       var track = null;
       for (var i = 1; i < segments.length - 2; i++) {
-        var m = segments[i].match(YEAR_FOLDER_RE);
-        if (m) {
-          year = FOLDER_TO_YEAR[segments[i].toLowerCase()] || ("Grade " + m[1]);
+        var y = window.Grades.ofPath(segments[i]);
+        if (y) {
+          year = y;
         } else if (!track) {
           // First non-year folder between subject and the lesson itself —
           // e.g. "baccalaureate" in programming/baccalaureate/grade-2-
@@ -1336,10 +1327,11 @@ html[data-theme] .dash-loadbar-fill {
     subRows: [],
     catalog: [],        // assignment catalog from GitHub, [] until (if ever) it loads
     catalogError: null,
+    lessonPaths: [],     // every lesson on the site: decides which year tabs a teacher gets
     dupQuiz: 0, dupSubs: 0, blankRows: 0, excludedRows: 0,   // rows hidden by dedupeQuiz/dedupeSubs
     filterPhone: "",     // "" = all students
     filterSubject: "",   // "" = all subjects
-    filterYear: "",      // "" = all years | "Senior 1" | "Senior 2" | NO_YEAR
+    filterYear: "",      // "" = all years | "Senior 1" | "Prep 3" | ... | NO_YEAR
     filterTrack: "",     // "" = all tracks/programmes (e.g. "baccalaureate")
     search: "",          // matched against lesson / quiz_title / question text
     activeTab: "sec-chapters", // which section tab is open below the filters
@@ -1438,16 +1430,18 @@ html[data-theme] .dash-loadbar-fill {
   }
 
   function renderYearTabs(onChange) {
-    var counts = { "": STATE.students.length, "Senior 1": 0, "Senior 2": 0 };
+    var counts = { "": STATE.students.length }, used = [];
     counts[NO_YEAR] = 0;
     STATE.students.forEach(function (s) {
-      if (s.year === "Senior 1" || s.year === "Senior 2") counts[s.year]++; else counts[NO_YEAR]++;
+      var y = s.year || NO_YEAR;
+      counts[y] = (counts[y] || 0) + 1;
+      if (s.year) used.push(s.year);
     });
-    var tabs = [["", "All years"], ["Senior 1", "Senior 1"], ["Senior 2", "Senior 2"]];
+    var tabs = [["", "All years"]].concat(window.Grades.tabs(STATE.lessonPaths, window.StaffGuard.STATE.scope, used).map(function (y) { return [y, y]; }));
     if (counts[NO_YEAR]) tabs.push([NO_YEAR, "No year on file"]);
     return el("div", { class: "dash-tabs", role: "tablist" }, tabs.map(function (t) {
       var btn = el("button", { class: "dash-tab" + (STATE.filterYear === t[0] ? " is-active" : ""), type: "button", role: "tab" }, [
-        t[1], el("small", {}, [String(counts[t[0]])]),
+        t[1], el("small", {}, [String(counts[t[0]] || 0)]),
       ]);
       btn.addEventListener("click", function () {
         STATE.filterYear = t[0];
@@ -1946,6 +1940,7 @@ html[data-theme] .dash-loadbar-fill {
     Promise.all([
       window.AuthEngine.adminGetAll(session),
       fetchAssignmentCatalog().catch(function (err) { STATE.catalogError = (err && err.message) || "network error"; return []; }),
+      window.Grades.loadPaths(),
     ])
       .then(function (results) {
         var data = results[0];
@@ -1961,6 +1956,7 @@ html[data-theme] .dash-loadbar-fill {
         STATE.dupSubs = sb.dup;
         STATE.blankRows = q.blank + sb.blank;
         STATE.catalog = results[1];
+        STATE.lessonPaths = results[2];
         R.registerLessons(STATE.quizRows);
         renderDashboard(session);
         addScopeBadge();

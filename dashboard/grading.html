@@ -104,12 +104,13 @@
 
 <footer><div class="wrap"><p class="footer-note"><span class="brand-foot" translate="no">Handasa · هندسة · by Eng. EzzNasr ·</span> teaching.ezznasr.dev/dashboard/grading</p></div></footer>
 
+<script src="/assets/grades.js"></script>
 <script>
 (function () {
   "use strict";
   var MOCK = /[?&]mock=1\b/.test(location.search);
   var root = document.getElementById("g-root");
-  var S = { session: null, all: [], items: [], i: 0, kind: "quiz", status: "pending", f: { year: "", group: "", lesson: "", student_id: "" },
+  var S = { session: null, years: [], all: [], items: [], i: 0, kind: "quiz", status: "pending", f: { year: "", group: "", lesson: "", student_id: "" },
             counts: { pending: 0, graded: 0 }, kindCounts: { quiz: 0, homework: 0 }, opts: { quiz: { lessons: {}, students: {} }, homework: { lessons: {}, students: {} } }, imgCache: {}, rot: 0, busy: false };
 
   function el(tag, attrs, kids) {
@@ -220,7 +221,7 @@
     }));
     root.appendChild(kinds);
     root.appendChild(el("div", { class: "g-bar" }, [
-      select("Year", S.f.year, [["", "All"], ["Senior 1", "Senior 1"], ["Senior 2", "Senior 2"]], set("year")),
+      select("Year", S.f.year, [["", "All"]].concat(S.years.map(function (y) { return [y, y]; })), set("year")),
       el("label", {}, ["Group", groupIn]),
       select("Lesson", S.f.lesson, [["", "All lessons"]].concat(lessons.map(function (l) { return [l, lessonLabel(l)]; })), set("lesson")),
       select("Student", S.f.student_id, [["", "All students"]].concat(students.map(function (s) { return [s, O.students[s]]; })), set("student_id")),
@@ -351,7 +352,11 @@
       window.Draft.onChange(function () { if (S.items.length) render(); });
     }
     clear(root).appendChild(el("div", { class: "g-state", text: "Loading…" }));
-    loadOptions().then(function () { return load(); }).catch(function (e) { clear(root).appendChild(el("div", { class: "g-state g-err", text: e.message })); });
+    // a teacher gets the grades his subjects have lessons in; the owner gets every sign-up choice (assets/grades.js)
+    Promise.all([window.Grades.loadPaths(), loadOptions()]).then(function (r) {
+      S.years = window.Grades.tabs(r[0], window.StaffGuard ? window.StaffGuard.STATE.scope : [], window.Grades.SIGNUP);
+      return load();
+    }).catch(function (e) { clear(root).appendChild(el("div", { class: "g-state g-err", text: e.message })); });
   }
   function loadScript(src) { return new Promise(function (ok, bad) { var s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = function () { bad(new Error("Couldn't load " + src)); }; document.head.appendChild(s); }); }
   function boot() {

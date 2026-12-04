@@ -468,7 +468,7 @@ def main():
 
         # global year filter (the fixture's students are all Senior 1)
         page.click(".fu-tab[data-tab]:not([data-tab='__none']):not([data-tab='__today'])")
-        check("year bar: All / Senior 1 / Senior 2 with counts", page.locator("#fu-year button").count() == 3 and "12" in page.inner_text("#fu-year button[data-year='all']"))
+        check("year bar: All / Prep 3 / Senior 1 / Senior 2 with counts", page.locator("#fu-year button").count() == 4 and "12" in page.inner_text("#fu-year button[data-year='all']"))
         n_all = page.locator(".fu-tab").count()
         opts = page.eval_on_selector("#pick-current", "s => [...s.querySelectorAll('option')].map(o => o.text).join('|')")
         check("lesson picker shows names, not slugs", "Ch 2 · L2 — Functions" in opts and "chapter-2-lesson-2-functions" not in opts, opts)

@@ -14,7 +14,7 @@ The Tests column names the registry group; the exact cases and what each checks 
 | # | Feature | Page / script | Backend | Switch | Tests |
 |---|---|---|---|---|---|
 | A1 | Subject, track and lesson pages | `index.html`, `programming/`, `math/`, `english/`, `style.css` | none (static) | | R-G01, R-001c |
-| A2 | Account: register, sign in, forgot password (checked by the parent's number), profile completion | `assets/auth.js` (gate + corner widget) | `check_student`, `register_student`, `login_student`, `reset_password`, `update_profile` | | core group `R-001`..`R-025` |
+| A2 | Account: register, sign in, forgot password (checked by the parent's number), profile completion. A student signs up as Prep 3, Senior 1, Senior 2, Senior 3, Engineering Student or Other | `assets/auth.js` (gate + corner widget; `STUDENT_YEARS`) | `check_student`, `register_student`, `login_student`, `reset_password`, `update_profile` | | core group `R-001`..`R-025`, R-YEARS-1 |
 | A3 | One active sign-in per account (a second device signs the first out) | `auth.js`, `quiz.js`, `assign.js`, `video.js` | `login_student`, `check_session` | | R-RESTORE-1 |
 | A4 | Locked videos, several video slots per lesson, watch progress | `assets/video.js` | `get_video`, `record_watch` | per-lesson lock (Videos / lesson lock) | core group, `R-E*` |
 | A5 | Pay for one lesson ("I paid" + transfer reference) | `video.js` | `request_access` | `DEFAULT_ACCESS_DAYS` | core group |
@@ -32,6 +32,12 @@ The Tests column names the registry group; the exact cases and what each checks 
 
 Every staff page: `auth.js` gate, then `assets/staff-guard.js` (role check for the page), a shared Arabic menu, an
 Arabic / English button (`assets/i18n.js` + `assets/i18n/<page>.js`), and `?mock=1` sample-data mode.
+
+**Year tabs and filters** (results, access, grading, follow-up) come from `assets/grades.js`, not from a fixed list. A
+teacher sees the years his subjects have lessons in (a lesson's year is its `grade-N-preparatory` / `grade-N-secondary`
+folder); his other students stay under "All". The owner sees every year that has lessons or students. Publishing the
+first lesson in a new grade folder adds its tab. This is display only: the server decides what a teacher may read.
+A new sign-up choice goes into both `auth.js` copies and `grades.js` (R-YEARS-1 compares them; R-YEARS-2 checks the pages).
 
 | # | Feature | Page / script | Backend | Who | Tests |
 |---|---|---|---|---|---|

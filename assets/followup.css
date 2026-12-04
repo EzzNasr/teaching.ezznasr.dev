@@ -200,8 +200,8 @@ html[data-theme="dark"] .fu-filters .fu-chip[aria-pressed="true"]{color:#06201f}
 
 /* ---- global year filter + readable lesson names ---- */
 .fu-year{margin:10px 0 2px}
-.fu-yseg{display:grid;grid-template-columns:repeat(3,1fr);background:var(--fu-soft);border-radius:14px;padding:4px;gap:4px}
-.fu-yseg button{min-height:var(--fu-tap);border:0;border-radius:11px;background:transparent;font:inherit;font-weight:700;color:inherit;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}
+.fu-yseg{display:flex;flex-wrap:wrap;background:var(--fu-soft);border-radius:14px;padding:4px;gap:4px}
+.fu-yseg button{flex:1 1 92px;white-space:nowrap;min-height:var(--fu-tap);border:0;border-radius:11px;background:transparent;font:inherit;font-weight:700;color:inherit;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}
 .fu-yseg button small{opacity:.7;font-weight:600}
 .fu-yseg button[aria-checked="true"]{background:var(--fu-teal);color:#fff}
 html[data-theme="dark"] .fu-yseg button[aria-checked="true"]{color:#06201f}

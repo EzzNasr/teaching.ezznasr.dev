@@ -36,13 +36,12 @@
     editTime: {},            // group key -> true while the weekday/time editor is shown
     lessonQ: {},             // lesson-picker search text, by picker id
     sheetClose: null, view: null,
-    year: "all",             // global Senior filter: "all" | "1" | "2"  (persisted in localStorage)
+    year: "all",             // global year filter: "all" or a year key (see "year" below; persisted in localStorage)
     step: null,              // v2: event key shown in the hero card instead of the group's phase (deep link / "also waiting" tap)
     focus: null,             // v2: {keys:{pk:1}, label} narrows the student list to one event's students (walk-through fallback)
   };
   var TITLES = {};           // lesson path -> real lesson name (assets/lesson-titles.json, built by tools/seo/seo_build.py)
-  var YEARS = [{ k: "1", label: "سينيور 1" }, { k: "2", label: "سينيور 2" }];
-  try { var y0 = localStorage.getItem("fu-year"); if (y0 === "1" || y0 === "2") STATE.year = y0; } catch (e) {}
+  try { STATE.year = localStorage.getItem("fu-year") || "all"; } catch (e) {}   // load() drops a year that is not on the bar
 
   // ---- tiny DOM helpers ------------------------------------------------------------------------
   function el(tag, attrs, kids) {
@@ -102,14 +101,33 @@
       .then(function (j) { TITLES = j || {}; }, function () { TITLES = {}; });
   }
 
-  // ---- year (Senior 1 / Senior 2) ----------------------------------------------------------------
+  // ---- year ---------------------------------------------------------------------------------------
+  // Keys: "1" "2" "3" = Senior N, "p3" = Prep 3, "eng" / "other" = the sign-up choices that are not a school year.
+  function yearKey(label) {   // a label from assets/grades.js -> its key
+    var m = /^(Prep|Senior) (\d+)$/.exec(label);
+    return m ? (m[1] === "Prep" ? "p" : "") + m[2] : label === "Engineering Student" ? "eng" : label === "Other" ? "other" : "";
+  }
   function yearOfStudent(st) {
-    var t = String((st && st.year) || "").replace(/[\u0661\u0662]/g, function (c) { return c === "\u0661" ? "1" : "2"; });
-    var m = /(^|\D)([12])(\D|$)/.exec(t);
+    var t = String((st && st.year) || "").trim().replace(/[\u0661-\u0663]/g, function (c) { return String(c.charCodeAt(0) - 0x660); });
+    var k = yearKey(t); if (k) return k;
+    var m = /(^|\D)([123])(\D|$)/.exec(t);
     return m ? m[2] : "";
   }
-  function yearOfLesson(p) { var m = /grade-([12])-secondary/i.exec(p || ""); return m ? m[1] : ""; }   // Programming only; others have no year
-  function yearLabel(k) { return k === "all" ? "الكل" : "سينيور " + k; }
+  function yearOfLesson(p) { return yearKey(window.Grades.ofPath(p)); }   // "" = a lesson for every year
+  function yearRank(k) { return k === "eng" ? 200 : k === "other" ? 201 : k.charAt(0) === "p" ? +k.slice(1) : k ? 100 + +k : 900; }
+  function yearLabel(k) {
+    return k === "all" ? "الكل" : k === "eng" ? "طلاب هندسة" : k === "other" ? "سنة تانية" : k.charAt(0) === "p" ? "بريب " + k.slice(1) : "سينيور " + k;
+  }
+  // The school year the lessons are narrowed to; "" when every lesson stays (all / engineering / other).
+  function lessonYear() { return /^p?\d+$/.test(STATE.year) ? STATE.year : ""; }
+  function offYear(p) { var y = yearOfLesson(p), want = lessonYear(); return !!(p && y && want && y !== want); }
+  // The years on the bar. A teacher: the ones his subjects have lessons in. The owner: also his students' years.
+  function yearKeys() {
+    var paths = Object.keys(TITLES).concat((STATE.data.all_lessons || []).map(function (l) { return l.path; }));
+    var scope = window.StaffGuard ? window.StaffGuard.STATE.scope : [], keys = window.Grades.tabs(paths, scope).map(yearKey);
+    if (!window.Grades.isScoped(scope) || !paths.length) everyone().forEach(function (m) { keys.push(yearOfStudent(studentOf(m))); });
+    return keys.filter(function (k, i) { return k && keys.indexOf(k) === i; }).sort(function (a, b) { return yearRank(a) - yearRank(b); });
+  }
   function setYear(k) {
     STATE.year = k; STATE.open = null; STATE.filter = "all"; STATE.q = "";
     try { localStorage.setItem("fu-year", k); } catch (e) {}
@@ -639,17 +657,19 @@
   }
   var CONTACT_FILTERS = [["all", "الكل"], ["pending", "⭕ لم يتم التواصل"], ["contacted", "✅ تم التواصل"]];
   // a group's year = the year of its members (mixed / unknown shown as their own groups in the menus)
-  var YG_LABEL = { "1": "سينيور 1", "2": "سينيور 2", mixed: "مختلط", unknown: "بدون سنة" }, YG_ORDER = ["1", "2", "mixed", "unknown"];
+  var YG_LABEL = { mixed: "مختلط", unknown: "بدون سنة" };
   function groupYearKey(g) {
-    var c = { "1": 0, "2": 0 };
-    (g.members || []).forEach(function (m) { var y = yearOfStudent(studentOf(m)); if (y) c[y]++; });
-    return c["1"] && c["2"] ? "mixed" : (c["1"] ? "1" : (c["2"] ? "2" : "unknown"));
+    var c = {};
+    (g.members || []).forEach(function (m) { var y = yearOfStudent(studentOf(m)); if (y) c[y] = 1; });
+    var ys = Object.keys(c);
+    return ys.length > 1 ? "mixed" : ys[0] || "unknown";
   }
   function groupOptGroups(groups) {
     var by = {};
     groups.forEach(function (g) { (by[groupYearKey(g)] = by[groupYearKey(g)] || []).push(g); });
-    return YG_ORDER.filter(function (k) { return by[k]; }).map(function (k) {
-      return el("optgroup", { label: YG_LABEL[k], "data-year-group": k }, by[k].map(function (g) { return el("option", { value: g.key }, [g.group]); }));
+    var ys = Object.keys(by).filter(function (k) { return !YG_LABEL[k]; }).sort(function (a, b) { return yearRank(a) - yearRank(b); });
+    return ys.concat(["mixed", "unknown"]).filter(function (k) { return by[k]; }).map(function (k) {
+      return el("optgroup", { label: YG_LABEL[k] || yearLabel(k), "data-year-group": k }, by[k].map(function (g) { return el("option", { value: g.key }, [g.group]); }));
     });
   }
 
@@ -671,10 +691,10 @@
   }
   function lessonsForYear(all) {
     var list = (all || []).slice();
-    if (STATE.year !== "all") list = list.filter(function (l) { var y = yearOfLesson(l.path); return !y || y === STATE.year; });
+    list = list.filter(function (l) { return !offYear(l.path); });
     function num(p, re) { var m = re.exec(lessonSlug(p)); return m ? +m[1] : 999; }
     list.sort(function (a, b) {
-      return (yearOfLesson(a.path) || "9").localeCompare(yearOfLesson(b.path) || "9") ||
+      return yearRank(yearOfLesson(a.path)) - yearRank(yearOfLesson(b.path)) ||
         num(a.path, /chapter-(\d+)/i) - num(b.path, /chapter-(\d+)/i) ||
         num(a.path, /lesson-(\d+)/i) - num(b.path, /lesson-(\d+)/i) ||
         a.path.localeCompare(b.path);
@@ -684,7 +704,8 @@
   function lessonGroupLabel(p) {
     var y = yearOfLesson(p), c = /chapter-(\d+)/i.exec(lessonSlug(p));
     if (!y) return "دروس عامة";
-    return (STATE.year === "all" ? "سينيور " + y : "") + (c ? (STATE.year === "all" ? " · " : "") + "الفصل " + c[1] : (STATE.year === "all" ? "" : "دروس السنة"));
+    var one = lessonYear();
+    return (one ? "" : yearLabel(y)) + (c ? (one ? "" : " · ") + "الفصل " + c[1] : (one ? "دروس السنة" : ""));
   }
 
   // ---- per-student actions (what the buttons are) ----------------------------------------------
@@ -831,12 +852,12 @@
     var d = STATE.data;
     if (!d) { bar.hidden = true; return; }
     bar.hidden = false;
-    var all = everyone(), counts = { all: all.length, "1": 0, "2": 0 }, unknown = 0;
-    all.forEach(function (m) { var y = yearOfStudent(studentOf(m)); if (y) counts[y]++; else unknown++; });
+    var all = everyone(), counts = { all: all.length }, unknown = 0;
+    all.forEach(function (m) { var y = yearOfStudent(studentOf(m)); if (y) counts[y] = (counts[y] || 0) + 1; else unknown++; });
     var seg = el("div", { class: "fu-yseg", role: "radiogroup", "aria-label": "السنة الدراسية" });
-    [{ k: "all", label: "الكل" }].concat(YEARS).forEach(function (y) {
-      seg.appendChild(el("button", { type: "button", role: "radio", "aria-checked": String(STATE.year === y.k), "data-year": y.k, onclick: function () { if (STATE.year !== y.k) setYear(y.k); } },
-        [y.label, el("small", {}, [String(counts[y.k])])]));
+    ["all"].concat(yearKeys()).forEach(function (k) {
+      seg.appendChild(el("button", { type: "button", role: "radio", "aria-checked": String(STATE.year === k), "data-year": k, onclick: function () { if (STATE.year !== k) setYear(k); } },
+        [yearLabel(k), el("small", {}, [String(counts[k] || 0)])]));
     });
     bar.appendChild(seg);
     if (STATE.year !== "all") bar.appendChild(el("div", { class: "fu-yhint", id: "fu-yhint" }, [
@@ -918,7 +939,7 @@
     var s = lessonSlug(p), c = /chapter-(\d+)/i.exec(s), m = /lesson-(\d+)/i.exec(s), out = [s.replace(/-/g, " ")], y = yearOfLesson(p);
     if (c && m) out.push("ch" + c[1], "l" + m[1], "c" + c[1] + "l" + m[1], "ch" + c[1] + "l" + m[1], c[1] + "." + m[1], "الفصل " + c[1], "الدرس " + m[1]);
     else if (m) out.push("l" + m[1], "الدرس " + m[1]);
-    if (y) out.push("سينيور " + y, "senior " + y);
+    if (y) out.push(yearLabel(y), window.Grades.ofPath(p).toLowerCase());
     return out.join(" ");
   }
 
@@ -931,9 +952,8 @@
       if (seen[l.path]) return; seen[l.path] = 1;
       items.push({ value: l.path, label: lessonLabel(l.path), group: lessonGroupLabel(l.path), search: pickSearch(l.path) });
     });
-    if (value && !seen[value]) {   // current value is outside the Senior 1/2 filter: keep it visible, flagged
-      var y = yearOfLesson(value), off = STATE.year !== "all" && y && y !== STATE.year;
-      items.unshift({ value: value, label: lessonLabel(value), group: lessonGroupLabel(value), search: pickSearch(value), flag: off ? "سينيور " + y : "" });
+    if (value && !seen[value]) {   // current value is outside the year filter: keep it visible, flagged
+      items.unshift({ value: value, label: lessonLabel(value), group: lessonGroupLabel(value), search: pickSearch(value), flag: offYear(value) ? yearLabel(yearOfLesson(value)) : "" });
     }
     if (window.LessonCombobox) {
       return el("div", { class: "fu-pick" }, [window.LessonCombobox.create({
@@ -1087,9 +1107,9 @@
     card.appendChild(kindBlock("quiz"));
     if (!ro && (hwOf(s).length || quizOf(s).length)) card.appendChild(el("div", { class: "fu-colhint", id: "fu-colhint" }, ["المفتاح = مطلوب · 📅 ميعاد تسليم خاص للواجب · ✕ حذف"]));
     card.appendChild(el("div", { class: "fu-hint" }, ["⚠️ حرّك الاختيارين لقدّام بعد كل حصة، وإلا مواعيد الحصة الجديدة ممكن تظهر متأخرة."]));
-    if (STATE.year !== "all") {
-      var off = [s.current_lesson].concat(allOf(s)).filter(function (p) { var y = yearOfLesson(p); return p && y && y !== STATE.year; });
-      if (off.length) card.appendChild(el("div", { class: "fu-warnbox", id: "fu-year-mismatch", role: "alert" }, ["⚠️ في درس مختار من سينيور " + yearOfLesson(off[0]) + " والعرض الحالي " + yearLabel(STATE.year) + " — راجع اختيار الدروس."]));
+    if (lessonYear()) {
+      var off = [s.current_lesson].concat(allOf(s)).filter(offYear);
+      if (off.length) card.appendChild(el("div", { class: "fu-warnbox", id: "fu-year-mismatch", role: "alert" }, ["⚠️ في درس مختار من " + yearLabel(yearOfLesson(off[0])) + " والعرض الحالي " + yearLabel(STATE.year) + " — راجع اختيار الدروس."]));
     }
     return card;
   }
@@ -1181,10 +1201,10 @@
 
   // switching the year with lessons of the OTHER year selected: ask once, then clear them (or keep them, the warning stays)
   function checkYearLessons() {
-    if (!STATE.data || STATE.year === "all") return;
+    if (!STATE.data || !lessonYear()) return;
     var bad = [];
     visibleGroups().forEach(function (g) {
-      var s = g.settings, off = function (p) { var y = yearOfLesson(p); return !!(p && y && y !== STATE.year); };
+      var s = g.settings, off = offYear;
       var cur = off(s.current_lesson), rv = allOf(s).filter(off);
       if (cur || rv.length) bad.push({ g: g, cur: cur, rv: rv });
     });
@@ -1295,7 +1315,7 @@
       if (g && (c.key === "watch" || c.key === "homework" || c.key === "quiz" || c.key === "attendance") && !reqOn(g, c.key)) return;   // v2: disabled requirement
       chips.appendChild(el("span", { class: "fu-chip t-" + (c.tone || "grey"), "data-chip": c.key }, [c.label]));
     });
-    if (STATE.year === "all") { var yk = yearOfStudent(r.st); if (yk) chips.insertBefore(el("span", { class: "fu-chip fu-year-chip", "data-chip": "year" }, ["S" + yk]), chips.firstChild); }
+    if (STATE.year === "all") { var yk = yearOfStudent(r.st); if (yk) chips.insertBefore(el("span", { class: "fu-chip fu-year-chip", "data-chip": "year" }, [/^\d/.test(yk) ? "S" + yk : /^p/.test(yk) ? yk.toUpperCase() : yearLabel(yk)]), chips.firstChild); }
     if (flag("FF_PARENT_LOG") && logOf(r.st.key)[0]) chips.appendChild(el("span", { class: "fu-chip green", "data-chip": "notified", title: "آخر تواصل مع ولي الأمر" + (r.contact.sum.contacted_month ? "" : " (مش الشهر ده)") }, [(r.contact.state === "contacted" ? "✅ تم التواصل · " : "📨 ") + dmOf(r.contact.sum.last_sent_at || logOf(r.st.key)[0].sent_at)]));
     if (r.contact.state === "pending") chips.appendChild(el("span", { class: "fu-chip amber", "data-chip": "contact-pending", title: "فيه مشكلة مستحقة ولسه ما اتسجّلش تواصل عنها" }, ["⭕ لم يتم التواصل"]));
     var hasParentChip = (r.sm.microChips || []).some(function (c) { return /parent|phone/i.test(c.key || ""); });
@@ -1966,7 +1986,7 @@
   }
   function openHelp(focus) {
     var steps = [
-      ["اختار السنة", "من الشريط اللي فوق: الكل / سينيور 1 / سينيور 2. الاختيار بيفلتر الجروبات والطلاب وقوائم الدروس في الصفحة كلها، وبيتفكر لحد ما تغيّره."],
+      ["اختار السنة", "من الشريط اللي فوق: الكل، أو سنة من السنين اللي ليها دروس. الاختيار بيفلتر الجروبات والطلاب وقوائم الدروس في الصفحة كلها، وبيتفكر لحد ما تغيّره."],
       ["اختار الجروب", "من التبويبات تحت العنوان. الرقم جنب الاسم = عدد الطلاب الظاهرين في السنة المختارة."],
       ["حدد الدروس", "«الحصة الحالية» = حضور ومشاهدة. «واجب وكويز» = الحصة السابقة. أسماء الدروس بتظهر بالفصل والدرس (مثلًا Ch 2 · L1). حرّكهم لقدّام بعد كل حصة."],
       ["سجّل الحضور", "افتح الطالب واختار أونلاين أو سنتر، أو استخدم «الكل سنتر / الكل أونلاين» (بيطبّق على الطلاب الظاهرين بس)."],
@@ -2538,6 +2558,7 @@
     return api({ action: "admin_followup_overview" }).then(function (data) {
       STATE.loading = false; $("fu-refresh").style.opacity = "";
       STATE.data = data; STATE.fetchedAt = Date.now(); WA.at = 0; waStatus();   // the phone state, ready before a walk-through opens
+      if (STATE.year !== "all" && yearKeys().indexOf(STATE.year) < 0) STATE.year = "all";   // a remembered year that is not on this account's bar
       reapplyStaged();
       applyPendingDone();   // v2: an advance staged but not saved yet stays "done" on screen
       var m = /student=(\d+)/.exec(location.hash), stepLink = false;

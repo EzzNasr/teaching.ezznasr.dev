@@ -26,6 +26,17 @@
       ]
     },
     {
+      "id": "R-YEARS-2",
+      "title": "Sign-up choices and grade tabs in a browser at 390 and 1280 px, light and dark: the picked choice is sent, the profile form keeps an older value; master, access, grading and follow-up show a science teacher Prep 3 and Senior 1 only and the owner every year; a remembered year that is not on the bar falls back to all",
+      "status": "active",
+      "owner": "S1",
+      "needs": "playwright",
+      "cmd": [
+        "python",
+        "tests/e2e_student_years.py"
+      ]
+    },
+    {
       "id": "R-E02",
       "title": "uploads: lock scope, races, busy lock, clean-up",
       "status": "active",
