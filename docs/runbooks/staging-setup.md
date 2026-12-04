@@ -37,7 +37,7 @@ here touches the live project, sheets or URL.*
    | `WA_MODE` | `off` |
 
    Leave out `TELEGRAM_*`, `GITHUB_TOKEN`, `WA_SENDER_TOKEN` and `WA_TEST_TO`. `ATT_MASTER_SECRET` is created by
-   `att_setup`. `ATT_WEBAPP_URL` is set in Part 2, once staging has its own URL.
+   `att_migrate`. `ATT_WEBAPP_URL` is set in Part 2, once staging has its own URL.
 6. **Send Claude the script ID** (*Project Settings* > *IDs*). It is not a secret, but send nothing else from this
    page.
 
@@ -52,7 +52,9 @@ Claude prepares this in the repo first; the owner is present for every step that
    prompt (the same scopes as live, from `apps_script/appsscript.json`).
 3. *Deploy* > *New deployment* > *Web app*, the same settings as live (execute as me, anyone can access). Its id goes in
    `deploy.staging.json`; its `/exec` URL goes in the Script Property `ATT_WEBAPP_URL`.
-4. In the staging editor: `att_setup()` (tabs and secret, on `ATT_SHEET_ID`), `att_seedDemo()` (demo attendance), then
+4. **Never run `att_setup()` without an ID, or `runSetup()`, in staging:** both set `ATT_SHEET_ID` to the **live**
+   attendance sheet. Run `att_migrate()` instead (same tabs and secret, on the `ATT_SHEET_ID` already set). Check that
+   `ATT_SHEET_ID` in Script Properties is still the staging sheet, then `att_seedDemo()` (demo attendance), then
    `seedDemoPortal()` (new: demo students, groups, lessons, results) and `p3_setup_enable_followup_flags()`.
 5. `node scripts/smoke_live.js <staging /exec URL>`: all read-only checks green.
 6. Pages opened with `?env=staging` call staging instead of live (deferred step 2.3). Default stays live.
