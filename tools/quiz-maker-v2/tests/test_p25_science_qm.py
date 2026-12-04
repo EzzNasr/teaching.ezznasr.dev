@@ -40,7 +40,7 @@ try:
         html = f.read()
     check("first lesson is added as a grid card", kind == "grid" and 'href="./chapter-1-lesson-1-matter/"' in html, kind)
     check("the 'coming soon' note is gone once a lesson exists", 'class="empty"' not in html)
-    check("the page structure is intact after the insert", html.count("</section>") == 2 and html.rstrip().endswith("</html>"))
+    check("the page structure is intact after the insert", html.count("</section>") == 3 and html.rstrip().endswith("</html>"))
     c.upsert_lesson_card(tmp, "science", GRADES[1], "chapter-1-lesson-2-energy", "Chapter 1 Lesson 2 | Energy", "")
     with open(os.path.join(tmp, "science", *GRADES[1].split("/"), "index.html"), encoding="utf-8") as f:
         html = f.read()

@@ -67,7 +67,7 @@ GRADES.forEach(g => {
   const s = exists(g + '/index.html') ? read(g + '/index.html') : '';
   const grid = (s.match(/<div class="lessons">([\s\S]*?)<\/div>\s*<\/div>\s*<\/section>/) || [])[1];
   t(g + ': a lesson grid the Quiz Maker fills (seeded lessons, or the coming-soon note)', grid !== undefined && (/^\s*<p class="empty">[^<]*<\/p>\s*$/.test(grid) || /<a class="lesson" href="\.\/chapter-\d+-lesson-\d+\/">/.test(grid)));
-  t(g + ': no chapter/term subscription widget (programming only)', !/subscribe\.js|id="subscriptions"/.test(s));
+  t(g + ': the Science subscription banner, asking for this grade and no other', /subscribe\.js/.test(s) && s.includes('id="subscriptions" data-subscribe-grade="' + g + '"'));
   t(g + ': SEO block stamped', s.includes('<!-- SEO:START') && s.includes('<link rel="canonical" href="https://teaching.ezznasr.dev/' + g + '/">'));
   t(g + ': in the sitemap', read('sitemap.xml').includes('https://teaching.ezznasr.dev/' + g + '/'));
 });

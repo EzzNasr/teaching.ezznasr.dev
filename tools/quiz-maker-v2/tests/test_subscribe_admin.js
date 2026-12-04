@@ -60,9 +60,9 @@ const tpl = fs.readFileSync(path.join(root, 'tools', 'quiz-maker-v2', 'assets_te
 t('assets/subscribe.js and the Quiz Maker template are the same file', src === tpl);
 
 // Mount the panel with a cached session (or none) and a backend (fn: payload -> reply).
-async function render(session, backend) {
+async function render(session, backend, grade) {
   const head = new Node('head'), body = new Node('body');
-  const mount = new Node('div'); mount.setAttribute('id', 'subscriptions'); body.appendChild(mount);
+  const mount = new Node('div'); mount.setAttribute('id', 'subscriptions'); if (grade) mount.setAttribute('data-subscribe-grade', grade); body.appendChild(mount);
   const store = session ? { teaching_session: JSON.stringify(session) } : {};
   const sent = [];
   const document = {
@@ -106,6 +106,14 @@ const oldBackend = p => { const r = post(p); delete r.viewer; if (r.signed_in &&
 
   r = await render(cached(stu, false), real);
   t('page: signed-in student -> options with "اشتراك" buttons, no preview note', !r.signInPrompt && r.cards === 2 && r.buyButtons === 2 && !r.preview, r.text.slice(0, 300));
+
+  const SCI = 'science/secondary/grade-1-secondary';
+  r = await render(cached(stu, false), real, SCI);
+  t('page: Science asks for its own grade; before any video the prices show but nothing can be bought', r.sent[0].grade === SCI && r.cards === 5 && r.buyButtons === 0 && /300 جنيه/.test(r.text) && /500 جنيه/.test(r.text) && r.text.includes('قريبًا'), r.text.slice(0, 300));
+  post({ action: 'admin_set_video', lesson: SCI + '/chapter-1-lesson-1', slot: 'lesson', video_url: 'https://www.youtube.com/embed/BBBBBBBBBBB', token: 'tok' });
+  env.props.PAY_INSTRUCTIONS_SCIENCE = 'x';
+  r = await render(cached(stu, false), real, SCI);
+  t('page: Science with one video: chapter 1, half-year and full year can be bought', r.buyButtons === 3, r.text.slice(0, 300));
 
   r = await render(Object.assign(cached(stu, false), { session_token: 'stale' }), real);
   t('page: stale student session -> sign-in prompt again', r.signInPrompt && r.cards === 0);

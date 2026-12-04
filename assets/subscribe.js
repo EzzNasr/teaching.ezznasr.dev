@@ -68,6 +68,11 @@
     "امكانيه الدخول على ال Dashboard  ال بتجمع كل الاسئلة الأخطأت فيها طوال السنة عشان توفر وقتك ف المراجعه",
   ];
 
+  // Science packages (Code.gs SCIENCE_PACKAGES): only what they really open.
+  var SCI_CHAPTER_DETAILS = ["كل دروس الفصل", "عدد مشاهدات غير محدود طوال العام"];
+  var SCI_HALF_DETAILS = ["كل دروس مراجعة نصف السنة (بدون الدروس التي ستضاف لاحقًا)", "عدد مشاهدات غير محدود طوال العام"];
+  var SCI_YEAR_DETAILS = ["كل دروس السنة: الموجودة حاليًا والتي ستضاف لاحقًا", "عدد مشاهدات غير محدود طوال العام"];
+
   function el(tag, attrs, children) {
     var node = document.createElement(tag);
     attrs = attrs || {};
@@ -300,6 +305,8 @@
       if (state === "owned") return el("span", { class: "sp-badge sp-badge-owned" }, ["مفعّل حتى " + yearEnd]);
       if (state === "pending") return el("span", { class: "sp-badge" }, ["بانتظار موافقة المعلم"]);
       if (state === "covered_by_term") return el("span", { class: "sp-badge sp-badge-owned" }, ["ضمن اشتراك الترم"]);
+      if (state === "covered") return el("span", { class: "sp-badge sp-badge-owned" }, ["ضمن اشتراكك الحالي"]);
+      if (state === "soon") return el("span", { class: "sp-badge" }, ["قريبًا"]);
       return null;
     }
 
@@ -349,7 +356,7 @@
           reference: ref,
         };
         if (item.item_type === "chapter") payload.chapter = item.chapter;
-        else payload.term = item.term;
+        else if (item.item_type === "term") payload.term = item.term;
         call(payload).then(
           function () {
             load();
@@ -415,7 +422,8 @@
     function showOptions(data, session, preview) {
       clear();
       var chapters = data.chapters || [];
-      if (!chapters.length && !data.term) {
+      var science = !!(data.half && data.year); // a Science page: chapter / half-year revision / full year
+      if (!chapters.length && !data.term && !science) {
         head("لا توجد اشتراكات متاحة لهذا الصف حتى الآن.");
         return;
       }
@@ -434,11 +442,18 @@
       var prices = [];
       if (chapters.length) prices.push("الفصل " + chapters[0].price + " جنيه");
       if (data.term) prices.push("الترم " + data.term.price + " جنيه");
-      var ownsTerm = data.term && data.term.state === "owned";
+      if (science) prices.push("مراجعة نصف السنة " + data.half.price + " جنيه", "السنة كاملة " + data.year.price + " جنيه");
+      var owned = data.term && data.term.state === "owned" ? "اشتراك الترم" : science && data.year.state === "owned" ? "اشتراك السنة" : "";
       head(
-        ownsTerm ? "اشتراك الترم مفعّل حتى " + data.year_end + "." : "افتح دروس الفيديو باشتراك في فصل أو في الترم كاملاً.",
+        owned
+          ? owned + " مفعّل حتى " + data.year_end + "."
+          : !science
+            ? "افتح دروس الفيديو باشتراك في فصل أو في الترم كاملاً."
+            : data.year.state === "soon"
+              ? "الاشتراكات ستفتح قريبًا."
+              : "افتح دروس الفيديو باشتراك في فصل أو مراجعة نصف السنة أو السنة كاملة.",
         toggle,
-        ownsTerm ? [] : prices,
+        owned ? [] : prices,
       );
       sync();
       if (preview) {
@@ -458,8 +473,8 @@
               title: c.title || "Chapter " + c.chapter,
               price: c.price,
               state: c.state,
-              pay_info: data.pay_info_chapter,
-              details: CHAPTER_DETAILS,
+              pay_info: science ? data.pay_info : data.pay_info_chapter,
+              details: science ? SCI_CHAPTER_DETAILS : CHAPTER_DETAILS,
             },
             session,
             data.year_end,
@@ -484,6 +499,19 @@
             preview,
           ),
         );
+      }
+      if (science) {
+        [["half", "مراجعة نصف السنة", SCI_HALF_DETAILS], ["year", "اشتراك السنة كاملة", SCI_YEAR_DETAILS]].forEach(function (x) {
+          var p = data[x[0]];
+          grid.appendChild(
+            buildCard(
+              { item_type: x[0], title: x[1], price: p.price, state: p.state, pay_info: data.pay_info, details: x[2] },
+              session,
+              data.year_end,
+              preview,
+            ),
+          );
+        });
       }
       body.appendChild(grid);
       panel.appendChild(body);
