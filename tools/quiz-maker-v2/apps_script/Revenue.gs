@@ -36,7 +36,7 @@
 
 var REV_PRICE_PROP = "REV_LESSON_PRICE_EGP";
 var REV_AMOUNT_COL = "amount";
-var REV_SUB_PRICE_RE = /^Grade (\d+) · (Chapter|Term) (\d+) · (\d+(?:\.\d+)?) EGP$/;
+var REV_SUB_PRICE_RE = /^(?:Grade \d+|Prep 3 Science|Senior 1 Science) · (?:Chapter \d+|Term \d+|Half-year revision|Full year) · (\d+(?:\.\d+)?) EGP$/;
 var REV_MAX_PRICE = 100000;
 
 function rev_denied_() { return { ok: false, error: "Not authorized." }; }
@@ -68,7 +68,7 @@ function rev_num_(v) {
   return m && +m[1] > 0 ? +m[1] : null;
 }
 
-// What was bought: {kind: "lesson"|"chapter"|"term", item: key the page can label}.
+// What was bought: {kind: "lesson"|"chapter"|"term"|"year", item: key the page can label}.
 // Subscription scopes look like "programming/baccalaureate/grade-1-secondary#ch3" / "#t1".
 function rev_item_(scope) {
   var s = String(scope == null ? "" : scope).trim().toLowerCase();
@@ -78,9 +78,9 @@ function rev_item_(scope) {
     return { kind: "lesson", item: s };
   }
   var tag = s.slice(h + 1), g = /grade-(\d+)/.exec(s.slice(0, h));
-  var m = /^(ch|t)(\d+)$/.exec(tag);
+  var m = /^(ch|t|y)(\d+)$/.exec(tag);
   if (!m) return { kind: "other", item: s };
-  return { kind: m[1] === "ch" ? "chapter" : "term", item: "g" + (g ? g[1] : "?") + "-" + m[1] + m[2] };
+  return { kind: m[1] === "ch" ? "chapter" : m[1] === "t" ? "term" : "year", item: (/^science\//.test(s) ? "sci-" : "") + "g" + (g ? g[1] : "?") + "-" + m[1] + m[2] };
 }
 
 function rev_phoneKey_(p) {
@@ -122,7 +122,7 @@ function rev_amountOf_(P, r) {
   var a = rev_num_(rev_cell_(P, r, REV_AMOUNT_COL));
   if (a !== null) return a;
   var m = REV_SUB_PRICE_RE.exec(String(rev_cell_(P, r, "note") || "").trim());
-  return m ? +m[4] : null;
+  return m ? +m[1] : null;
 }
 
 // Called by handleRequestAccess (Code.gs) right after it appends a lesson payment row: writes today's

@@ -18,7 +18,7 @@ The Tests column names the registry group; the exact cases and what each checks 
 | A3 | One active sign-in per account (a second device signs the first out) | `auth.js`, `quiz.js`, `assign.js`, `video.js` | `login_student`, `check_session` | | R-RESTORE-1 |
 | A4 | Locked videos, several video slots per lesson, watch progress | `assets/video.js` | `get_video`, `record_watch` | per-lesson lock (Videos / lesson lock) | core group, `R-E*` |
 | A5 | Pay for one lesson ("I paid" + transfer reference) | `video.js` | `request_access` | `DEFAULT_ACCESS_DAYS` | core group |
-| A6 | Chapter and term subscriptions with fixed prices | `assets/subscribe.js` | `get_subscription_options`, `request_subscription` | baccalaureate programming folders only | core group |
+| A6 | Chapter and term subscriptions with fixed prices | `assets/subscribe.js` | `get_subscription_options`, `request_subscription` | baccalaureate programming folders, and the Science packages (`SCIENCE_PACKAGES` in `Code.gs`) | core group, `R-SUB-SCIENCE` |
 | A7 | Quizzes: MCQ, match, written (photo) questions, instant auto-marking, review after submit | `assets/quiz.js`, `quiz.html` per lesson | `get_quiz_state`, `get_quiz`, `upload_quiz_result`, `get_quiz_review` | quiz lock; `FF_DEFERRED_ANSWERS` (answers stay on the server) | core group, `R-E*` |
 | A8 | Homework: text, link, file and written (photo) answers | `assets/assign.js`, `assignment.html` per lesson | `upload_submission` | | core group, `R-E*` |
 | A9 | Camera capture for handwritten answers, with an upload check | `assets/capture.js`, `assets/upload-guard.js` | `upload_written_image`, `report_photos` | `FF_CAMERA` | `R-UG1`, core group |

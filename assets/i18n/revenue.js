@@ -3,6 +3,7 @@ window.I18n && window.I18n.add([
   ["{0} جنيه", "{0} EGP"],
   ["أولى ثانوي", "Secondary 1"], ["تانية ثانوي", "Secondary 2"], ["تالتة ثانوي", "Secondary 3"], ["سنة {0}", "Year {0}"],
   ["اشتراك الفصل {0}", "Chapter {0} subscription"], ["اشتراك الترم {0}", "Term {0} subscription"],
+  ["مراجعة نصف السنة", "Half-year revision"], ["اشتراك السنة كاملة", "Full-year subscription"],
   ["درس", "Lesson"], ["حاجة تانية", "Something else"], ["من غير جروب", "No group"],
   ["السيرفر لسه ما اتحدّثش بصفحة الإيرادات. محتاج تنزّل نسخة جديدة من السكريبت (Revenue.gs + Code.gs).",
    "The server doesn't have the revenue page yet. A new version of the script needs to be deployed (Revenue.gs + Code.gs)."],

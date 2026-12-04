@@ -17,6 +17,7 @@ window.I18n && window.I18n.add([
   ["{0} مدفوع", "{0} paid"], ["مستنية موافقة", "Waiting for approval"],
   ["بدون مبلغ", "No amount"], ["ج.م", "EGP"], ["تحويل على الموقع", "Transfer on the website"],
   ["اشتراك الفصل {0}", "Chapter {0} subscription"], ["اشتراك الترم {0}", "Term {0} subscription"],
+  ["مراجعة نصف السنة", "Half-year revision"], ["اشتراك السنة كاملة", "Full-year subscription"], ["سنة", "Year"],
   ["رياضيات", "Math"], ["برمجة", "Programming"], ["إنجليزي", "English"],
   ["الصف الثالث الإعدادي", "3rd Preparatory"], ["الصف الأول الثانوي", "1st Secondary"], ["الصف الثاني الثانوي", "2nd Secondary"], ["الصف الثالث الثانوي", "3rd Secondary"],
   ["بنجيب الأرقام…", "Loading the numbers…"],

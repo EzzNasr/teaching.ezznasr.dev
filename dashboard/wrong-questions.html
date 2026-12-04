@@ -1275,13 +1275,18 @@ html[data-theme] .ac-cq { margin-left: 22px; padding: 5px 12px; border-left: 2px
   }
   function chapterHead(title, note) { return el("div", { class: "ac-ch" }, [el("b", {}, [title]), el("span", {}, [note])]); }
   // Grade subscriptions: "<grade folder>#ch3" (chapter 3) / "#t1" (term 1), see subscription-plan.md.
-  var SUB_SCOPE_RE = /^programming\/baccalaureate\/grade-(\d+)-secondary#(ch|t)(\d+)$/;
+  // Science also has "#t1" (half-year revision) and "#y1" (full year).
+  var SUB_SCOPE_RE = /^(?:programming\/baccalaureate|science\/(?:secondary|preparatory))\/grade-(\d+)-(?:secondary|preparatory)#(ch|t|y)(\d+)$/;
   function subScope(scope) {
     var m = SUB_SCOPE_RE.exec(String(scope || ""));
     return m ? { grade: m[1], kind: m[2], n: m[3], base: String(scope).slice(0, String(scope).indexOf("#")) } : null;
   }
   function scopeInfo(scope) {
     var sub = subScope(scope);
+    if (sub && /^science\//.test(scope)) {
+      return { title: (/preparatory/.test(scope) ? "Prep " : "Senior ") + sub.grade + " Science - " +
+        (sub.kind === "ch" ? "Chapter " + sub.n : sub.kind === "t" ? "Half-year revision" : "Full year"), sub: scope };
+    }
     if (sub) return { title: "Grade " + sub.grade + " - " + (sub.kind === "ch" ? "Chapter " : "Term ") + sub.n, sub: scope };
     if (scope === "*") return { title: "Every lesson on the site", sub: "*" };
     if (/\/\*$/.test(scope)) return { title: "All lessons in \u201c" + pretty(scope.slice(0, -2)) + "\u201d", sub: scope };
@@ -2008,7 +2013,7 @@ html[data-theme] .ac-cq { margin-left: 22px; padding: 5px 12px; border-left: 2px
       if (granted) det.setAttribute("open", "");
       return det;
     }
-    var terms = mine.filter(function (a) { var s = subScope(a.scope); return s && s.kind === "t"; });
+    var terms = mine.filter(function (a) { var s = subScope(a.scope); return s && s.kind !== "ch"; });
     return el("div", { class: "ac-cov" }, [block("Granted", yes, true), block("Not granted", no, false)]
       .concat(terms.length ? [el("p", { class: "ac-hint" }, ["Also has " + terms.map(function (a) { return scopeInfo(a.scope).title; }).join(", ") + " \u2014 which lessons that covers is decided by the server, so it isn't counted above."])] : []));
   }
