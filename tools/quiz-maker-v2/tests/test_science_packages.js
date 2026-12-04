@@ -22,18 +22,21 @@ const approve = r => post({ action: 'admin_decide_payment', payment_id: r.paymen
 const watch = (who, lesson) => !!post({ action: 'get_video', lesson, slot: 'lesson', ...who }).embed_url;
 const ch = (o, k) => (o.chapters.find(c => c.chapter === k) || {}).state;
 
-// nothing on sale until there is a video AND a payment text
+// on sale as soon as there is a payment text, with or without videos
 let o = opts(A);
-t('no videos: prices show, everything is "soon"', o.ok && o.half.price === 300 && o.year.price === 500 && o.chapters.length === 3 && o.chapters.every(c => c.price === 100 && c.state === 'soon') && o.half.state === 'soon' && o.year.state === 'soon', o);
+t('no payment text: prices show, everything is "soon"', o.ok && o.half.price === 300 && o.year.price === 500 && o.chapters.length === 3 && o.chapters.every(c => c.price === 100 && c.state === 'soon') && o.half.state === 'soon' && o.year.state === 'soon', o);
 t('Prep 3 has its own four chapters', opts(A, P3).chapters.length === 4);
-[S1 + '/chapter-1-lesson-1', S1 + '/chapter-1-lesson-2', S1 + '/chapter-2-lesson-1'].forEach(video);
-t('videos but no payment text: still "soon"', opts(A).half.state === 'soon');
 t('and a request is refused', !ask(A, 'half').ok);
 props.PAY_INSTRUCTIONS_SCIENCE = 'Pay to 0100';
 o = opts(A);
-t('a chapter with a video is on sale, an empty one is not', ch(o, 1) === 'available' && ch(o, 3) === 'soon' && o.half.state === 'available' && o.pay_info === 'Pay to 0100', o);
-t('Prep 3 (no videos) stays "soon"', opts(A, P3).half.state === 'soon');
-t('an empty chapter cannot be bought', !ask(A, 'chapter', { chapter: 3 }).ok);
+t('every package is on sale with no video at all', o.chapters.every(c => c.state === 'available') && o.half.state === 'available' && o.year.state === 'available' && o.pay_info === 'Pay to 0100', o);
+t('Prep 3 too', opts(A, P3).half.state === 'available');
+t('a chapter that does not exist cannot be bought', !ask(A, 'chapter', { chapter: 9 }).ok);
+const D = reg('01000000005', 'Dina');
+approve(ask(D, 'chapter', { chapter: 3 }));
+video(S1 + '/chapter-3-lesson-1');
+t('bought while empty: the video added later opens', watch(D, S1 + '/chapter-3-lesson-1') && !watch(A, S1 + '/chapter-3-lesson-1'));
+[S1 + '/chapter-1-lesson-1', S1 + '/chapter-1-lesson-2', S1 + '/chapter-2-lesson-1'].forEach(video);
 t('a guest gets no prices', (g => g.signed_in === false && !g.half && !g.chapters)(opts({})));
 t('"term" is not a Science item', !ask(A, 'term', { term: 1 }).ok);
 
@@ -74,7 +77,7 @@ t('"grade-1-secondary" alone still means Programming', opts(A, 'grade-1-secondar
 const item = s => ctx.rev_item_(s);
 t('revenue keeps Science apart from Programming', item(S1 + '#ch1').item === 'sci-g1-ch1' && item('programming/baccalaureate/grade-1-secondary#ch1').item === 'g1-ch1' && item(S1 + '#y1').kind === 'year');
 const P = ctx.rev_payments_(getSS('STU'));
-t('revenue reads every Science amount', JSON.stringify(P.values.slice(1).map((_, i) => ctx.rev_amountOf_(P, i + 1))) === '[300,100,500]', P.values);
+t('revenue reads every Science amount', JSON.stringify(P.values.slice(1).map((_, i) => ctx.rev_amountOf_(P, i + 1))) === '[100,300,100,500]', P.values);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

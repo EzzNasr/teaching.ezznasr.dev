@@ -109,11 +109,10 @@ const oldBackend = p => { const r = post(p); delete r.viewer; if (r.signed_in &&
 
   const SCI = 'science/secondary/grade-1-secondary';
   r = await render(cached(stu, false), real, SCI);
-  t('page: Science asks for its own grade; before any video the prices show but nothing can be bought', r.sent[0].grade === SCI && r.cards === 5 && r.buyButtons === 0 && /300 جنيه/.test(r.text) && /500 جنيه/.test(r.text) && r.text.includes('قريبًا'), r.text.slice(0, 300));
-  post({ action: 'admin_set_video', lesson: SCI + '/chapter-1-lesson-1', slot: 'lesson', video_url: 'https://www.youtube.com/embed/BBBBBBBBBBB', token: 'tok' });
+  t('page: Science asks for its own grade; with no payment text the prices show but nothing can be bought', r.sent[0].grade === SCI && r.cards === 5 && r.buyButtons === 0 && /300 جنيه/.test(r.text) && /500 جنيه/.test(r.text) && r.text.includes('قريبًا'), r.text.slice(0, 300));
   env.props.PAY_INSTRUCTIONS_SCIENCE = 'x';
   r = await render(cached(stu, false), real, SCI);
-  t('page: Science with one video: chapter 1, half-year and full year can be bought', r.buyButtons === 3, r.text.slice(0, 300));
+  t('page: Science with a payment text: all five packages can be bought, videos or not', r.buyButtons === 5, r.text.slice(0, 300));
 
   r = await render(Object.assign(cached(stu, false), { session_token: 'stale' }), real);
   t('page: stale student session -> sign-in prompt again', r.signInPrompt && r.cards === 0);
