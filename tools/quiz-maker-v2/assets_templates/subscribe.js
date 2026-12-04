@@ -490,7 +490,7 @@
       var featured = el("div", { class: "sp-grid sp-grid-wide" });
       var byChapter = el("div", { class: "sp-grid" });
       function section(cls, title, note, grid) {
-        if (!grid.childNodes.length) return;
+        if (!grid.children.length) return;
         body.appendChild(el("section", { class: "sp-sec " + cls }, [el("h3", {}, [title]), el("p", { class: "sp-sec-note" }, [note]), grid]));
       }
       chapters.forEach(function (c) {
