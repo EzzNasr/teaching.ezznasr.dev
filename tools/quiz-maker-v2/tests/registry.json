@@ -861,6 +861,16 @@
       "owner": "att-prod"
     },
     {
+      "id": "R-A19",
+      "title": "Attendance first registration (D29): a student the phone remembers but the server does not know gets an editable, pre-filled form with no greeting; one SAVE tap registers; nothing registers without it",
+      "cmd": [
+        "node",
+        "../../tests/attendance/student_page.test.js"
+      ],
+      "status": "active",
+      "owner": "att-prod"
+    },
+    {
       "id": "R-A10",
       "title": "Attendance live feed + two-mates cheating scenario (masked), legit re-registration not flagged",
       "cmd": [

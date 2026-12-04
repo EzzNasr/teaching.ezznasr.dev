@@ -37,8 +37,8 @@
     TICKET_EXPIRED: "QR expired. Scan the screen again.",
     DEVICE_BOUND_OTHER_ID: "DETECTED: this device is registered to another student. Both IDs have been recorded and sent for review.",
     DEVICE_ID_CONFLICT: "DETECTED: this device is registered to another student. Both IDs have been recorded and sent for review.",
-    UNKNOWN_STUDENT: "First time here? Type your name, then tap Sign up (first time).",
-    NAME_REQUIRED: "Type your name to sign up.",
+    UNKNOWN_STUDENT: "This ID is not registered yet. Check your ID and name, then tap SAVE ATTENDANCE.",
+    NAME_REQUIRED: "Type your name, then tap SAVE ATTENDANCE.",
     DEVICE_UNKNOWN: "This device is not recognized for that ID. Tap Change device to request approval.",
     CHANGE_PENDING: "Request sent. Show your student ID to the instructor.",
     GEO_NOTE: "Your location could not be verified inside the lecture hall. This has been recorded for review.",
@@ -86,6 +86,7 @@
   };
   // Arabic for the save flow (same keys as MESSAGES). Shown on its own line under the English one.
   var AR = {
+    UNKNOWN_STUDENT: "هذا الرقم غير مسجل بعد. راجع رقمك واسمك ثم اضغط SAVE ATTENDANCE.",
     // Location step (2026-11-16): every title, text, button and help step also has Arabic, shown under the English.
     GATE_ASK_T: "\u0634\u063a\u0651\u0644 \u0627\u0644\u0645\u0648\u0642\u0639 \u0644\u062a\u0633\u062c\u064a\u0644 \u0627\u0644\u062d\u0636\u0648\u0631",
     GATE_ASK: "\u0627\u0644\u062d\u0636\u0648\u0631 \u064a\u064f\u062d\u062a\u0633\u0628 \u062f\u0627\u062e\u0644 \u0642\u0627\u0639\u0629 \u0627\u0644\u0645\u062d\u0627\u0636\u0631\u0629 \u0641\u0642\u0637. \u064a\u064f\u0642\u0631\u0623 \u0645\u0648\u0642\u0639\u0643 \u0639\u0646\u062f \u0627\u0644\u062d\u0641\u0638.",
@@ -161,7 +162,7 @@
 
   var $ = function (i) { return document.getElementById(i); };
   var el = { clock: $("clock"), sub: $("sub"), welcome: $("welcome"), sid: $("sid"), save: $("save"),
-    signup: $("signup"), change: $("change"), msg: $("msg"), name: $("name"), namebox: $("namebox"),
+    change: $("change"), msg: $("msg"), name: $("name"), namebox: $("namebox"),
     gate: $("gate"), gateTitle: $("gateTitle"), gateText: $("gateText"), gateTitleAr: $("gateTitleAr"), gateTextAr: $("gateTextAr"), gateStepsAr: $("gateStepsAr"),
     gateHelpTitleAr: $("gateHelpTitleAr"), gateMsgAr: $("gateMsgAr"), gateBtn: $("gateBtn"), gateHelp: $("gateHelp"),
     gateGuide: $("gateGuide"),
@@ -331,7 +332,7 @@
   function mmss(ms) { var s = Math.max(0, Math.ceil(ms / 1000)); return ("0" + Math.floor(s / 60)).slice(-2) + ":" + ("0" + (s % 60)).slice(-2); }
   function kill(msg, ar) {
     st.dead = true; st.busy = false; clearTimeout(st.wd); hideBusy(); unlock();
-    el.save.disabled = true; el.signup.disabled = true; el.change.disabled = true; el.gateBtn.disabled = true; el.gateSkip.disabled = true;
+    el.save.disabled = true; el.change.disabled = true; el.gateBtn.disabled = true; el.gateSkip.disabled = true;
     if (st.view === "gate") view("none");
     if (msg) say(msg, "err", ar);
   }
@@ -473,12 +474,11 @@
     el.sid.value = st.id || el.sid.value;
     el.sid.readOnly = st.recognized;
     el.welcome.textContent = st.recognized ? "Welcome, " + (st.name || st.id) : "";
-    el.signup.hidden = st.recognized;
     el.change.hidden = true;   // D28: no phone-change requests any more; a registered student can check in from any browser
     el.namebox.hidden = st.recognized;
   }
   function readId() { var v = el.sid.value.trim(); return CFG.ID_REGEX.test(v) ? v : null; }
-  function setBtns() { [el.save, el.signup, el.change].forEach(function (x) { x.disabled = st.busy || st.dead || st.done || st.closing; }); }
+  function setBtns() { [el.save, el.change].forEach(function (x) { x.disabled = st.busy || st.dead || st.done || st.closing; }); }
   // D28: a private tab (or an in-app browser that keeps nothing) is refused. Only signals that cannot come from a normal tab count:
   // Safari / every iOS browser rejects storage.getDirectory() with "unknown transient reason" in a private tab; Firefox rejects it with
   // "Security error" in a private window. Chrome on Android has no reliable signal (only a timing guess that misfires), so it is not
@@ -501,8 +501,21 @@
     if (r.code === "SESSION_CLOSED") { kill(MESSAGES.SESSION_CLOSED, AR.SESSION_CLOSED); return; }
     if (r.code === "TICKET_EXPIRED" || r.code === "TOKEN_EXPIRED") { kill(MESSAGES.QR_EXPIRED, AR.QR_EXPIRED); return; }
     var own = st.recognized ? st.id : id;
-    if (r.code === "UNKNOWN_STUDENT" && el.name) { el.signup.hidden = false; el.namebox.hidden = false; try { el.name.focus(); } catch (e) {} }
+    if (r.code === "UNKNOWN_STUDENT") firstTime();
     say(fmt(MESSAGES[r.code] || (r.code === "NETWORK" ? MESSAGES.NETWORK : MESSAGES.GENERIC), own), "err", AR[r.code] || "");
+  }
+  // The server does not know this ID, so this is a first registration, even if this phone remembered the student (their record was
+  // removed or changed since). Drop the greeting, keep what is known in editable fields, and forget the stale memory. Nothing is
+  // registered until the student has seen the ID and name and tapped SAVE ATTENDANCE again.
+  function firstTime() {
+    if (st.recognized) {
+      el.sid.value = st.id;
+      if (!el.name.value) el.name.value = st.name;
+      st.recognized = false; st.id = null; st.name = "";
+      saveAll("att_id", ""); saveAll("att_name", "");
+    }
+    render();
+    if (!el.name.value) { try { el.name.focus(); } catch (e) {} }
   }
   function success(r) {
     st.done = true;
@@ -669,7 +682,7 @@
       return api.call("att_change_device", pChange(id, c)).then(function (r) {
         if (!r.ok) return fail(r, id, my);
         if (my !== st.run) return;
-        clearPend(); end(); el.change.hidden = true; el.signup.hidden = true; el.save.hidden = false; say(MESSAGES.CHANGE_PENDING, "info"); el.save.disabled = true;
+        clearPend(); end(); el.change.hidden = true; el.save.hidden = false; say(MESSAGES.CHANGE_PENDING, "info"); el.save.disabled = true;
       });
     }
     if (P.kind === "signup") {
@@ -691,7 +704,7 @@
     if (!guard()) return Promise.resolve();
     var id = (kind === "attend" && st.recognized) ? st.id : readId();
     if (!id) return say(MESSAGES.BAD_ID, "err"), Promise.resolve();
-    // First-timer who typed ID + name and tapped the big button: register them instead of bouncing them with an error.
+    // First-timer (ID + name typed): the one big button registers them, then records the attendance.
     if (kind === "attend" && !st.recognized && el.name.value.trim()) kind = "signup";
     if (kind === "signup" && !el.name.value.trim()) { say(MESSAGES.NAME_REQUIRED, "err"); return Promise.resolve(); }
     var need = kind !== "change", my = ++st.run;
@@ -731,7 +744,6 @@
     var q = new URLSearchParams(location.search), sess = q.get("s"), tok = q.get("t");
     st.sess = sess || "";
     el.save.addEventListener("click", function () { run("attend"); });
-    el.signup.addEventListener("click", function () { run("signup"); });
     el.change.addEventListener("click", function () { run("change"); });
     el.gateBtn.addEventListener("click", function () { gateAttempt(st.perm === "granted"); });
     el.gateSkip.addEventListener("click", skipLocation);

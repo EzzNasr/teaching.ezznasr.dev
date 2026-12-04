@@ -35,7 +35,7 @@ unusual on a dashboard.
 
 1. The dashboard starts a session (`att_start_session`) and draws a QR code whose token changes every 10 s (HMAC of the session key).
 2. The phone opens the link and trades the token for a **ticket** (`att_ticket`), valid until the session closes.
-3. The student passes the location step, then taps Save: `att_signup` (first time) and `att_attend`, with the ticket, the phone's
+3. The student passes the location step, then taps Save (one button; with a name typed it sends `att_signup` first) and `att_attend`, with the ticket, the phone's
    secret (kept in the browser), a fingerprint and the location.
 4. The server checks the ticket, the device binding, runs the flag rules, and appends one row to `AttCheckins` inside a short
    lock (duplicates are caught there). The page shows green only after that answer.
