@@ -34,6 +34,12 @@ const post = async body => {
     try { const gr = await fetch(url, { redirect: 'follow' }); g = JSON.parse(await gr.text()); break; }
     catch (e) { g = { _err: e.message + (e.cause && e.cause.code ? ' ' + e.cause.code : '') }; }
   }
+  // Right after a deploy Google can answer from the previous version for a while (Version 78 was rolled back for
+  // nothing because of that, 2026-12-04): wait up to 90 seconds for the new commit before calling it a failure.
+  for (let i = 0; expectCommit && i < 18 && !(g && g.version && g.version.commit === expectCommit); i++) {
+    await new Promise(r => setTimeout(r, 5000));
+    try { g = JSON.parse(await (await fetch(url, { redirect: 'follow' })).text()); } catch (e) { /* keep the last answer */ }
+  }
   t('health check (GET) answers ok', g && g.ok === true, JSON.stringify(g));
   console.log('live commit: ' + (g && g.version ? g.version.short + ' (deployed ' + g.version.deployed_at + ')' : 'not stamped (pasted by hand)'));
   if (expectCommit) t('health check names the deployed commit ' + expectCommit.slice(0, 7), !!(g && g.version && g.version.commit === expectCommit), JSON.stringify(g && g.version));
