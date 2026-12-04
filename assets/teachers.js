@@ -37,7 +37,7 @@
     science: {
       name: 'Mr. Adam', nameAr: 'أ. آدم',
       subject: 'Science', subjectAr: 'Science',
-      photo: '/assets/teachers/science.jpg', placeholder: false   // owner's photo, 2026-11-24
+      photo: '/assets/teachers/science.webp', placeholder: false   // owner's photo, 2026-11-24
     },
     english: {
       name: 'Eng. EzzNasr', nameAr: 'م. عز نصر',
