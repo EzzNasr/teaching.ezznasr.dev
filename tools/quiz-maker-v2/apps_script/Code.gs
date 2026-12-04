@@ -2415,8 +2415,30 @@ var MAX_PENDING_REQUESTS = 5;
 var GRADE_SCOPE_FOLDERS = {
   "programming/baccalaureate/grade-1-secondary": "G1",
   "programming/baccalaureate/grade-2-secondary": "G2",
+  "science/preparatory/grade-3-preparatory": "SCP3",
+  "science/secondary/grade-1-secondary": "SCS1",
 };
-var SUB_SCOPE_TAG_RE = /^(ch|t)([1-9][0-9]*)$/;
+var SUB_SCOPE_TAG_RE = /^(ch|t|y)([1-9][0-9]*)$/;   // "#y1" (full year) exists for Science only
+
+// -- Science packages (owner, 2026-12-04): a chapter, the half-year revision, or the full year.
+// No LessonTags rows here: the chapter comes from the folder name ("chapter-2-lesson-3"), and
+// `half` is the FIXED list of lessons the half-year revision opens: {chapter: lessons in it}, as the
+// pages stood on 2026-12-04. A lesson added later is in its chapter and in the full year, never in
+// the half-year revision. Scopes: "#chN", "#t1" (half-year revision), "#y1" (full year).
+var SCIENCE_PACKAGES = {
+  "science/preparatory/grade-3-preparatory": { label: "Prep 3 Science", half: { 1: 4, 2: 4, 3: 4, 4: 4 } },
+  "science/secondary/grade-1-secondary": { label: "Senior 1 Science", half: { 1: 3, 2: 3, 3: 3 } },
+};
+var SCIENCE_PRICE_EGP = { ch: 100, t: 300, y: 500 };
+
+// {chapter, term} of a lesson under a science grade folder; term 1 = in the half-year revision.
+// Chapter 0 = not in a chapter (only the full year covers it).
+function _scienceTags(base, lesson) {
+  var name = lesson.slice(base.length + 1);
+  var ch = /^chapter-([0-9]+)(?:-|$)/.exec(name), l = /^chapter-[0-9]+-lesson-([0-9]+)(?:-|$)/.exec(name);
+  var chapter = ch ? Number(ch[1]) : 0, n = l ? Number(l[1]) : 0;
+  return { chapter: chapter, term: n >= 1 && n <= (SCIENCE_PACKAGES[base].half[chapter] || 0) ? 1 : 2 };
+}
 var DEFAULT_YEAR_END = "2027-08-01";
 var DEFAULT_CURRENT_TERM = 1;
 
@@ -2493,7 +2515,7 @@ function handleAdminSetLessonTags(payload) {
   _requireAdminAny(payload);
   var lesson = _lessonPath(payload.lesson);
   var suffix = _gradeSuffixForLesson(lesson);
-  if (!suffix) throw new Error("Tags can only be set on grade 1 or grade 2 baccalaureate lessons.");
+  if (!suffix || /^science\//.test(lesson)) throw new Error("Tags can only be set on grade 1 or grade 2 baccalaureate lessons.");
 
   var chapterBlank = payload.chapter === "" || payload.chapter === null || payload.chapter === undefined;
   var termBlank = payload.term === "" || payload.term === null || payload.term === undefined;
@@ -2565,10 +2587,10 @@ function _normalizeScope(raw) {
   if (hashAt !== -1) {
     var base = s.slice(0, hashAt), tag = s.slice(hashAt + 1);
     if (!GRADE_SCOPE_FOLDERS.hasOwnProperty(base)) {
-      throw new Error("Subscription scopes are only valid for the grade 1 or grade 2 baccalaureate folders.");
+      throw new Error("Subscription scopes are only valid for the grade 1 or grade 2 baccalaureate folders and the science grades.");
     }
     var m = SUB_SCOPE_TAG_RE.exec(tag);
-    if (!m) throw new Error('Subscription scope must end in "#ch<N>" or "#t<N>".');
+    if (!m || (m[1] === "y" && !SCIENCE_PACKAGES.hasOwnProperty(base))) throw new Error('Subscription scope must end in "#ch<N>" or "#t<N>".');
     return base + "#" + m[1] + Number(m[2]);   // drops any leading zeros
   }
   if (/\/\*$/.test(s)) return _lessonPath(s.replace(/\/\*$/, "")) + "/*";
@@ -2588,10 +2610,12 @@ function _scopeCovers(scope, lesson, ss) {
   if (hashAt !== -1 && ss) {
     var base = scope.slice(0, hashAt);
     if (lesson.indexOf(base + "/") !== 0) return false;
-    var tags = _lessonTagsMap(ss)[lesson];
+    var science = SCIENCE_PACKAGES.hasOwnProperty(base);
+    var tags = science ? _scienceTags(base, lesson) : _lessonTagsMap(ss)[lesson];
     if (!tags) return false;
     var m = SUB_SCOPE_TAG_RE.exec(scope.slice(hashAt + 1));
     if (!m) return false;
+    if (m[1] === "y") return science;
     return m[1] === "ch" ? tags.chapter === Number(m[2]) : tags.term === Number(m[2]);
   }
   return false;
@@ -2813,7 +2837,9 @@ var MAX_PENDING_SUBSCRIPTIONS = 20;   // its own cap; MAX_PENDING_REQUESTS only 
 
 // "grade-1-secondary" / "1" / "g1" / the full folder -> the full grade folder, else an error.
 function _gradeFolder(raw) {
-  var s = String(raw == null ? "" : raw).trim().toLowerCase()
+  var s = String(raw == null ? "" : raw).trim().toLowerCase().replace(/^\/+|\/+$/g, "");
+  if (SCIENCE_PACKAGES.hasOwnProperty(s)) return s;
+  s = s
     .replace(/^programming\/baccalaureate\//, "").replace(/^\/+|\/+$/g, "");
   var m = /^(?:g|grade-)?([12])(?:-secondary)?$/.exec(s);
   if (!m) throw new Error("Unknown grade.");
@@ -2824,6 +2850,48 @@ function _gradeFolder(raw) {
 function _subscriptionLabel(suffix, kind, n) {
   return "Grade " + suffix.slice(1) + " \u00b7 " + (kind === "ch" ? "Chapter " : "Term ") + n +
          " \u00b7 " + (kind === "ch" ? CHAPTER_PRICE_EGP : TERM_PRICE_EGP) + " EGP";
+}
+
+// "Prep 3 Science · Chapter 3 · 100 EGP": same job as _subscriptionLabel. Revenue.gs reads the price from it.
+function _scienceLabel(base, kind, n) {
+  return SCIENCE_PACKAGES[base].label + " \u00b7 " +
+         (kind === "ch" ? "Chapter " + n : kind === "t" ? "Half-year revision" : "Full year") +
+         " \u00b7 " + SCIENCE_PRICE_EGP[kind] + " EGP";
+}
+
+// Every science package of this grade with this student's state, keyed by tag ("ch1", "t1", "y1").
+// "soon" = cannot be bought yet: none of its lessons has a video, or no payment text is set
+// (Script Property PAY_INSTRUCTIONS_SCIENCE), so nobody pays for empty lessons or to nowhere.
+function _sciencePackages(ss, base, phone) {
+  var held = phone ? _heldSubscriptionScopes(ss, phone) : {};
+  var pending = phone ? _pendingSubscriptionScopes(ss, phone) : {};
+  var payable = !!_payInfoProp("PAY_INSTRUCTIONS_SCIENCE");
+  var tags = {}, chapters = {};
+  var sheet = ss.getSheetByName("Videos");
+  if (sheet && sheet.getLastRow() >= 2) {
+    _sheetValuesAsObjects(sheet).forEach(function (r) {
+      var lesson = _canonKey(String(r.lesson || "").trim().toLowerCase());
+      if (lesson.indexOf(base + "/") !== 0 || String(r.slot).trim().toLowerCase() !== "lesson" || !String(r.embed_url || "").trim()) return;
+      tags[lesson] = _scienceTags(base, lesson);
+      if (tags[lesson].chapter) chapters[tags[lesson].chapter] = true;
+    });
+  }
+  Object.keys(SCIENCE_PACKAGES[base].half).forEach(function (n) { chapters[n] = true; });
+  var out = {};
+  var add = function (kind, n) {
+    var tag = kind + n, scope = base + "#" + tag;
+    var inside = Object.keys(tags).filter(function (l) { return _scopeCovers(scope, l, ss); });
+    // A chapter counts as covered by the half-year revision only while it has no newer lesson.
+    var covered = kind !== "y" && (held[base + "#y1"] || (kind === "ch" && held[base + "#t1"] &&
+      SCIENCE_PACKAGES[base].half[n] && inside.every(function (l) { return tags[l].term === 1; })));
+    out[tag] = { kind: kind, n: n, lessons: inside.length, price: SCIENCE_PRICE_EGP[kind],
+                 state: held[scope] ? "owned" : covered ? "covered" : pending[scope] ? "pending" :
+                        inside.length && payable ? "available" : "soon" };
+  };
+  Object.keys(chapters).map(Number).sort(function (a, b) { return a - b; }).forEach(function (n) { add("ch", n); });
+  add("t", 1);
+  add("y", 1);
+  return out;
 }
 
 // Chapters that have at least one tagged lesson under this grade: [{chapter, term, lessons}], by chapter.
@@ -2899,6 +2967,15 @@ function handleGetSubscriptionOptions(payload) {
     return { ok: true, grade: base.split("/").pop(), signed_in: false, viewer: "guest" };
   }
   var phone = _subscriberPhone(payload, session);
+  if (SCIENCE_PACKAGES.hasOwnProperty(base)) {
+    var packs = _sciencePackages(ss, base, phone);
+    var card = function (k) { return { lessons: packs[k].lessons, price: packs[k].price, state: packs[k].state }; };
+    return { ok: true, grade: base, signed_in: true, viewer: session, year_end: _gradeYearEnd(suffix),
+             pay_info: _payInfoProp("PAY_INSTRUCTIONS_SCIENCE"),
+             chapters: Object.keys(packs).filter(function (k) { return packs[k].kind === "ch"; })
+               .map(function (k) { var c = card(k); c.chapter = packs[k].n; return c; }),
+             half: card("t1"), year: card("y1") };
+  }
   var held = phone ? _heldSubscriptionScopes(ss, phone) : {};
   var pending = phone ? _pendingSubscriptionScopes(ss, phone) : {};
   var current = _gradeCurrentTerm(suffix);
@@ -2932,8 +3009,11 @@ function handleRequestSubscription(payload) {
   _requireStudentSession(payload);
   var base = _gradeFolder(payload.grade), suffix = GRADE_SCOPE_FOLDERS[base];
   var type = String(payload.item_type == null ? "" : payload.item_type).trim().toLowerCase();
+  var science = SCIENCE_PACKAGES.hasOwnProperty(base);
   var kind, n;
-  if (type === "chapter") { kind = "ch"; n = _wholePositiveInt(payload.chapter, "chapter"); }
+  if (science && (type === "half" || type === "year")) { kind = type === "half" ? "t" : "y"; n = 1; }
+  else if (science && type !== "chapter") throw new Error('item_type must be "chapter", "half" or "year".');
+  else if (type === "chapter") { kind = "ch"; n = _wholePositiveInt(payload.chapter, "chapter"); }
   else if (type === "term") { kind = "t"; n = _wholePositiveInt(payload.term, "term"); }
   else throw new Error('item_type must be "chapter" or "term".');
   var reference = String(payload.reference == null ? "" : payload.reference).trim().slice(0, 200);
@@ -2945,9 +3025,13 @@ function handleRequestSubscription(payload) {
 
   var res = _withLock(function () {
     var ss = _ss();
-    var chapters = _gradeChapters(ss, base);
-    var held = _heldSubscriptionScopes(ss, phone);
-    if (kind === "ch") {
+    var chapters = science ? [] : _gradeChapters(ss, base);
+    var held = science ? {} : _heldSubscriptionScopes(ss, phone);
+    if (science) {
+      var pack = _sciencePackages(ss, base, phone)[kind + n];
+      if (!pack || pack.state === "soon") throw new Error("That package isn't available yet.");
+      if (pack.state === "owned" || pack.state === "covered") throw new Error("Your subscription already covers this.");
+    } else if (kind === "ch") {
       var ch = chapters.filter(function (x) { return x.chapter === n; })[0];
       if (!ch) throw new Error("That chapter isn't available yet.");
       if (held[scope]) throw new Error("You already own this chapter.");
@@ -2976,14 +3060,14 @@ function handleRequestSubscription(payload) {
       throw new Error("You already have " + pendingSubs + " subscription requests waiting for approval — please wait until they are reviewed.");
     }
     var id = "p" + Utilities.getUuid().replace(/-/g, "").slice(0, 8);
-    var note = _subscriptionLabel(suffix, kind, n);
+    var note = science ? _scienceLabel(base, kind, n) : _subscriptionLabel(suffix, kind, n);
     _appendByHeader(sheet, {
       payment_id: id, phone: phone, name: String(found.display_name == null ? "" : found.display_name),
       scope: scope, reference: reference, note: note, status: "pending",
       created_at: _fmt(new Date(), TZ, true), decided_at: "",
     });
     return { ok: true, status: "pending", payment_id: id, scope: scope, note: note,
-             price: kind === "ch" ? CHAPTER_PRICE_EGP : TERM_PRICE_EGP };
+             price: science ? SCIENCE_PRICE_EGP[kind] : kind === "ch" ? CHAPTER_PRICE_EGP : TERM_PRICE_EGP };
   });
   if (res && res.ok && res.status === "pending" && !res.duplicate) {
     _notifyAdmin("\ud83d\udd14 <b>Subscription request</b>\n\n\ud83d\udc64 " + _esc(found.display_name) + "\n\ud83d\udcf1 " + _esc(phone) +

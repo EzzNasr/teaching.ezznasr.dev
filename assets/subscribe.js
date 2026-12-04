@@ -68,6 +68,11 @@
     "امكانيه الدخول على ال Dashboard  ال بتجمع كل الاسئلة الأخطأت فيها طوال السنة عشان توفر وقتك ف المراجعه",
   ];
 
+  // Science packages (Code.gs SCIENCE_PACKAGES): only what they really open.
+  var SCI_CHAPTER_DETAILS = ["كل دروس الفصل", "عدد مشاهدات غير محدود طوال العام"];
+  var SCI_HALF_DETAILS = ["كل دروس مراجعة نصف السنة (بدون الدروس التي ستضاف لاحقًا)", "عدد مشاهدات غير محدود طوال العام"];
+  var SCI_YEAR_DETAILS = ["كل دروس السنة: الموجودة حاليًا والتي ستضاف لاحقًا", "عدد مشاهدات غير محدود طوال العام"];
+
   function el(tag, attrs, children) {
     var node = document.createElement(tag);
     attrs = attrs || {};
@@ -158,9 +163,15 @@
       ".sp-kicker{display:inline-block;background:var(--accent,#2f6fed);color:#fff;padding:5px 11px;" +
       "border-radius:999px;font:700 11px var(--mono,monospace);letter-spacing:.04em;margin-bottom:10px}" +
       "html[data-theme=\"dark\"] .sp-kicker{color:#0a1a32}" +
-      ".sp-head{display:flex;align-items:end;justify-content:space-between;gap:18px;margin-bottom:20px}" +
-      ".sp-head h2{font-size:27px;letter-spacing:-.05em;margin:0}" +
-      ".sp-head p{margin:6px 0 0;color:var(--ink-dim,#63738a);font-size:13px}" +
+      ".sp-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px 24px}" +
+      ".sp-head-text{flex:1 1 300px;min-width:0}" +
+      ".sp-head h2{font-size:27px;margin:0}" +
+      ".sp-head p{margin:4px 0 0;font-size:14px;line-height:1.6}" +
+      ".sp-prices{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}" +
+      ".sp-prices span{padding:4px 12px;border-radius:999px;border:1px solid currentColor;font-weight:700;font-size:13px}" +
+      ".sp-head .sp-btn{align-self:center}" +
+      ".sp-body{padding-top:20px}" +
+      ".sp-body>.sp-box{margin-bottom:16px}" +
       ".sp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:17px;align-items:start}" +
       "@media(max-width:760px){.sp-grid{grid-template-columns:1fr}}" +
       // The card is a flip card: .sp-card is just the 3D perspective + hover-lift shell;
@@ -195,9 +206,7 @@
       ".sp-btn[disabled]{opacity:.6;cursor:default}" +
       ".sp-btn.sp-ghost{background:transparent;color:var(--accent,#2f6fed)}" +
       'html[data-theme="dark"] .sp-btn.sp-ghost{color:var(--accent-strong,#9fc2ff)}' +
-      ".sp-empty{grid-column:1/-1;padding:24px;border:1px dashed var(--line-strong,#b8c9df);border-radius:14px;" +
-      "color:var(--ink-dim,#63738a);background:var(--panel-soft,#eef4fb)}" +
-      // Plain info boxes (signed-out prompt, error state) — same look as a card face, but no flip.
+      // Plain info box (the teacher-preview note) — same look as a card face, but no flip.
       ".sp-box{padding:18px;display:flex;flex-direction:column;gap:10px;background:var(--panel,#fff);" +
       "border:1px solid var(--line,#d6e1ef);border-radius:14px;box-shadow:0 10px 24px rgba(16,35,63,.07)}" +
       ".sp-form{display:flex;flex-direction:column;gap:10px;width:100%;box-sizing:border-box}" +
@@ -238,6 +247,7 @@
     loadArabicFont(); // whole section is Cairo now, not just the payment paragraph — load it up front
 
     var grade = gradeFromRoot(root);
+    var expanded = false; // the cards stay folded under the banner until asked for (kept across reloads of the panel)
     var openForm = null; // the .sp-flip currently flipped open to its payment-details face, if any
     var panel = el("div", { class: "sp-panel" }); // a section of its own, distinct from the lesson grid above
     root.appendChild(panel);
@@ -247,23 +257,23 @@
       while (panel.firstChild) panel.removeChild(panel.firstChild);
     }
 
-    function head(subtitle) {
-      panel.appendChild(
-        el("div", { class: "sp-head" }, [
-          el("div", {}, [
-            el("span", { class: "sp-kicker" }, ["اشتراكات الفيديو"]),
-            el("h2", {}, ["الاشتراكات"]),
-            el("p", {}, [subtitle]),
-          ]),
-        ]),
-      );
+    // The banner: title, one line of text, the prices (if known) and one button.
+    function head(subtitle, action, prices) {
+      var text = el("div", { class: "sp-head-text" }, [
+        el("span", { class: "sp-kicker" }, ["اشتراكات الفيديو"]),
+        el("h2", {}, ["الاشتراكات"]),
+        el("p", {}, [subtitle]),
+      ]);
+      if (prices && prices.length) {
+        text.appendChild(
+          el("div", { class: "sp-prices" }, prices.map(function (t) { return el("span", {}, [t]); })),
+        );
+      }
+      panel.appendChild(el("div", { class: "sp-head" }, [text, action]));
     }
 
     function showSignedOut() {
       clear();
-      head("افتح دروس الفيديو باشتراك في فصل أو في الترم كاملاً.");
-      var box = el("div", { class: "sp-box" });
-      box.appendChild(el("p", { class: "sp-note" }, ["سجّل الدخول برقم هاتفك لعرض خيارات الاشتراك المتاحة لهذا الصف."]));
       var btn = el("button", { class: "sp-btn", type: "button" }, ["تسجيل الدخول"]);
       btn.addEventListener("click", function () {
         if (window.AuthEngine && typeof window.AuthEngine.openSignIn === "function") {
@@ -273,19 +283,14 @@
           btn.disabled = true;
         }
       });
-      box.appendChild(btn);
-      panel.appendChild(box);
+      head("سجّل الدخول برقم هاتفك لعرض خيارات الاشتراك المتاحة لهذا الصف.", btn);
     }
 
     function showProblem(message) {
       clear();
-      head("افتح دروس الفيديو باشتراك في فصل أو في الترم كاملاً.");
-      var box = el("div", { class: "sp-box" });
-      box.appendChild(el("p", { class: "sp-note sp-error" }, [message]));
-      var retry = el("button", { class: "sp-btn sp-ghost", type: "button" }, ["إعادة المحاولة"]);
+      var retry = el("button", { class: "sp-btn", type: "button" }, ["إعادة المحاولة"]);
       retry.addEventListener("click", load);
-      box.appendChild(retry);
-      panel.appendChild(box);
+      head(message, retry);
     }
 
     // -- cards: a click on "اشتراك" flips the card over to show the payment details --------
@@ -300,6 +305,8 @@
       if (state === "owned") return el("span", { class: "sp-badge sp-badge-owned" }, ["مفعّل حتى " + yearEnd]);
       if (state === "pending") return el("span", { class: "sp-badge" }, ["بانتظار موافقة المعلم"]);
       if (state === "covered_by_term") return el("span", { class: "sp-badge sp-badge-owned" }, ["ضمن اشتراك الترم"]);
+      if (state === "covered") return el("span", { class: "sp-badge sp-badge-owned" }, ["ضمن اشتراكك الحالي"]);
+      if (state === "soon") return el("span", { class: "sp-badge" }, ["قريبًا"]);
       return null;
     }
 
@@ -349,7 +356,7 @@
           reference: ref,
         };
         if (item.item_type === "chapter") payload.chapter = item.chapter;
-        else payload.term = item.term;
+        else if (item.item_type === "term") payload.term = item.term;
         call(payload).then(
           function () {
             load();
@@ -414,21 +421,49 @@
 
     function showOptions(data, session, preview) {
       clear();
-      head("افتح دروس الفيديو باشتراك في فصل أو في الترم كاملاً.");
+      var chapters = data.chapters || [];
+      var science = !!(data.half && data.year); // a Science page: chapter / half-year revision / full year
+      if (!chapters.length && !data.term && !science) {
+        head("لا توجد اشتراكات متاحة لهذا الصف حتى الآن.");
+        return;
+      }
+      var body = el("div", { class: "sp-body", id: "sp-body" });
+      var toggle = el("button", { class: "sp-btn sp-toggle", type: "button", "aria-controls": "sp-body" });
+      function sync() {
+        body.hidden = !expanded;
+        toggle.setAttribute("aria-expanded", String(expanded));
+        toggle.textContent = expanded ? "إخفاء الاشتراكات" : "عرض الاشتراكات";
+      }
+      toggle.addEventListener("click", function () {
+        expanded = !expanded;
+        if (!expanded) collapseForm();
+        sync();
+      });
+      var prices = [];
+      if (chapters.length) prices.push("الفصل " + chapters[0].price + " جنيه");
+      if (data.term) prices.push("الترم " + data.term.price + " جنيه");
+      if (science) prices.push("مراجعة نصف السنة " + data.half.price + " جنيه", "السنة كاملة " + data.year.price + " جنيه");
+      var owned = data.term && data.term.state === "owned" ? "اشتراك الترم" : science && data.year.state === "owned" ? "اشتراك السنة" : "";
+      head(
+        owned
+          ? owned + " مفعّل حتى " + data.year_end + "."
+          : !science
+            ? "افتح دروس الفيديو باشتراك في فصل أو في الترم كاملاً."
+            : data.year.state === "soon"
+              ? "الاشتراكات ستفتح قريبًا."
+              : "افتح دروس الفيديو باشتراك في فصل أو مراجعة نصف السنة أو السنة كاملة.",
+        toggle,
+        owned ? [] : prices,
+      );
+      sync();
       if (preview) {
-        panel.appendChild(
+        body.appendChild(
           el("div", { class: "sp-box" }, [
             el("p", { class: "sp-note" }, ["معاينة المعلم: هذه خيارات الاشتراك كما يراها الطالب. الشراء متاح لحسابات الطلاب فقط."]),
           ]),
         );
       }
       var grid = el("div", { class: "sp-grid" });
-      var chapters = data.chapters || [];
-      if (!chapters.length && !data.term) {
-        grid.appendChild(
-          el("div", { class: "sp-empty" }, ["لا توجد اشتراكات متاحة لهذا الصف حتى الآن."]),
-        );
-      }
       chapters.forEach(function (c) {
         grid.appendChild(
           buildCard(
@@ -438,8 +473,8 @@
               title: c.title || "Chapter " + c.chapter,
               price: c.price,
               state: c.state,
-              pay_info: data.pay_info_chapter,
-              details: CHAPTER_DETAILS,
+              pay_info: science ? data.pay_info : data.pay_info_chapter,
+              details: science ? SCI_CHAPTER_DETAILS : CHAPTER_DETAILS,
             },
             session,
             data.year_end,
@@ -465,7 +500,21 @@
           ),
         );
       }
-      panel.appendChild(grid);
+      if (science) {
+        [["half", "مراجعة نصف السنة", SCI_HALF_DETAILS], ["year", "اشتراك السنة كاملة", SCI_YEAR_DETAILS]].forEach(function (x) {
+          var p = data[x[0]];
+          grid.appendChild(
+            buildCard(
+              { item_type: x[0], title: x[1], price: p.price, state: p.state, pay_info: data.pay_info, details: x[2] },
+              session,
+              data.year_end,
+              preview,
+            ),
+          );
+        });
+      }
+      body.appendChild(grid);
+      panel.appendChild(body);
     }
 
     function load() {
@@ -476,7 +525,7 @@
       }
       if (!grade) return; // page not under a recognised grade folder — nothing to show
       clear();
-      panel.appendChild(el("p", { class: "sp-note" }, ["جاري تحميل خيارات الاشتراك\u2026"]));
+      head("جاري تحميل خيارات الاشتراك\u2026"); // same banner, so the lessons below don't jump when the answer arrives
       call({
         action: "get_subscription_options",
         student_id: session.student_id,

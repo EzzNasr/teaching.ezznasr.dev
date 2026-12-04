@@ -124,6 +124,11 @@
   }
   var GRADE = { "1": "أولى ثانوي", "2": "تانية ثانوي", "3": "تالتة ثانوي" };
   function itemName(kind, item) {
+    var sci = /^sci-g(\d+)-(ch|t|y)(\d+)$/.exec(item || "");
+    if (sci) {
+      return "Science " + (sci[1] === "3" ? "Prep 3" : "Senior " + sci[1]) + " · " +
+        (sci[2] === "ch" ? t("اشتراك الفصل {0}", [sci[3]]) : sci[2] === "t" ? t("مراجعة نصف السنة") : t("اشتراك السنة كاملة"));
+    }
     var m = /^g(\w+)-(ch|t)(\d+)$/.exec(item || "");
     var year = m ? (GRADE[m[1]] ? t(GRADE[m[1]]) : t("سنة {0}", [m[1]])) : "";
     if (kind === "chapter" && m) return year + " · " + t("اشتراك الفصل {0}", [m[3]]);

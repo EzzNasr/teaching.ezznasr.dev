@@ -1,5 +1,20 @@
 > **As-of note (2026-10-30):** this started as a plan but the feature is now implemented. `Code.gs` has `get_subscription_options` and `request_subscription`, subscription scopes of the form `<grade folder>#chN` (chapter) and `<grade folder>#tN` (term), and `_subscriptionGradeSuffix`; the site has `assets/subscribe.js`. Treat this file as the **design rationale**, and the code as the source of truth for behaviour. Prices and scope in the text below may have changed.
 
+## Science packages (added 2026-12-04)
+
+Prep 3 and Senior 1 Science sell three packages. Prices and lists are in `SCIENCE_PACKAGES` / `SCIENCE_PRICE_EGP` in `Code.gs`.
+
+| Package | Price | Scope | Opens |
+|---|---|---|---|
+| Chapter | 100 EGP | `#chN` | every lesson of that chapter, later ones too |
+| Half-year revision | 300 EGP | `#t1` | the fixed list of lessons that existed on 2026-12-04 (Prep 3: 16, Senior 1: 9) |
+| Full year | 500 EGP | `#y1` | everything in that grade, later lessons too |
+
+- No lesson tags: the chapter comes from the folder name (`chapter-2-lesson-3`).
+- A package shows its price but says "soon" until one of its lessons has a video **and** the Script Property `PAY_INSTRUCTIONS_SCIENCE` (the payment text with the number) is set.
+- Access runs to the year end: `YEAR_END_SCP3`, `YEAR_END_SCS1`, default `2027-08-01`.
+- The owner approves the payments, as for Programming.
+
 # Grade Subscriptions — Lean Plan
 
 Status (original): plan only.  **Updated 2026-10-30: this feature is now implemented** (see the note at the top).

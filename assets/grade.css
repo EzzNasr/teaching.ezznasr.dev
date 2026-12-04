@@ -121,14 +121,32 @@ html[data-theme="dark"] .grade-page .lessons .chapter-head::before{ color:#06152
   font:700 11px 'Cairo',sans-serif; color:var(--g-seen); background:color-mix(in srgb, var(--g-seen) 14%, var(--g-card)); }
 .grade-page .lessons .empty{ background:var(--g-card); border-color:var(--g-line); color:var(--g-dim); }
 
-/* ---- subscriptions (programming only; subscribe.js draws .sp-*) */
-.grade-page #subscriptions .sp-panel{ background:var(--g-card); border:1px solid var(--g-line); border-radius:22px; box-shadow:var(--g-shadow); position:relative; overflow:hidden; }
-.grade-page #subscriptions .sp-panel::before{ content:''; position:absolute; inset:0 0 auto 0; height:5px; background:linear-gradient(90deg, var(--s1), var(--s2)); }
-.grade-page #subscriptions .sp-kicker{ background:linear-gradient(135deg, var(--s1), var(--s2)); }
+/* ---- subscriptions: a banner between the hero and the lessons (subscribe.js draws .sp-*).
+   Colours come from the subject, so any subject page that gets a #subscriptions mount matches. */
+.grade-page .section.sub-section{ padding:26px 0 30px; }
+.grade-page #subscriptions{ margin-top:0;
+  --sb-a:color-mix(in srgb, var(--s1) 62%, #06152b); --sb-b:color-mix(in srgb, var(--s1) 84%, #06152b); }
+html[data-theme="dark"] .grade-page #subscriptions{ --sb-a:color-mix(in srgb, var(--s1) 22%, #0b1f3a); --sb-b:color-mix(in srgb, var(--s1) 42%, #0b1f3a); }
+.grade-page #subscriptions .sp-panel{ padding:0; background:var(--g-card); border:1px solid var(--g-line); border-radius:22px; box-shadow:var(--g-shadow); overflow:hidden; }
+.grade-page #subscriptions .sp-head{ padding:24px 28px; color:#fff; background:linear-gradient(110deg, var(--sb-a), var(--sb-b)); }
+.grade-page #subscriptions .sp-head h2{ font:800 28px/1.3 'Cairo',sans-serif; letter-spacing:0; color:#fff; }
+.grade-page #subscriptions .sp-head p{ color:#fff; max-width:none; }
+.grade-page #subscriptions .sp-kicker{ margin-bottom:6px; padding:3px 11px; background:rgba(255,255,255,.16); color:#fff; font:700 12px 'Cairo',sans-serif; letter-spacing:0; }
+.grade-page #subscriptions .sp-prices span{ border-color:rgba(255,255,255,.45); }
+.grade-page #subscriptions .sp-head .sp-btn{ padding:12px 24px; border-radius:999px; border-color:#fff; background:#fff; color:#06152b; font-size:15px; }
+.grade-page #subscriptions .sp-body{ padding:24px 28px 28px; }
 .grade-page #subscriptions .sp-face, .grade-page #subscriptions .sp-box{ background:var(--g-bg); border-color:var(--g-line); box-shadow:none; }
 .grade-page #subscriptions .sp-price{ color:var(--s-ink); }
-.grade-page #subscriptions .sp-btn{ background:var(--s1); border-color:var(--s1); }
-.grade-page #subscriptions .sp-btn.sp-ghost{ background:transparent; color:var(--s-ink); }
+.grade-page #subscriptions .sp-badge-owned{ color:var(--g-seen); background:color-mix(in srgb, var(--g-seen) 14%, var(--g-card)); }
+.grade-page #subscriptions .sp-details li::before{ color:var(--g-seen); }
+.grade-page #subscriptions .sp-face .sp-btn{ border-radius:999px; background:var(--s1); border-color:var(--s1); }
+.grade-page #subscriptions .sp-face .sp-btn.sp-ghost{ background:transparent; color:var(--s-ink); }
+.grade-page #subscriptions .sp-btn:focus-visible{ outline:3px solid var(--s-glow); outline-offset:3px; }
+@media (max-width:620px){
+  .grade-page #subscriptions .sp-head{ padding:20px; }
+  .grade-page #subscriptions .sp-head .sp-btn{ width:100%; }
+  .grade-page #subscriptions .sp-body{ padding:16px; }
+}
 
 .grade-page footer{ border-color:var(--g-line); color:var(--g-dim); }
 

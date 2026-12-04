@@ -157,6 +157,17 @@
       "note": "existing Node test, unchanged"
     },
     {
+      "id": "R-SUB-SCIENCE",
+      "title": "Science packages (chapter 100, half-year revision 300, full year 500): what each one opens (the half-year list is fixed, later lessons are not in it), nothing on sale without a video and a payment text, prices and scope decided by the server, approval to the year end, revenue reads the amounts apart from Programming",
+      "status": "active",
+      "owner": "S1",
+      "cmd": [
+        "node",
+        "tests/test_science_packages.js",
+        "apps_script/Code.gs"
+      ]
+    },
+    {
       "id": "R-SUB-ADMIN",
       "title": "Subscriptions card for a signed-in admin: get_subscription_options says signed_in + viewer admin (student / guest / stale too; guests get no cards or prices), and the real subscribe.js in a fake page shows the options as a preview (no buy buttons) instead of the sign-in prompt, also against the old Version 74 reply; students keep their buy buttons; assets copy = template copy",
       "status": "active",
@@ -1880,7 +1891,7 @@
     },
     {
       "id": "R-P25-C",
-      "title": "Phase 2.5 C: the science subject: a science teacher (session, token) works on science lessons only and is refused elsewhere; the three backend subject lists agree; science/ has the 3rd Prep and 1st Secondary grade pages with an empty lesson grid, no subscription widget, SEO and sitemap; links resolve; home card says Math; dashboards label science",
+      "title": "Phase 2.5 C: the science subject: a science teacher (session, token) works on science lessons only and is refused elsewhere; the three backend subject lists agree; science/ has the 3rd Prep and 1st Secondary grade pages with a lesson grid, the Science subscription banner, SEO and sitemap; links resolve; home card says Math; dashboards label science",
       "status": "active",
       "owner": "refactor-2026-11",
       "cmd": [
@@ -1923,7 +1934,7 @@
     },
     {
       "id": "R-GRADE-1",
-      "title": "Grade pages restyled (programming Senior 1/2, science Prep 3/Senior 1) in a browser at 390 and 1280 px, light and dark: subject theme (grade.css, teachers.css), hero with the grade name and that subject's teacher photo card from teachers.js, every Quiz Maker lesson card kept, chapter headings with lesson count and seen bar, hero totals and chapter jump links that land, a seen tick for lessons opened on this device, subscription mount on programming only, RTL, no sideways scroll, no header blur or endless animation, reduced motion keeps cards still, JavaScript off keeps every card",
+      "title": "Grade pages restyled (programming Senior 1/2, science Prep 3/Senior 1) in a browser at 390 and 1280 px, light and dark: subject theme (grade.css, teachers.css), hero with the grade name and that subject's teacher photo card from teachers.js, every Quiz Maker lesson card kept, chapter headings with lesson count and seen bar, hero totals and chapter jump links that land, a seen tick for lessons opened on this device, subscription banner above the lessons, RTL, no sideways scroll, no header blur or endless animation, reduced motion keeps cards still, JavaScript off keeps every card",
       "status": "active",
       "owner": "refactor-2026-11",
       "needs": "playwright",
