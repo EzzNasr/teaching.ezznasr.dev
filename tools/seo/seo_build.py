@@ -14,7 +14,8 @@ What it does (idempotent - safe to run any number of times):
   * quiz / assignment / dashboard / attend / 404 pages get noindex; lesson, subject and
     grade pages are indexable and listed in sitemap.xml.
   * writes sitemap.xml, robots.txt and the name in icons/site.webmanifest.
-  * internal links of the form  .../index.html  become  .../  (one URL per page).
+  * internal links of the form  .../index.html  become  .../  and  page.html  becomes  page  (one clean URL per
+    page; canonical URLs too). A small script in the block hides ".html" from the address bar on the live site.
 
 Everything site-specific (the site NAME, url, social links, per-page copy)
 lives in tools/seo/seo_config.json. Change "site_name" there and re-run.
@@ -113,11 +114,21 @@ def walk_pages(root):
 
 
 def url_path(rel):
+    """The page's public URL: folders end in "/", other pages have no ".html" (GitHub Pages serves both)."""
     if rel == "index.html":
         return "/"
     if rel.endswith("/index.html"):
         return "/" + rel[: -len("index.html")]
+    if rel.endswith(".html"):
+        return "/" + rel[: -len(".html")]
     return "/" + rel
+
+
+# On the live site only: an address that still ends in ".html" (an old bookmark, a link built by a script) is shown
+# without it. Nothing is reloaded; GitHub Pages serves /page and /page.html alike. Local test servers are left alone.
+CLEAN_URL_JS = ('<script>(function(){try{if(location.hostname!=="{host}")return;var p=location.pathname,'
+                r'q=p.replace(/\/index\.html$/,"/").replace(/\.html$/,"");'
+                'if(q!==p)history.replaceState(history.state,"",q+location.search+location.hash);}catch(e){}})();</script>')
 
 
 def h1_text(content):
@@ -402,6 +413,8 @@ def build_block(cfg, root, rel, kind, meta, lang):
             lines.append("<!-- seo-src: {} -->".format(meta["src_desc"].replace("--", "\u2014")))
     else:
         lines.append('<meta name="robots" content="{}">'.format(meta["robots"]))
+    host = re.sub(r"^https?://", "", site).split("/")[0]
+    lines.append(CLEAN_URL_JS.replace("{host}", host))
     return lines
 
 
@@ -467,7 +480,13 @@ def stamp(cfg, root, rel, apply_changes, stats):
     def _fix_link(m):
         stats["links"] += 1
         return m.group(1) + m.group(3)
+
+    def _fix_link_ext(m):
+        stats["links"] += 1
+        return m.group(1) + m.group(2)
     new_content = re.sub(r'(href="(?!https?:|//|mailto:|tel:)[^"#?]*?/)(index\.html)(["#?])', _fix_link, new_content)
+    # ... and page.html -> page (clean URLs; GitHub Pages serves both)
+    new_content = re.sub(r'(href="(?!https?:|//|mailto:|tel:)[^"#?]*?)(?<![/"])(?<!index)\.html(["#?])', _fix_link_ext, new_content)
 
     changed = new_content != original
     if changed and apply_changes:

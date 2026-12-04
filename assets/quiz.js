@@ -243,7 +243,8 @@
       try { return decodeURIComponent(p); } catch (e) { return p; }
     });
     var last = parts.length ? parts[parts.length - 1] : "";
-    if (/\.html?$/i.test(last)) parts.pop();
+    // ".../lesson/quiz.html" and the clean URL ".../lesson/quiz" are the same page: drop the page part either way.
+    if (/\.html?$/i.test(last) || /^(quiz|assignment|index)$/i.test(last)) parts.pop();
     return parts.join("/");
   }
 

@@ -90,7 +90,7 @@ def run(b, base, width, scheme):
     check(tag + "trust warning is visible", pg.locator(".t-warn").is_visible())
     pg.locator("#t-powers summary").click()
     check(tag + "permissions list opens on tap", pg.locator("#t-powers li").first.is_visible())
-    check(tag + "revenue link in the menu and at the bottom", pg.locator("nav a[href='revenue.html']").count() == 1 and pg.locator(".t-links a[href='revenue.html']").count() == 1)
+    check(tag + "revenue link in the menu and at the bottom", pg.locator("nav a[href='revenue']").count() == 1 and pg.locator(".t-links a[href='revenue.html']").count() == 1)
     wide = pg.evaluate("document.documentElement.scrollWidth - window.innerWidth")
     check(tag + "no sideways scroll", wide <= 1, wide)
     check(tag + "no page errors", not errors, errors)
