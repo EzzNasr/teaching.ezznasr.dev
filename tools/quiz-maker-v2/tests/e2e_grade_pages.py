@@ -91,7 +91,7 @@ with sync_playwright() as p:
                     jumpHidden: (q('[data-grade-jump]') || {}).hidden,
                     stats: (q('[data-grade-stats]') || {}).textContent || '',
                     seen: [...document.querySelectorAll('.lessons a.lesson.is-seen')].map(a => a.getAttribute('href')),
-                    sub: !!q('#subscriptions'), subjs: !!q('script[src*="subscribe.js"]'),
+                    sub: !!q('#subscriptions'), subFirst: !!q('#subscriptions') && !!(q('#subscriptions').compareDocumentPosition(q('.lessons')) & 4), subjs: !!q('script[src*="subscribe.js"]'),
                     sw: document.documentElement.scrollWidth, vw: innerWidth,
                     blur: getComputedStyle(q('header')).backdropFilter, infinite: anims.length,
                     arDir: getComputedStyle(q('.lessons .chapter-head span') || b).direction,
@@ -115,6 +115,8 @@ with sync_playwright() as p:
                 check(tag + ": one jump link per chapter with lessons", info["jumps"] == with_lessons and info["jumpHidden"] is False, (info["jumps"], with_lessons))
                 check(tag + ": hero totals show the lesson count", str(len(slugs)) in info["stats"], info["stats"])
                 check(tag + ": the lesson opened before has a seen tick", info["seen"] == (["./" + slugs[0] + "/"] if slugs else []), info["seen"])
+                if subject == "programming":
+                    check(tag + ": the subscription banner comes before the lessons", info["subFirst"])
                 check(tag + ": subscription mount only on programming",
                       (info["sub"] and info["subjs"]) if subject == "programming" else (not info["sub"] and not info["subjs"]), (info["sub"], info["subjs"]))
                 check(tag + ": RTL page, Arabic heading RTL, Arabic teacher name marked", info["dir"] == "rtl" and info["arDir"] == "rtl" and info["nameAr"])
