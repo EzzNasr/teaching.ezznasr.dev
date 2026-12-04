@@ -1168,6 +1168,7 @@ html[data-theme] .ac-cq { margin-left: 22px; padding: 5px 12px; border-left: 2px
       <a href="my-team.html" data-teacher-only lang="ar">فريقي</a>
       <a href="my-revenue.html" data-teacher-only lang="ar">إيراداتي</a>
       <a href="team.html" data-owner-only lang="ar">الفريق</a>
+      <a href="packages.html" data-owner-only lang="ar">الباقات</a>
       <a href="revenue.html" data-owner-only lang="ar">الإيرادات</a>
       <a href="/" lang="ar">الموقع</a>
     </nav>
@@ -1300,19 +1301,24 @@ html[data-theme] .ac-cq { margin-left: 22px; padding: 5px 12px; border-left: 2px
   }
   function chapterHead(title, note) { return el("div", { class: "ac-ch" }, [el("b", {}, [title]), el("span", {}, [note])]); }
   // Grade subscriptions: "<grade folder>#ch3" (chapter 3) / "#t1" (term 1), see subscription-plan.md.
-  // Science also has "#t1" (half-year revision) and "#y1" (full year).
-  var SUB_SCOPE_RE = /^(?:programming\/baccalaureate|science\/(?:secondary|preparatory))\/grade-(\d+)-(?:secondary|preparatory)#(ch|t|y)(\d+)$/;
+  // Science also has "#t1" (half-year revision) and "#y1" (full year). "#p4" = a package the owner made; the server sends its name.
+  var SUB_SCOPE_RE = /^(?:programming\/baccalaureate|science\/(?:secondary|preparatory))\/grade-(\d+)-(?:secondary|preparatory)#(ch|t|y|p)(\d+)$/;
   function subScope(scope) {
     var m = SUB_SCOPE_RE.exec(String(scope || ""));
     return m ? { grade: m[1], kind: m[2], n: m[3], base: String(scope).slice(0, String(scope).indexOf("#")) } : null;
   }
+  var PLAN_NAMES = {};   // "<grade folder>#p4" -> the package name, filled when the overview loads
   function scopeInfo(scope) {
     var sub = subScope(scope);
+    if (sub && sub.kind === "p") {
+      return { title: (/preparatory/.test(scope) ? "Prep " : "Senior ") + sub.grade + (/^science\//.test(scope) ? " Science - " : " Programming - ") +
+        (PLAN_NAMES[scope] || "Package " + sub.n), sub: scope };
+    }
     if (sub && /^science\//.test(scope)) {
       return { title: (/preparatory/.test(scope) ? "Prep " : "Senior ") + sub.grade + " Science - " +
         (sub.kind === "ch" ? "Chapter " + sub.n : sub.kind === "t" ? "Half-year revision" : "Full year"), sub: scope };
     }
-    if (sub) return { title: "Grade " + sub.grade + " - " + (sub.kind === "ch" ? "Chapter " : "Term ") + sub.n, sub: scope };
+    if (sub) return { title: "Senior " + sub.grade + " Programming - " + (sub.kind === "ch" ? "Chapter " + sub.n : "Half year (Term " + sub.n + ")"), sub: scope };
     if (scope === "*") return { title: "Every lesson on the site", sub: "*" };
     if (/\/\*$/.test(scope)) return { title: "All lessons in \u201c" + pretty(scope.slice(0, -2)) + "\u201d", sub: scope };
     return { title: pretty(scope), sub: scope };
@@ -1721,7 +1727,11 @@ html[data-theme] .ac-cq { margin-left: 22px; padding: 5px 12px; border-left: 2px
   }
   function canonOverview(d) {
     (d.access || []).forEach(function (a) { if (a.scope) a.scope = canonKey(a.scope); });
-    (d.payments || []).forEach(function (p) { if (p.scope) p.scope = canonKey(p.scope); });
+    (d.payments || []).forEach(function (p) {
+      if (p.scope) p.scope = canonKey(p.scope);
+      if (p.info && /#p\d+$/.test(p.scope)) PLAN_NAMES[p.scope] = p.info.plan;
+    });
+    (d.access || []).forEach(function (a) { if (a.plan) PLAN_NAMES[a.scope] = a.plan; });
     ["quizzes", "videos", "lesson_locks", "all_lessons"].forEach(function (name) {
       var list = d[name];
       if (!list) return;
@@ -1917,7 +1927,10 @@ html[data-theme] .ac-cq { margin-left: 22px; padding: 5px 12px; border-left: 2px
       el("div", { class: "ac-fields" }, [
         field("Wants to watch", si.title, si.sub),
         field("Payment reference", dash(p.reference)),
-        p.note ? field(subScope(p.scope) ? "Amount" : "Note from the student", p.note) : null,
+        p.info ? field("Subject", p.info.course) : null,
+        p.info ? field("Subscription", p.info.plan) : null,
+        p.info ? field("Should have paid", p.info.due || "No price set") : null,
+        p.note && !(p.info && subScope(p.scope)) ? field(subScope(p.scope) ? "Amount" : "Note from the student", p.note) : null,
         field("Asked", dash(p.created_at)),
         field("Access right now", have ? "Already has access (renewal)" : "None", have ? (have.expires_at ? "until " + have.expires_at : "never expires") : "this would be their first"),
         field("Request id", p.payment_id),
@@ -2197,7 +2210,8 @@ html[data-theme] .ac-cq { margin-left: 22px; padding: 5px 12px; border-left: 2px
     }
     var asked = el("div", { class: "ac-who" }, [
       el("b", {}, [si.title]),
-      el("span", {}, ["ref " + dash(p.reference) + (p.note ? "  \u00b7  " + (subScope(p.scope) ? "amount " : "") + p.note : "") + "  \u00b7  #" + p.payment_id]),
+      el("span", {}, ["ref " + dash(p.reference) + (p.info ? "  \u00b7  " + p.info.course + "  \u00b7  " + p.info.plan + (p.info.due ? "  \u00b7  " + p.info.due : "") : "") +
+        (p.note && !(p.info && subScope(p.scope)) ? "  \u00b7  " + (subScope(p.scope) ? "amount " : "") + p.note : "") + "  \u00b7  #" + p.payment_id]),
     ]);
     var item = el("div", { class: "ac-item", "data-history": p.payment_id });
     var actions = el("div", { class: "ac-line-actions" }, []);

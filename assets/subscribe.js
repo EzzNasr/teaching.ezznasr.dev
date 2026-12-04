@@ -73,6 +73,18 @@
   var SCI_HALF_DETAILS = ["كل دروس مراجعة نصف السنة (بدون الدروس التي ستضاف لاحقًا)", "عدد مشاهدات غير محدود طوال العام"];
   var SCI_YEAR_DETAILS = ["كل دروس السنة: الموجودة حاليًا والتي ستضاف لاحقًا", "عدد مشاهدات غير محدود طوال العام"];
 
+  // A package the owner made (dashboard/packages.html): what it opens, as the server lists it. titles = lesson names.
+  function packageDetails(items, titles) {
+    var lines = items.map(function (item) {
+      if (item.slice(-2) === "/*") return "كل دروس الصف: الموجودة حاليًا والتي ستضاف لاحقًا";
+      var ch = /#ch(\d+)$/.exec(item);
+      if (ch) return "كل دروس Chapter " + ch[1];
+      return titles[item] || item.split("/").pop().replace(/-/g, " ");
+    });
+    if (lines.length > 8) lines = lines.slice(0, 7).concat("ودروس أخرى (" + (lines.length - 7) + ")");
+    return lines.concat("عدد مشاهدات غير محدود طوال العام");
+  }
+
   function el(tag, attrs, children) {
     var node = document.createElement(tag);
     attrs = attrs || {};
@@ -313,7 +325,8 @@
     // The back face: payment instructions, the reference field, and confirm/back buttons.
     function buildBackFace(item) {
       var back = el("div", { class: "sp-face sp-face-back" });
-      var pay = el("p", { class: "sp-pay-ar" }, [item.pay_info || ""]);
+      var due = item.item_type === "package" ? "المبلغ المطلوب: " + item.price + " جنيه\n" : "";
+      var pay = el("p", { class: "sp-pay-ar" }, [due + (item.pay_info || "")]);
       var input = el("input", {
         class: "sp-input",
         type: "text",
@@ -356,6 +369,10 @@
           reference: ref,
         };
         if (item.item_type === "chapter") payload.chapter = item.chapter;
+        else if (item.item_type === "package") {
+          payload.package = item.package;
+          payload.seen_price = item.price; // only so the server can say "the price changed"; the real price is its own
+        }
         else if (item.item_type === "term") payload.term = item.term;
         call(payload).then(
           function () {
@@ -419,11 +436,12 @@
       return card;
     }
 
-    function showOptions(data, session, preview) {
+    function showOptions(data, session, preview, titles) {
       clear();
       var chapters = data.chapters || [];
       var science = !!(data.half && data.year); // a Science page: chapter / half-year revision / full year
-      if (!chapters.length && !data.term && !science) {
+      var packages = data.packages || [];
+      if (!chapters.length && !data.term && !science && !packages.length) {
         head("لا توجد اشتراكات متاحة لهذا الصف حتى الآن.");
         return;
       }
@@ -443,6 +461,7 @@
       if (chapters.length) prices.push("الفصل " + chapters[0].price + " جنيه");
       if (data.term) prices.push("الترم " + data.term.price + " جنيه");
       if (science) prices.push("مراجعة نصف السنة " + data.half.price + " جنيه", "السنة كاملة " + data.year.price + " جنيه");
+      if (packages.length) prices.push(packages.length === 1 ? packages[0].name + " " + packages[0].price + " جنيه" : "باقات أخرى");
       var owned = data.term && data.term.state === "owned" ? "اشتراك الترم" : science && data.year.state === "owned" ? "اشتراك السنة" : "";
       head(
         owned
@@ -513,6 +532,24 @@
           );
         });
       }
+      packages.forEach(function (p) {
+        grid.appendChild(
+          buildCard(
+            {
+              item_type: "package",
+              package: p.id,
+              title: p.name,
+              price: p.price,
+              state: p.state,
+              pay_info: p.pay_info,
+              details: packageDetails(p.lessons || [], titles || {}),
+            },
+            session,
+            data.year_end,
+            preview,
+          ),
+        );
+      });
       body.appendChild(grid);
       panel.appendChild(body);
     }
@@ -540,7 +577,13 @@
           var preview = data.viewer === "admin" || (!("viewer" in data) && isAdminSession(session));
           // Otherwise signed_in:false means a stale/expired session (no error) — treat it as signed out.
           if (data.signed_in === false && !preview) showSignedOut();
-          else showOptions(data, session, preview);
+          else if ((data.packages || []).some(function (p) { return p.lessons.some(function (l) { return !/\*$|#ch\d+$/.test(l); }); })) {
+            // Only a package of chosen lessons needs the lesson names.
+            fetch("/assets/lesson-titles.json")
+              .then(function (r) { return r.ok ? r.json() : {}; })
+              .catch(function () { return {}; })
+              .then(function (titles) { showOptions(data, session, preview, titles); });
+          } else showOptions(data, session, preview);
         },
         function (err) {
           showProblem(err.message);

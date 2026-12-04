@@ -137,6 +137,7 @@
   function lessonName(key) { return S.titles[key] || humanize(String(key || "").split("/").pop()); }
   function itemName(p) {
     if (p.kind === "lesson") return lessonName(p.item);
+    if (p.name) return p.name;   // a package the owner made
     if (/^science\/.*#(t|y)1$/.test(p.item || "")) return tr(/#t1$/.test(p.item) ? "مراجعة نصف السنة" : "اشتراك السنة كاملة") + " — " + courseName(p.course);
     var m = /#(ch|t)(\d+)$/.exec(p.item || "");
     if (m) return tr(m[1] === "ch" ? "اشتراك الفصل {0}" : "اشتراك الترم {0}", [m[2]]) + " — " + courseName(p.course);
@@ -306,7 +307,7 @@
   }
   function reportCsv(d) {
     var head = [tr("التاريخ"), tr("الطالب"), tr("اشترى"), tr("النوع"), tr("الكورس"), tr("المبلغ"), tr("طريقة الدفع")];
-    var kind = function (k) { return k === "lesson" ? tr("درس") : k === "chapter" ? tr("فصل") : k === "term" ? tr("ترم") : k === "year" ? tr("سنة") : k; };
+    var kind = function (k) { return k === "lesson" ? tr("درس") : k === "chapter" ? tr("فصل") : k === "term" ? tr("ترم") : k === "year" ? tr("سنة") : k === "package" ? tr("باقة") : k; };
     var lines = [head].concat(d.purchases.map(function (p) { return [p.date, p.student, itemName(p), kind(p.kind), courseName(p.course), p.amount == null ? "" : p.amount, method(p.method)]; }));
     return "﻿" + lines.map(function (r) { return r.map(csvCell).join(","); }).join("\r\n") + "\r\n";
   }

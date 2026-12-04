@@ -178,6 +178,17 @@
       ]
     },
     {
+      "id": "R-PKG-2",
+      "title": "Packages page (dashboard/packages.html?mock=1: list, make, edit, stop selling, remove) and the package card in the subscription banner of a grade page (amount shown, buying sends the package id and the reference only), desktop and phone, light and dark, no sideways scroll",
+      "status": "active",
+      "needs": "playwright",
+      "owner": "S1",
+      "cmd": [
+        "python",
+        "tests/e2e_packages.py"
+      ]
+    },
+    {
       "id": "R-SUB-ADMIN",
       "title": "Subscriptions card for a signed-in admin: get_subscription_options says signed_in + viewer admin (student / guest / stale too; guests get no cards or prices), and the real subscribe.js in a fake page shows the options as a preview (no buy buttons) instead of the sign-in prompt, also against the old Version 74 reply; students keep their buy buttons; assets copy = template copy",
       "status": "active",
