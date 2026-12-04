@@ -185,7 +185,11 @@
       ".sp-body{padding-top:20px}" +
       ".sp-body>.sp-box{margin-bottom:16px}" +
       ".sp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:17px;align-items:start}" +
+      ".sp-grid-wide{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}" +
       "@media(max-width:760px){.sp-grid{grid-template-columns:1fr}}" +
+      ".sp-sec h3{margin:0;font-size:20px}.sp-sec-note{margin:2px 0 14px;font-size:14px}" +
+      ".sp-sec+.sp-sec{margin-top:26px}" +
+      ".sp-featured{padding:18px;border:2px solid var(--accent,#2f6fed);border-radius:18px;background:var(--accent-soft,#dce9ff)}" +
       // The card is a flip card: .sp-card is just the 3D perspective + hover-lift shell;
       // .sp-flip is what actually rotates; .sp-face-front/.sp-face-back are the two faces,
       // stacked in the same grid cell so the card's height is the taller of the two — a
@@ -482,9 +486,15 @@
           ]),
         );
       }
-      var grid = el("div", { class: "sp-grid" });
+      // Two sections: the big subscriptions (term, half year, full year, the owner's packages), then chapter by chapter.
+      var featured = el("div", { class: "sp-grid sp-grid-wide" });
+      var byChapter = el("div", { class: "sp-grid" });
+      function section(cls, title, note, grid) {
+        if (!grid.childNodes.length) return;
+        body.appendChild(el("section", { class: "sp-sec " + cls }, [el("h3", {}, [title]), el("p", { class: "sp-sec-note" }, [note]), grid]));
+      }
       chapters.forEach(function (c) {
-        grid.appendChild(
+        byChapter.appendChild(
           buildCard(
             {
               item_type: "chapter",
@@ -502,7 +512,7 @@
         );
       });
       if (data.term) {
-        grid.appendChild(
+        featured.appendChild(
           buildCard(
             {
               item_type: "term",
@@ -522,7 +532,7 @@
       if (science) {
         [["half", "مراجعة نصف السنة", SCI_HALF_DETAILS], ["year", "اشتراك السنة كاملة", SCI_YEAR_DETAILS]].forEach(function (x) {
           var p = data[x[0]];
-          grid.appendChild(
+          featured.appendChild(
             buildCard(
               { item_type: x[0], title: x[1], price: p.price, state: p.state, pay_info: data.pay_info, details: x[2] },
               session,
@@ -533,7 +543,7 @@
         });
       }
       packages.forEach(function (p) {
-        grid.appendChild(
+        featured.appendChild(
           buildCard(
             {
               item_type: "package",
@@ -550,7 +560,8 @@
           ),
         );
       });
-      body.appendChild(grid);
+      section("sp-featured", "الباقات المميزة", "اشتراك واحد يفتح لك عدة دروس.", featured);
+      section("sp-chapters", "اشتراك الفصول", "اشترك في الفصل الذي تحتاجه فقط.", byChapter);
       panel.appendChild(body);
     }
 

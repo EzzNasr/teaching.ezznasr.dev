@@ -39,6 +39,10 @@
   .pk-acts .fu-btn{width:auto;flex:1 1 100px}
   .pk-form label.pk-l{display:block;font-weight:700;font-size:15px;margin:14px 0 0}
   .pk-form select.fu-field{direction:inherit;text-align:start;font:inherit}
+  .pk-h2{font-size:19px;margin:26px 0 2px}
+  #pk-builtin .fu-card{margin-top:12px}
+  .pk-row{display:flex;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--fu-line,rgba(128,128,128,.25))}
+  .pk-row span:first-child{flex:1}
   .pk-hint{color:var(--fu-dim);font-size:13.5px;line-height:1.7;margin:4px 0 0;white-space:pre-line;overflow-wrap:anywhere}
   .pk-pick{border:1px solid var(--fu-line);border-radius:14px;margin-top:8px;max-height:420px;overflow-y:auto;background:var(--fu-bg)}
   .pk-pick fieldset{border:0;border-top:1px solid var(--fu-line);margin:0;padding:6px 12px 8px;min-width:0}
@@ -90,7 +94,7 @@
   // its grade page. Editing or removing one never takes lessons away from the students who bought it (Packages.gs).
   var MOCK = /[?&]mock=1\b/.test(location.search);
   var root = document.getElementById("pk-root"), msg = document.getElementById("pk-msg");
-  var S = { session: null, packages: [], grades: [], titles: {}, form: null };   // form: the package being written, or null
+  var S = { session: null, packages: [], grades: [], titles: {}, form: null, builtin: {} };   // form: the package being written, or null
   var I = window.I18n || { t: function (s, v) { return String(s).replace(/\{(\w+)\}/g, function (m, k) { return v && v[k] != null ? v[k] : m; }); }, onChange: function () {} };
   var t = I.t;
 
@@ -181,9 +185,41 @@
     root.appendChild(el("button", { class: "fu-btn primary", id: "pk-new", type: "button", text: "باقة جديدة", on: { click: function () { openForm(null); } } }));
     if (!S.packages.length) {
       root.appendChild(el("div", { class: "fu-empty", text: "لسه مفيش باقات. الباقة بتظهر كارت في بانر الاشتراكات في صفحة الصف، والطالب بياخد دروسها لما توافق على الدفع." }));
-      return;
     }
     S.packages.forEach(function (p) { root.appendChild(card(p)); });
+    root.appendChild(el("div", { id: "pk-builtin" }));
+    renderBuiltin();
+  }
+
+  // ---------- the subscriptions built into the site (read only): what each grade page already sells ----------
+  function builtinRows(r) {
+    var rows = [], ch = r.chapters || [];
+    if (r.term) rows.push([t("الترم {0} كامل", [r.term.term]), r.term]);
+    if (r.half) rows.push(["مراجعة نصف السنة", r.half]);
+    if (r.year) rows.push(["السنة كاملة", r.year]);
+    if (ch.length) rows.push([t("كل فصل لوحده (عددهم {0})", [ch.length]), ch[0]]);
+    return rows;
+  }
+  function renderBuiltin() {
+    var box = document.getElementById("pk-builtin");
+    if (!box) return;
+    clear(box).appendChild(el("h2", { class: "pk-h2", text: "الاشتراكات الأساسية" }));
+    box.appendChild(el("p", { class: "pk-hint", text: "دي بتظهر للطلاب لوحدها. أسعارها ودروسها ثابتة في الموقع، ومش بتتعدل من هنا." }));
+    S.grades.forEach(function (g) {
+      var r = S.builtin[g.grade];
+      box.appendChild(el("section", { class: "fu-card", "data-builtin": g.grade }, [el("h3", { translate: "no", text: g.name })].concat(
+        !r ? [el("p", { class: "pk-sub", text: "جاري التحميل…" })]
+        : r.error ? [el("p", { class: "pk-sub", text: "ما قدرناش نحمّل الاشتراكات. اعمل تحديث." })]
+        : builtinRows(r).map(function (x) {
+          return el("div", { class: "pk-row" }, [el("span", { text: x[0] }), x[1].state === "soon" ? el("span", { class: "fu-chip grey", text: "قريبًا" }) : null, el("b", { text: money(x[1].price) })]);
+        }))));
+    });
+  }
+  function loadBuiltin() {
+    S.grades.forEach(function (g) {
+      if (S.builtin[g.grade] && !S.builtin[g.grade].error) return;
+      api({ action: "get_subscription_options", grade: g.grade }).then(function (r) { S.builtin[g.grade] = r; }, function () { S.builtin[g.grade] = { error: true }; }).then(renderBuiltin);
+    });
   }
 
   // ---------- the form ----------
@@ -293,7 +329,7 @@
 
   function fail(e) { clear(root).appendChild(el("div", { class: "pk-state err", id: "pk-error", text: e && e.message ? e.message : "حصلت مشكلة." })); }
   function load() {
-    return api({ action: "admin_package_list" }).then(function (r) { S.packages = r.packages || []; S.grades = r.grades || []; render(); });
+    return api({ action: "admin_package_list" }).then(function (r) { S.packages = r.packages || []; S.grades = r.grades || []; render(); loadBuiltin(); });
   }
 
   // ---------- mock (?mock=1): invented packages, kept in memory ----------
@@ -309,6 +345,11 @@
         { grade: "science/preparatory/grade-3-preparatory", name: "Prep 3 Science", pay_info: "", chapters: null },
         { grade: SCI, name: "Senior 1 Science", pay_info: "", chapters: null }] };
     }
+    if (p.action === "get_subscription_options") {
+      return p.grade.indexOf("science") === 0
+        ? { ok: true, chapters: [{ chapter: 1, price: 100, state: "available" }, { chapter: 2, price: 100, state: "available" }], half: { price: 300, state: "available" }, year: { price: 500, state: "available" } }
+        : { ok: true, chapters: [{ chapter: 1, price: 250, state: "available" }], term: { term: 1, price: 1000, state: "available" } };
+    }
     if (p.action === "admin_package_remove") { M.list = M.list.filter(function (x) { return x.id !== p.id; }); return { ok: true, id: p.id }; }
     if (!String(p.name || "").trim()) return { ok: false, error: "Enter the package name." };
     if (!(+p.price > 0 && +p.price % 1 === 0)) return { ok: false, error: "Enter the price as a whole number of pounds." };
@@ -322,7 +363,7 @@
   }
 
   // ---------- boot ----------
-  document.getElementById("pk-refresh").addEventListener("click", function () { if (!S.form) { say(""); load().catch(fail); } });
+  document.getElementById("pk-refresh").addEventListener("click", function () { if (!S.form) { say(""); S.builtin = {}; load().catch(fail); } });
   function start(session) {
     S.session = session;
     I.onChange(function () { if (S.grades.length) render(); });

@@ -21,6 +21,11 @@ window.I18n && window.I18n.add([
   ["اتحفظت، ومعروضة للطلاب في صفحة الصف.", "Saved, and on sale on the grade page."], ["اتحفظت، ومش معروضة للطلاب.", "Saved, and not shown to students."],
   // errors
   ["السيرفر لسه ما اتحدّثش بالباقات. محتاج تنزّل نسخة جديدة من السكريبت.", "The server doesn't have packages yet. A new version of the script needs to be deployed."],
+  ["الاشتراكات الأساسية", "Built-in subscriptions"],
+  ["دي بتظهر للطلاب لوحدها. أسعارها ودروسها ثابتة في الموقع، ومش بتتعدل من هنا.", "Students see these automatically. Their prices and lessons are fixed in the site and cannot be changed here."],
+  ["الترم {0} كامل", "Full term {0}"], ["مراجعة نصف السنة", "Half-year revision"], ["السنة كاملة", "Full year"],
+  ["كل فصل لوحده (عددهم {0})", "Each chapter on its own ({0} chapters)"], ["قريبًا", "Soon"],
+  ["ما قدرناش نحمّل الاشتراكات. اعمل تحديث.", "Could not load the subscriptions. Refresh."],
   ["اكتب اسم الباقة.", "Type the package name."], ["اسم الباقة ما ينفعش يبدأ بعلامة = أو + أو - أو @.", "The package name cannot start with = + - or @."],
   ["اكتب السعر رقم صحيح بالجنيه، مثلاً 150.", "Type the price as a whole number of pounds, like 150."],
   ["اختار الدروس اللي الباقة بتفتحها.", "Choose the lessons the package opens."], ["الدروس كتير. اختار فصول كاملة بدل الدروس.", "Too many lessons. Choose whole chapters instead."],

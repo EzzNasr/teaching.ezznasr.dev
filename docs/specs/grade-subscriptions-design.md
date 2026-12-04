@@ -20,6 +20,8 @@ Prep 3 and Senior 1 Science sell three packages. Prices and lists are in `SCIENC
 The owner makes packages on `dashboard/packages.html` («الباقات»): name, subject and grade, price, and the lessons it opens (chosen lessons, whole chapters, or the whole grade). Code: `Packages.gs`; data: the `Packages` tab.
 
 - **Student side:** each active package is a card in the subscription banner of its grade page. The student pays and sends the reference as for any subscription. The price and the lessons always come from the server; if the price changed since the card was drawn, the student is asked to refresh.
+- **Banner layout (2026-12-05):** two sections: featured (term, half year, full year, the owner's packages), then the chapters.
+- **Built-in subscriptions** are listed on the packages page, read only: their prices are constants in `Code.gs`.
 - **Scope:** `<grade folder>#p<id>`. A whole chapter or a whole grade includes lessons added later. Access runs to the grade's year end.
 - **Buyers never lose lessons.** Rows in the `Packages` tab are not deleted and never lose a lesson. An edit that takes lessons out writes a new row (a new id) and marks the old one `replaced`; earlier buyers keep the old row. Lessons that are added also open for earlier buyers unless the owner unticks that. Do not delete rows from this tab by hand.
 - **Switched off or removed:** the card disappears; access already bought, and payments still waiting, keep working.

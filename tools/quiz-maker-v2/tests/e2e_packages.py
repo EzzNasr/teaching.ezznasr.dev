@@ -65,6 +65,10 @@ def owner_page(b, base, width, scheme):
     shot(pg, "owner-list-%d-%s" % (width, scheme))
 
     # make one
+    sci = pg.locator("[data-builtin='" + SCI + "']")
+    sci.locator("b").first.wait_for()
+    check(tag + "the built-in subscriptions are listed with their prices, with nothing to edit", pg.locator("[data-builtin]").count() == 4 and "500 جنيه" in sci.inner_text() and sci.locator("button").count() == 0, sci.inner_text())
+    shot(pg, "owner-builtin-%d-%s" % (width, scheme))
     pg.click("#pk-new")
     pg.click("#pk-save")
     pg.wait_for_function("document.getElementById('pk-msg').className.includes('err')")
@@ -129,6 +133,8 @@ def student_card(b, base, width, scheme):
     pg.click(".sp-toggle")
     box = pg.locator(".sp-card", has_text="مراجعة ليلة الامتحان")
     check(tag + "the package is a card in the banner with its price and lessons", box.count() == 1 and "150 جنيه" in box.inner_text() and "Chapter 2" in box.inner_text(), box.all_inner_texts())
+    check(tag + "packages, half year and full year are apart from the chapters, and first",
+          pg.locator(".sp-sec").count() == 2 and pg.locator(".sp-sec").first.locator(".sp-card").count() == 3 and pg.locator(".sp-chapters .sp-card").count() == 1)
     check(tag + "no sideways scroll", no_side_scroll(pg))
     shot(pg, "student-%d-%s" % (width, scheme))
     box.locator("button", has_text="اشتراك").first.click()
