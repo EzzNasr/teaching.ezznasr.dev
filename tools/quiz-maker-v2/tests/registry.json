@@ -15,6 +15,17 @@
       "note": "existing Node test, unchanged"
     },
     {
+      "id": "R-YEARS-1",
+      "title": "Sign-up choices (Prep 3, Senior 1-3, Engineering Student, Other): one list in auth.js and grades.js, the server stores each one as it is; grade tabs follow the content: a science teacher gets Prep 3 and Senior 1 only, the owner every year",
+      "status": "active",
+      "owner": "S1",
+      "cmd": [
+        "node",
+        "tests/test_student_years.js",
+        "apps_script/Code.gs"
+      ]
+    },
+    {
       "id": "R-E02",
       "title": "uploads: lock scope, races, busy lock, clean-up",
       "status": "active",

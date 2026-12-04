@@ -1005,11 +1005,9 @@
         el(
           "option",
           { value: "", disabled: "disabled", selected: "selected" },
-          ["Which year are you in?"],
+          ["Which best describes you?"],
         ),
-        el("option", { value: "Senior 1" }, ["Senior 1"]),
-        el("option", { value: "Senior 2" }, ["Senior 2"]),
-      ]);
+      ].concat(yearOptions()));
       var parentPhoneInput = el("input", {
         type: "tel",
         inputmode: "tel",
@@ -1042,7 +1040,7 @@
           return;
         }
         if (!year) {
-          error.textContent = "Choose your year.";
+          error.textContent = "Choose one from the list.";
           yearSelect.focus();
           return;
         }
@@ -1125,6 +1123,15 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", showSignInAgainNotice);
   else showSignInAgainNotice();
 
+  // What a student can sign up as. Stored as-is in the Students sheet's "year" column; assets/grades.js has the same list.
+  var STUDENT_YEARS = ["Prep 3", "Senior 1", "Senior 2", "Senior 3", "Engineering Student", "Other"];
+  // `current`: a value already on the account is kept even if it is not on the list.
+  function yearOptions(current) {
+    var list = STUDENT_YEARS.slice();
+    if (current && list.indexOf(current) === -1) list.push(current);
+    return list.map(function (y) { return el("option", { value: y }, [y]); });
+  }
+
   // -- Login/register gate (per-page, opt-in) -----------------------------
 
   // opts.staff: staff pages (assistant/teacher/admin accounts) never ask for a student's year / parent phone.
@@ -1206,10 +1213,8 @@
         "select",
         { class: "qz-input qz-select", required: "required" },
         [
-          el("option", { value: "" }, ["Which year are you in?"]),
-          el("option", { value: "Senior 1" }, ["Senior 1"]),
-          el("option", { value: "Senior 2" }, ["Senior 2"]),
-        ],
+          el("option", { value: "" }, ["Which best describes you?"]),
+        ].concat(yearOptions(session.year)),
       );
       if (session.year) yearSelect.value = session.year;
       var parentPhoneInput = el("input", {
@@ -1232,7 +1237,7 @@
         var year = yearSelect.value;
         var parentPhone = parentPhoneInput.value.trim();
         if (!year) {
-          errorMsg.textContent = "Choose your year.";
+          errorMsg.textContent = "Choose one from the list.";
           yearSelect.focus();
           return;
         }
@@ -1519,11 +1524,9 @@
           el(
             "option",
             { value: "", disabled: "disabled", selected: "selected" },
-            ["Which year are you in?"],
+            ["Which best describes you?"],
           ),
-          el("option", { value: "Senior 1" }, ["Senior 1"]),
-          el("option", { value: "Senior 2" }, ["Senior 2"]),
-        ],
+        ].concat(yearOptions()),
       );
       var parentPhoneInput = el("input", {
         class: "qz-input",
@@ -1559,7 +1562,7 @@
           return;
         }
         if (!year) {
-          errorMsg.textContent = "Choose your year.";
+          errorMsg.textContent = "Choose one from the list.";
           yearSelect.focus();
           return;
         }
