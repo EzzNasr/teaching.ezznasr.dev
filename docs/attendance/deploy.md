@@ -36,7 +36,7 @@ Checked against `tools/quiz-maker-v2/apps_script/AttendanceAll.gs` and `Code.gs`
    - The attendance bot never uses the payments bot (`TELEGRAM_BOT_TOKEN` / `TELEGRAM_ADMIN_CHAT_ID`).
 5. Authorise any new scopes when prompted (external requests, and `script.scriptapp` for the 30 s flag digest; without the latter, flag alerts are sent immediately instead of batched).
 6. **Deploy, Manage deployments, pencil, Version: New version, Deploy.** Never choose "New deployment": it creates a new `/exec` URL and breaks every URL baked into the shipped JS.
-7. Verify: `bash scripts/test_all.sh --strict`, then one real scan from a phone: new ID, "First time here?", name, Sign up, "Attendance recorded".
+7. Verify: `bash scripts/test_all.sh --strict`, then one real scan from a phone: new ID, name, SAVE ATTENDANCE, "Attendance recorded".
 8. Load check after deploying: `att_loadTest()` (70 at once) and `att_loadTestFirstDay()`, then `att_cleanupTest()`. Results and how to read them: [load-testing.md](load-testing.md).
 
 ## Multi-user (teacher accounts): already in the repo code
