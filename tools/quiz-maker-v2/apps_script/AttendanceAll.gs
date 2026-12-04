@@ -32,6 +32,9 @@ var ATT_C = {
   LATE_GRACE_SEC: 120,
   // "+2 minutes" (2026-11-16, decisions D15): the lecturer or the admin can push the close time back, up to SESSION_MAX_MIN after the start.
   EXTEND_SEC: 120, SESSION_MAX_MIN: 15,
+  // D28 (2026-12-02): "possibly the same phone" = a new browser for the student, the same phone fingerprint as another student's check-in
+  // in this lecture, within SAME_PHONE_SEC and (when both have a location) SAME_PHONE_M.
+  SAME_PHONE_SEC: 180, SAME_PHONE_M: 15,
   // student page (plan section 3). The server does not use these; they are kept here so both sides stay identical (tests/attendance/multiuser.test.js compares them)
   GEO_HIGH_TIMEOUT_MS: 20000, GEO_LOW_TIMEOUT_MS: 10000, GEO_MAX_AGE_MS: 60000, GEO_SKIP_AFTER_FAILS: 1, SUBMIT_WATCHDOG_MS: 30000,
   // multi-user (plan section 4.5)
@@ -176,7 +179,9 @@ function att_isBlockedOpen_(r) { return !!r && String(r.status || "") === "block
 function att_isAbsent_(r) { return att_isRejected_(r) || att_isBlockedOpen_(r); }
 /** Shown in Needs review: an unusual check-in (status review) or a blocked one. */
 function att_isFlaggedRow_(r) { return !!r && (r.status === "review" || r.status === "blocked"); }
-var ATT_HARD_FLAGS_ = { DEVICE_UNKNOWN: 1, ID_BOUND_OTHER_DEVICE: 1, DEVICE_ID_CONFLICT: 1, DEVICE_BOUND_OTHER_ID: 1 };
+var ATT_HARD_FLAGS_ = { DEVICE_UNKNOWN: 1, ID_BOUND_OTHER_DEVICE: 1, DEVICE_ID_CONFLICT: 1, DEVICE_BOUND_OTHER_ID: 1, SAME_DEVICE_TWO_IDS: 1, POSSIBLE_SAME_PHONE: 1 };
+/** D28: the only "cheating caught" (projector counter, red feed line): one browser key checked in two students in one lecture. */
+var ATT_CHEAT_CODES_ = { SAME_DEVICE_TWO_IDS: 1 };
 function att_clean_(o) { var c = {}; Object.keys(o).forEach(function (k) { if (k !== "_row") c[k] = o[k]; }); return c; }
 
 function att_getSession_(id) {
@@ -329,49 +334,62 @@ function att_signup_(p) {
   if (!ATT_C.ID_REGEX.test(sid)) return att_err_("BAD_ID");
   var secret = String(p.secret || ""); if (secret.length < 8) return att_err_("BAD_REQUEST", "Missing device secret");
   var name = String(p.name || "").replace(/\s+/g, " ").trim().slice(0, ATT_C.NAME_MAX);
-  if (name.length < 2) return att_err_("NAME_REQUIRED", "Name is required");
-  var hash = att_sha256Hex_(secret), deviceId = "D-" + hash.slice(0, 16), nowIso = att_iso_();
-  // Both tabs are read OUTSIDE the lock; inside it only the rows added since are read (keeps the critical section short when a
-  // whole class signs up at once). Both checks are append-only facts, so rows added later are all that can change the answer.
-  var devs0 = att_rows_("AttDevices"), studs0 = att_rows_("AttStudents");
-  var b0 = devs0.filter(function (x) { return x.secret_hash === hash && x.status === "active"; })[0];
-  if (b0 && b0.student_id !== sid && att_sameIdButZeros_(b0.student_id, sid)) {   // D27, see att_attend_
-    try { if (att_healId_(t.s, b0.student_id, sid)) { devs0 = att_rows_("AttDevices"); studs0 = att_rows_("AttStudents"); } } catch (eHeal) { console.error("healId: " + eHeal); }
-  }
-  var devFrom = devs0.length + 2 - 20, studFrom = studs0.length + 2 - 20;   // 20-row margin in case rows were deleted meanwhile
+  var hash = att_sha256Hex_(secret), deviceId = "D-" + hash.slice(0, 16), nowIso = att_iso_(), fp = String(p.fp || "");
+  // D27 heal first (a stored ID that lost its leading zeros), then the device rules of D28.
+  att_healTyped_(t.s, sid, att_getDevice_(hash));
+  // D28 (2026-12-02): a student is NOT tied to one device. A registered ID signing up again (a new browser, a new phone, cleared data)
+  // is simply "welcome back": this browser becomes the student's current device, and the move is logged. Only a NEW ID needs a name.
   var res = att_withLock_(function () {
-    var devs = devs0.filter(function (x) { return x._row < devFrom; }).concat(att_rowsFrom_("AttDevices", devFrom));
-    var studs = studs0.filter(function (x) { return x._row < studFrom; }).concat(att_rowsFrom_("AttStudents", studFrom, 3));   // A student_id, B name, C device_id
-    var bound = devs.filter(function (x) { return x.secret_hash === hash && x.status === "active"; })[0];
-    var stRow = studs.filter(function (x) { return x.student_id === sid; })[0], taken = !!stRow;
-    // A phone already bound to a DIFFERENT student that tries to register/claim another ID is an attempted cheat (checked before ID_TAKEN, which used to hide it).
-    if (bound && bound.student_id !== sid) { var e1 = att_err_("DEVICE_BOUND_OTHER_ID"); e1._owner = bound.student_id; return e1; }
-    // The SAME phone signing up the SAME ID again is a retry whose first answer was lost (busy server / dropped connection): already done.
-    if (bound && taken) return att_ok_({ status: "registered", dup: true });
-    // A student the instructor added by hand (manual entry: a student row with no device, and no active device anywhere) gets their first phone here.
-    var claim = taken && !bound && !stRow.device_id && !devs.some(function (x) { return x.student_id === sid && x.status === "active"; });
-    if (taken && !claim) return att_err_("ID_TAKEN");
-    if (bound) return att_err_("DEVICE_BOUND_OTHER_ID");
-    if (claim) {
-      att_update_("AttStudents", stRow._row, { device_id: deviceId });
-      att_append_("AttDevices", { device_id: deviceId, student_id: sid, secret_hash: hash, fp_hash: String(p.fp || ""), bound_at: nowIso, status: "active" });
-      return att_ok_({ status: "registered", name: stRow.name || name, claimed: true });
+    var studs = att_rows_("AttStudents"), devs = att_rows_("AttDevices");
+    var stRow = studs.filter(function (x) { return x.student_id === sid; })[0];
+    if (stRow) {
+      var b = att_bindDevice_(devs, studs, sid, hash, deviceId, fp, nowIso);
+      return att_ok_({ status: "registered", name: stRow.name || name, dup: !b.changed, moved: b.moved, claimed: !stRow.device_id, _from: b.from });
     }
+    if (name.length < 2) return att_err_("NAME_REQUIRED", "Name is required");
     att_append_("AttStudents", { student_id: sid, name: name, device_id: deviceId, created_at: nowIso, status: "active" });
-    att_append_("AttDevices", { device_id: deviceId, student_id: sid, secret_hash: hash, fp_hash: String(p.fp || ""), bound_at: nowIso, status: "active" });
-    return att_ok_({ status: "registered", name: name });
+    var b2 = att_bindDevice_(devs, [], sid, hash, deviceId, fp, nowIso);
+    return att_ok_({ status: "registered", name: name, _from: b2.from });
   });
-  if (res.ok) { att_cdel_("att:d:" + hash); att_cdel_("att:n:" + sid); }
-  else if (res.code === "DEVICE_BOUND_OTHER_ID") {
-    att_logFlag_(t.s, sid, "DEVICE_BOUND_OTHER_ID", "signup;owner=" + (res._owner || "") + ";n=" + name.charAt(0));
-    try {
-      var g0 = att_normGeo_(p.geo), s0 = att_getSession_(t.s), d0 = (s0 && !g0.denied && s0.hall_lat != null && s0.hall_lng != null) ? att_haversine_(g0.lat, g0.lng, s0.hall_lat, s0.hall_lng) : null;
-      att_saveBlocked_(t.s, sid, "DEVICE_BOUND_OTHER_ID", deviceId, g0, d0, String(p.fp || ""), name);
-    } catch (eB) { console.error("saveBlocked signup: " + eB); }
-    att_safeNotify_("flag", { session_id: t.s, student_id: sid, flags: ["DEVICE_BOUND_OTHER_ID"], hard: true });
+  if (res.ok) {
+    att_cdel_("att:d:" + hash); att_cdel_("att:n:" + sid);
+    if (res._from) att_logFlag_(t.s, sid, "DEVICE_MOVED", res._from);   // a log line, never a flag
   }
-  delete res._owner;
+  delete res._from;
   return res;
+}
+
+/** D28: makes this browser key the student's current device. Inside the lock. The key's row (any status) now belongs to sid and is
+ *  active; the student's row points at it. Returns {changed, moved, from}: moved = the student had another device, or the key was
+ *  last used by another student; from = what the move log line says ("" for a first device). */
+function att_bindDevice_(devs, studs, sid, hash, deviceId, fp, nowIso) {
+  var rows = devs.filter(function (x) { return x.secret_hash === hash; });
+  var row = rows.filter(function (x) { return x.status === "active"; })[0] || rows[0];
+  var prevOwner = row ? row.student_id : "", changed = false;
+  if (row) {
+    if (row.student_id !== sid || row.status !== "active") { att_update_("AttDevices", row._row, { student_id: sid, status: "active", bound_at: nowIso, fp_hash: fp }); changed = true; }
+  } else {
+    att_append_("AttDevices", { device_id: deviceId, student_id: sid, secret_hash: hash, fp_hash: fp, bound_at: nowIso, status: "active" });
+    changed = true;
+  }
+  var st = studs.filter(function (x) { return x.student_id === sid; })[0], prevDev = st ? String(st.device_id || "") : "";
+  if (st && prevDev !== deviceId) { att_update_("AttStudents", st._row, { device_id: deviceId }); changed = true; }
+  var from = [];
+  if (prevDev && prevDev !== deviceId) from.push("device=" + prevDev);
+  if (prevOwner && prevOwner !== sid) from.push("key_last_used_by=" + prevOwner);
+  return { changed: changed, moved: from.length > 0, from: from.join(";") };
+}
+
+/** D27 + D28: the typed ID is a stored one with its leading zeros back ("0600925004" vs 600925004). Healed when this browser's key
+ *  belongs to that record, or when nobody holds the full ID (the zero was lost by the sheet, D26). */
+function att_healTyped_(sessionId, sid, dev) {
+  try {
+    if (att_studentExists_(sid) || sid.charAt(0) !== "0") return false;
+    var stripped = sid.replace(/^0+/, "");
+    if (dev && dev.student_id === stripped) return att_healId_(sessionId, stripped, sid);
+    if (att_studentExists_(stripped)) return att_healId_(sessionId, stripped, sid);
+  } catch (e) { console.error("healTyped: " + e); }
+  return false;
 }
 
 /** D27 (2026-11-20): the stored ID is the typed one minus its leading zeros, which only the D26 damage produces ("0600925004" stored
@@ -450,41 +468,50 @@ function att_attend_(p) {
   var s = att_getSession_(t.s); if (!s) return att_err_("NO_SESSION");
   if (!att_acceptsLate_(s, Date.now())) return att_err_("SESSION_CLOSED");
   var sid = String(p.student_id || "").trim(), secret = String(p.secret || "");
-  var dev = secret ? att_getDevice_(att_sha256Hex_(secret)) : null;
-  var hard = null;
+  if (!ATT_C.ID_REGEX.test(sid)) return att_err_("BAD_ID");
+  if (secret.length < 8) return att_err_("BAD_REQUEST", "Missing device secret");
+  var hash = att_sha256Hex_(secret), deviceId = "D-" + hash.slice(0, 16), dev = att_getDevice_(hash);
+  if (att_healTyped_(s.session_id, sid, dev)) dev = att_getDevice_(hash);   // D27
   // A student who never registered is simply new: tell the page to register, no flag, no log, no Telegram.
-  // D27: this phone's record lost the leading zeros of the ID the student types (D26 damage): heal it, then check as usual.
-  if (dev && dev.status === "active" && dev.student_id !== sid && att_sameIdButZeros_(dev.student_id, sid)) {
-    try { if (att_healId_(s.session_id, dev.student_id, sid)) dev = att_getDevice_(att_sha256Hex_(secret)); } catch (eHeal) { console.error("healId: " + eHeal); }
-  }
-  if (!dev && sid && !att_studentExists_(sid)) return att_err_("UNKNOWN_STUDENT");
-  if (!dev) hard = "DEVICE_UNKNOWN";
-  else if (dev.status !== "active") hard = (dev.student_id === sid) ? "ID_BOUND_OTHER_DEVICE" : "DEVICE_UNKNOWN";
-  else if (dev.student_id !== sid) hard = "DEVICE_ID_CONFLICT";
-  if (hard) {
-    att_logFlag_(s.session_id, sid, hard, dev ? "device " + dev.device_id + ";owner=" + dev.student_id : "");
-    try {
-      var gH = att_normGeo_(p.geo), hH = (s.hall_lat != null && s.hall_lng != null) ? s : null, dH = (!gH.denied && hH) ? att_haversine_(gH.lat, gH.lng, hH.hall_lat, hH.hall_lng) : null;
-      att_saveBlocked_(s.session_id, sid, hard, dev ? dev.device_id : (secret ? "D-" + att_sha256Hex_(secret).slice(0, 16) : "UNKNOWN"), gH, dH, String(p.fp || ""), "");
-    } catch (eH) { console.error("saveBlocked attend: " + eH); }
-    att_safeNotify_("flag", { session_id: s.session_id, student_id: sid, flags: [hard], hard: true });
-    return att_err_(hard);
-  }
-  var geo = att_normGeo_(p.geo), diag = att_normDiag_(p.diag), fp = String(p.fp || ""), serverUtc = att_iso_();
+  if (!att_studentExists_(sid)) return att_err_("UNKNOWN_STUDENT");
+  // D28: no device refusals any more. newKey = this browser is not this student's known device (a new browser or phone, or a borrowed one).
+  var newKey = !dev || dev.student_id !== sid || dev.status !== "active";
+  var geo = att_normGeo_(p.geo), diag = att_normDiag_(p.diag), fp = String(p.fp || ""), serverUtc = att_iso_(), nowMs = Date.parse(serverUtc);
   var hall = (s.hall_lat != null && s.hall_lng != null) ? { lat: s.hall_lat, lng: s.hall_lng } : null;
   var dist = (!geo.denied && hall) ? att_haversine_(geo.lat, geo.lng, hall.lat, hall.lng) : null;
 
   // priors read OUTSIDE the lock (keeps the critical section short); flags are pure.
   var all0 = att_rows_("AttCheckins"), from = all0.length + 2 - 20;   // inside the lock only rows from `from` on are re-read (20-row margin for deletions)
   var mine0 = all0.filter(function (r) { return r._row < from && r.session_id === s.session_id && r.student_id === sid; })[0] || null;
+  var lecture = all0.filter(function (r) { return r.session_id === s.session_id; });
+  var present = lecture.filter(function (r) { return r.student_id === sid && r.status !== "blocked"; })[0];
+  if (!present) {
+    // Rule 2 (sure): this browser key already checked in ANOTHER student in this lecture.
+    var other = lecture.filter(function (r) { return r.device_id === deviceId && r.student_id !== sid && r.status !== "blocked"; })[0];
+    if (other) return att_refuse_(s, sid, "SAME_DEVICE_TWO_IDS", "device " + deviceId + ";owner=" + other.student_id, deviceId, geo, dist, fp);
+    // Rule 4 (not sure, so not "cheating"): a NEW browser for this student, right after the same phone (same fingerprint) checked in
+    // another student here: within 3 minutes and, when both have a location, within 15 m.
+    if (newKey && fp && fp !== "na") {
+      var twin = lecture.filter(function (r) {
+        if (r.student_id === sid || r.status === "blocked" || r.fp_hash !== fp) return false;
+        var dt = Math.abs(nowMs - Date.parse(r.server_utc)); if (!(dt <= ATT_C.SAME_PHONE_SEC * 1000)) return false;
+        var la = att_num_(r.lat), lo = att_num_(r.lng);
+        return geo.denied || la === null || lo === null || att_haversine_(geo.lat, geo.lng, la, lo) <= ATT_C.SAME_PHONE_M;
+      })[0];
+      if (twin) return att_refuse_(s, sid, "POSSIBLE_SAME_PHONE", "fp;other=" + twin.student_id + ";sec=" + Math.round(Math.abs(nowMs - Date.parse(twin.server_utc)) / 1000), deviceId, geo, dist, fp);
+    }
+  }
   var priors = all0.filter(function (r) { return r.session_id === s.session_id || r.student_id === sid; }).map(function (r) {
     return { checkin_id: r.checkin_id, session_id: r.session_id, student_id: r.student_id, device_id: r.device_id, server_utc: r.server_utc,
       lat: att_num_(r.lat), lng: att_num_(r.lng), acc: att_num_(r.acc), dist_m: att_num_(r.dist_m), fp_hash: r.fp_hash,
       flags: r.flags ? r.flags.split(",") : [], status: r.status };
   });
   function flagsFor(pr) {
-    try { return att_runFlags_({ session: s, student_id: sid, device_id: dev.device_id, fp: fp, geo: geo, serverUtc: serverUtc, hall: hall, priorCheckins: pr }) || []; }
-    catch (e) { console.error("runFlags: " + e); return []; }
+    var f;
+    try { f = att_runFlags_({ session: s, student_id: sid, device_id: deviceId, fp: fp, geo: geo, serverUtc: serverUtc, hall: hall, priorCheckins: pr }) || []; }
+    catch (e) { console.error("runFlags: " + e); f = []; }
+    if (newKey) f.push("NEW_DEVICE");   // a note for the lecture detail; soft: never "Need a look", never Telegram
+    return f;
   }
   var flags = flagsFor(priors);
   var status = att_flagsToStatus_(flags);
@@ -494,9 +521,9 @@ function att_attend_(p) {
     // are read, plus this student's own earlier row if there is one. Check-in rows are only ever appended, never moved.
     var cur = null, hit = 0;
     function same(r) { return r.session_id === s.session_id && r.student_id === sid; }
+    var fresh = att_rowsFrom_("AttCheckins", from, 4);   // A checkin_id, B session_id, C student_id, D device_id
     if (mine0) { var r0 = att_rowAt_("AttCheckins", mine0._row); if (same(r0)) cur = r0; }
     if (!cur) {
-      var fresh = att_rowsFrom_("AttCheckins", from, 3);   // A checkin_id, B session_id, C student_id
       for (var k = 0; k < fresh.length && !hit; k++) if (same(fresh[k])) hit = fresh[k]._row;
       if (!hit && mine0) {   // the earlier row moved (rows deleted by hand meanwhile): fall back to a full scan of the key columns
         var sh = att_sheet_("AttCheckins"), n = sh.getLastRow(), v = n >= 2 ? sh.getRange(2, 1, n - 1, 3).getValues() : [];
@@ -504,12 +531,19 @@ function att_attend_(p) {
       }
       if (hit) cur = att_rowAt_("AttCheckins", hit);
     }
+    // Rule 2 again, for two IDs sent from one browser at the same moment (rows added since the read above).
+    if ((!cur || cur.status === "blocked") && fresh.some(function (r) { return r.session_id === s.session_id && r.device_id === deviceId && r.student_id !== sid; })) {
+      var fr = fresh.filter(function (r) { return r.session_id === s.session_id && r.device_id === deviceId && r.student_id !== sid; })[0], fstat = att_rowAt_("AttCheckins", fr._row).status;
+      if (fstat !== "blocked") return att_err_("SAME_DEVICE_TWO_IDS", "owner=" + fr.student_id);
+    }
+    var moved = "";
+    if (newKey) moved = att_bindDevice_(att_rows_("AttDevices"), att_rows_("AttStudents"), sid, hash, deviceId, fp, serverUtc).from;
     if (cur && cur.status === "blocked") {
-      // The student now checks in from their OWN phone: this replaces the suspect attempt (D22). Counted normally from now on.
-      att_update_("AttCheckins", cur._row, { device_id: dev.device_id, server_utc: serverUtc, lat: geo.denied ? "" : geo.lat, lng: geo.denied ? "" : geo.lng,
+      // A check-in that now passes replaces the suspect attempt (D22). Counted normally from now on.
+      att_update_("AttCheckins", cur._row, { device_id: deviceId, server_utc: serverUtc, lat: geo.denied ? "" : geo.lat, lng: geo.denied ? "" : geo.lng,
         acc: geo.denied ? "" : geo.acc, dist_m: dist == null ? "" : Math.round(dist * 10) / 10, fp_hash: fp, flags: flags.join(","), status: status,
         geo_reason: geo.denied ? geo.reason : "", review_status: "", review_note: "", reviewed_by: "", reviewed_at: "" });
-      return att_ok_({ status: "recorded", server_utc: serverUtc, replaced: true });
+      return att_ok_({ status: "recorded", server_utc: serverUtc, replaced: true, _moved: moved });
     }
     if (cur) {
       // Upgrade rule (plan §4.3): a record WITHOUT coordinates is completed by a later attempt WITH valid coordinates, so one bad first
@@ -519,25 +553,36 @@ function att_attend_(p) {
         var f2 = flagsFor(priors.filter(function (x) { return x.checkin_id !== cur.checkin_id; })), st2 = att_flagsToStatus_(f2);   // the row being repaired must not count as its own "prior"
         att_update_("AttCheckins", cur._row, { lat: geo.lat, lng: geo.lng, acc: geo.acc, dist_m: dist == null ? "" : Math.round(dist * 10) / 10,
           fp_hash: fp, flags: f2.join(","), status: st2, geo_reason: "" });
-        return att_ok_({ status: "recorded", server_utc: cur.server_utc, dup: true, upgraded: true, _flags: f2, _status: st2, _was: cur.geo_reason });
+        return att_ok_({ status: "recorded", server_utc: cur.server_utc, dup: true, upgraded: true, _flags: f2, _status: st2, _was: cur.geo_reason, _moved: moved });
       }
-      return att_ok_({ status: "recorded", server_utc: cur.server_utc, dup: true });
+      return att_ok_({ status: "recorded", server_utc: cur.server_utc, dup: true, _moved: moved });
     }
-    att_append_("AttCheckins", { checkin_id: Utilities.getUuid(), session_id: s.session_id, student_id: sid, device_id: dev.device_id, server_utc: serverUtc,
+    att_append_("AttCheckins", { checkin_id: Utilities.getUuid(), session_id: s.session_id, student_id: sid, device_id: deviceId, server_utc: serverUtc,
       lat: geo.denied ? "" : geo.lat, lng: geo.denied ? "" : geo.lng, acc: geo.denied ? "" : geo.acc, dist_m: dist == null ? "" : Math.round(dist * 10) / 10,
       fp_hash: fp, flags: flags.join(","), status: status, geo_reason: geo.denied ? geo.reason : "" });
-    return att_ok_({ status: "recorded", server_utc: serverUtc });
+    return att_ok_({ status: "recorded", server_utc: serverUtc, _moved: moved });
   });
+  if (!res.ok && res.code === "SAME_DEVICE_TWO_IDS") return att_refuse_(s, sid, "SAME_DEVICE_TWO_IDS", "device " + deviceId + ";" + (res.error || ""), deviceId, geo, dist, fp);
   if (!res.ok) return res;
+  if (newKey) { att_cdel_("att:d:" + hash); if (res._moved) att_logFlag_(s.session_id, sid, "DEVICE_MOVED", res._moved); }
   var outFlags = res.upgraded ? res._flags : flags, outStatus = res.upgraded ? res._status : status;
   if (res.upgraded) att_logFlag_(s.session_id, sid, "GEO_UPGRADED", "was=" + (res._was || "-") + ";dist_m=" + (dist == null ? "" : Math.round(dist)) + ";acc=" + Math.round(geo.acc));   // log only: not a check-in flag
   if ((!res.dup || res.upgraded || res.replaced) && outFlags.length) {
-    outFlags.forEach(function (f) { att_logFlag_(s.session_id, sid, f, att_flagDetail_(f, dist, geo, diag)); });
+    outFlags.forEach(function (f) { if (f !== "NEW_DEVICE") att_logFlag_(s.session_id, sid, f, att_flagDetail_(f, dist, geo, diag)); });
     att_safeNotify_("flag", { session_id: s.session_id, student_id: sid, flags: outFlags, status: outStatus, owner_name: s.owner_name || "" });
   }
   var out = { status: "recorded", server_utc: res.server_utc, name: att_studentName_(sid) };   // flags are NEVER returned
   if (res.upgraded) out.upgraded = true;
   return att_ok_(out);
+}
+
+/** D28: a refused check-in. Logged, saved in Needs review as "blocked" (absent until the teacher accepts, D22), Telegram told, and
+ *  the page gets the code. SAME_DEVICE_TWO_IDS is "cheating caught"; POSSIBLE_SAME_PHONE is only "Need a look". */
+function att_refuse_(s, sid, code, detail, deviceId, geo, dist, fp) {
+  att_logFlag_(s.session_id, sid, code, detail);
+  try { att_saveBlocked_(s.session_id, sid, code, deviceId, geo, dist, fp, ""); } catch (e) { console.error("saveBlocked: " + e); }
+  att_safeNotify_("flag", { session_id: s.session_id, student_id: sid, flags: [code], hard: code === "SAME_DEVICE_TWO_IDS", owner_name: s.owner_name || "" });
+  return att_err_(code);
 }
 
 function att_changeDevice_(p) {
@@ -676,7 +721,7 @@ function att_feed_(sessionId, u) {
     ev.push({ t: x.created_at, k: "reg", n: x.name, id: id });
   });
   att_rows_("AttFlagLog").forEach(function (r) {
-    if (r.session_id !== sessionId || r.code === "GEO_WEAK" || r.code === "GEO_UPGRADED" || r.code === "ID_HEALED") return;   // log lines, not incidents   // GEO_UPGRADED is a log line, not an incident
+    if (r.session_id !== sessionId || !att_has_(ATT_CHEAT_CODES_, r.code)) return;   // D28: only sure cheating; everything else is "Need a look" or a log line   // log lines, not incidents   // GEO_UPGRADED is a log line, not an incident
     var m = /owner=(\d+)/.exec(r.detail || ""), who = m ? m[1] : r.student_id, nm = (names[who] || {}).name || "";
     if (!nm) { var n2 = /;n=(.)/.exec(r.detail || ""); nm = n2 ? n2[1] : ""; }
     ev.push({ t: r.ts_utc, k: "bad", l: nm ? nm.charAt(0).toUpperCase() : "?", d: String(who).slice(-2) });
@@ -1085,9 +1130,10 @@ function att_checkDevices() {
     out.lectures.push({ session_id: x.session_id, course: x.course, start_utc: x.start_utc, owner: x.owner_name || att_ownerOf_(x),
       checkins: chk.filter(function (r) { return r.session_id === x.session_id; }).length, refusals: refusals, refused_students: Object.keys(people).length });
   });
+  out.owner_mismatch_note = "since D28 a browser key belongs to whoever used it last, so owner_mismatch is normal and not counted as damage";
   var verdict = out.headers_changed.length ? "COLUMN HEADERS CHANGED in " + out.headers_changed.map(function (x) { return x.tab; }).join(", ") +
       ": put row 1 of each back exactly as 'expected' below (do not move data), then run att_checkDevices() again. The repairs refuse to run until then."
-    : out.device_id_vs_fingerprint.length || out.owner_mismatch.length ? "PHONE RECORDS DAMAGED (run att_repairDevices() to see the repair, att_repairDevices(true) to apply it)"
+    : out.device_id_vs_fingerprint.length ? "PHONE RECORDS DAMAGED (run att_repairDevices() to see the repair, att_repairDevices(true) to apply it)"
     : out.lost_leading_zero.length ? "IDS LOST THEIR LEADING ZERO (run att_repairLeadingZeros() to see the repair)" : "phone records look consistent";
   out.verdict = verdict;
   Logger.log(verdict + "\n" + JSON.stringify(out, null, 1));
@@ -1104,9 +1150,8 @@ function att_repairDevices(apply) {
   studs.forEach(function (x) { if (x.device_id) ownerByDev[x.device_id] = x.student_id; });
   devs.forEach(function (d) {
     if (!d.secret_hash) return;
-    var id = "D-" + String(d.secret_hash).slice(0, 16), owner = ownerByDev[id], upd = {};
-    if (d.device_id !== id) upd.device_id = id;
-    if (owner && d.student_id !== owner) upd.student_id = owner;
+    var id = "D-" + String(d.secret_hash).slice(0, 16), upd = {};
+    if (d.device_id !== id) upd.device_id = id;   // D28: the owner is whoever used the key last, so only the id column is repaired
     if (Object.keys(upd).length) fixes.push({ row: d._row, was: { device_id: d.device_id, student_id: d.student_id }, set: upd, hash: d.secret_hash });
   });
   if (apply && fixes.length) {
@@ -1312,8 +1357,9 @@ function att_scriptedRun() {
   chk("signup A", D({ action: "att_signup", ticket: ticket(), student_id: "99990001", name: "Test One", secret: SA, fp: "fpA", geo: near }).status === "registered");
   chk("signup B", D({ action: "att_signup", ticket: ticket(), student_id: "99990002", name: "Test Two", secret: SB, fp: "fpB", geo: near }).status === "registered");
   chk("bad id", D({ action: "att_signup", ticket: ticket(), student_id: "12", name: "Test", secret: SC }).code === "BAD_ID");
-  chk("id taken", D({ action: "att_signup", ticket: ticket(), student_id: "99990001", name: "Test", secret: SC }).code === "ID_TAKEN");
-  chk("device bound other id", D({ action: "att_signup", ticket: ticket(), student_id: "99990003", name: "Test", secret: SA }).code === "DEVICE_BOUND_OTHER_ID");
+  var wb = D({ action: "att_signup", ticket: ticket(), student_id: "99990001", name: "Test", secret: SC });
+  chk("registered ID on a new browser = welcome back, device moved (D28, was ID_TAKEN)", wb.status === "registered" && wb.moved === true && wb.name === "Test One");
+  chk("new ID on a phone last used by another student = registered (D28, was DEVICE_BOUND_OTHER_ID)", D({ action: "att_signup", ticket: ticket(), student_id: "99990003", name: "Test Three", secret: SA }).status === "registered");
   chk("bad ticket", D({ action: "att_signup", ticket: "x.y", student_id: "99990009", name: "Test", secret: SC }).code === "TICKET_EXPIRED");
   chk("signup needs a name", D({ action: "att_signup", ticket: ticket(), student_id: "99990005", secret: "secretEEEEEEEE" }).code === "NAME_REQUIRED");
   chk("never-registered ID is UNKNOWN_STUDENT (not a device flag)", D({ action: "att_attend", ticket: ticket(), student_id: "99990006", secret: "secretFFFFFFFF", fp: "x", geo: near }).code === "UNKNOWN_STUDENT");
@@ -1323,27 +1369,33 @@ function att_scriptedRun() {
   chk("attend A (returns name, no flags)", r1.status === "recorded" && r1.flags === undefined && r1.name === "Test One");
   var r2 = D({ action: "att_attend", ticket: ticket(), student_id: "99990001", secret: SA, fp: "fpA", geo: near });
   chk("attend A again = recorded, same time", r2.status === "recorded" && r2.server_utc === r1.server_utc);
-  chk("conflict", D({ action: "att_attend", ticket: ticket(), student_id: "99990002", secret: SA, fp: "fpA", geo: near }).code === "DEVICE_ID_CONFLICT");
-  chk("unknown device", D({ action: "att_attend", ticket: ticket(), student_id: "99990001", secret: SC, fp: "x", geo: near }).code === "DEVICE_UNKNOWN");
-  chk("attend B geo denied", D({ action: "att_attend", ticket: ticket(), student_id: "99990002", secret: SB, fp: "fpB", geo: { denied: true } }).status === "recorded");
+  // D28: the only refusal that is "cheating caught": one browser checks in a second student in the same lecture.
+  chk("same browser, second student = SAME_DEVICE_TWO_IDS", D({ action: "att_attend", ticket: ticket(), student_id: "99990002", secret: SA, fp: "fpA", geo: near }).code === "SAME_DEVICE_TWO_IDS");
+  chk("attend B on its own phone (no location) replaces the refused attempt", D({ action: "att_attend", ticket: ticket(), student_id: "99990002", secret: SB, fp: "fpB", geo: { denied: true } }).status === "recorded");
+  // D28: a registered student on a NEW browser is welcome back, no teacher approval.
+  chk("signup C", D({ action: "att_signup", ticket: ticket(), student_id: "99990004", name: "Test Four", secret: "secretHHHHHHHH", fp: "fpH", geo: near }).status === "registered");
+  var mv = D({ action: "att_attend", ticket: ticket(), student_id: "99990004", secret: "secretIIIIIIII", fp: "fpI", geo: near });
+  chk("C from a new browser is recorded (device moved)", mv.status === "recorded" && att_rows_("AttFlagLog").some(function (x) { return x.student_id === "99990004" && x.code === "DEVICE_MOVED"; }));
+  // D28: a new browser right after the same phone (same fingerprint) checked in someone else nearby = "possibly the same phone".
+  chk("signup D", D({ action: "att_signup", ticket: ticket(), student_id: "99990005", name: "Test Five", secret: "secretJJJJJJJJ", fp: "fpJ", geo: near }).status === "registered");
+  chk("D from a new browser with A's fingerprint right after = POSSIBLE_SAME_PHONE", D({ action: "att_attend", ticket: ticket(), student_id: "99990005", secret: "secretKKKKKKKK", fp: "fpA", geo: near }).code === "POSSIBLE_SAME_PHONE");
+  // Old pages can still send a phone-change request; it still works.
   var cd = D({ action: "att_change_device", ticket: ticket(), student_id: "99990001", new_secret: SC, fp: "fpC" });
-  chk("change device pending", cd.status === "pending" && !!cd.req_id);
+  chk("change device pending (old pages)", cd.status === "pending" && !!cd.req_id);
   chk("change device idempotent", D({ action: "att_change_device", ticket: ticket(), student_id: "99990001", new_secret: SC, fp: "fpC" }).req_id === cd.req_id);
   var reqs = D({ action: "att_requests", token: A });
   chk("requests lists pending (no secret hash)", reqs.ok && reqs.requests.some(function (x) { return x.req_id === cd.req_id && x.status === "pending" && x.new_secret_hash === undefined; }));
   chk("approve", D({ action: "att_decide_request", token: A, req_id: cd.req_id, decision: "approve" }).ok);
   chk("decide twice", D({ action: "att_decide_request", token: A, req_id: cd.req_id, decision: "approve" }).code === "ALREADY_DECIDED");
-  chk("old device now ID_BOUND_OTHER_DEVICE", D({ action: "att_attend", ticket: ticket(), student_id: "99990001", secret: SA, fp: "fpA", geo: near }).code === "ID_BOUND_OTHER_DEVICE");
-  chk("new device accepted", D({ action: "att_attend", ticket: ticket(), student_id: "99990001", secret: SC, fp: "fpC", geo: near }).status === "recorded");
   chk("admin auth", D({ action: "att_live", token: "wrong", session_id: s.session_id }).code === "UNAUTHORIZED");
   var live = D({ action: "att_live", token: A, session_id: s.session_id });
-  chk("live present=2 (no duplicate row)", live.ok && live.present === 2 && live.registered >= 2);
+  chk("live present=3, 1 waiting (no duplicate row)", live.ok && live.present === 3 && live.blocked === 1 && live.registered >= 3);
   chk("status open", D({ action: "att_status", session_id: s.session_id }).status === "open");
   var exp = D({ action: "att_export", token: A, session_id: s.session_id }).csv.split("\r\n");
-  chk("export", exp.length === 4 && exp.some(function (l) { return /^99990003,.*,blocked,/.test(l); }));   // A, B, and the saved attempt of the phone bound to another student (D22)
+  chk("export", exp.length === 5 && exp.some(function (l) { return /^99990005,.*,blocked,/.test(l); }));   // A, B, C, and D's attempt saved as "possibly the same phone" (D28)
   chk("flagged ok", D({ action: "att_flagged", token: A, session_id: s.session_id }).ok);
   var cl = D({ action: "att_close_session", token: A, session_id: s.session_id });
-  chk("close", cl.ok && cl.summary.present === 2);
+  chk("close", cl.ok && cl.summary.present === 3);
   // multi-user: two throw-away teachers (names start with ATT-TEST, removed by att_cleanupTest)
   var u1 = D({ action: "att_user_create", token: A, name: "ATT-TEST-T1" }), u2 = D({ action: "att_user_create", token: A, name: "ATT-TEST-T2" });
   chk("create two teachers", u1.ok && u2.ok && u1.password !== u2.password);
@@ -1878,10 +1930,13 @@ function att_haversineM_(lat1, lng1, lat2, lng2) {
   return 2 * ATTF_EARTH_R_M * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
-/** "ok" unless any flag other than GEO_WEAK is present (§5). */
+/** Flags that never make a check-in "review" (Need a look): a weak signal, a phone fingerprint shared with a student nearby (log only,
+ *  D28: two phones of the same model look identical), and a check-in from a new browser (a note, D28). */
+var ATTF_SOFT = { GEO_WEAK: 1, SAME_PHONE_MULTI_ID: 1, NEW_DEVICE: 1 };
+/** "ok" unless any flag outside ATTF_SOFT is present (§5, D28). */
 function att_flagsToStatus_(flags) {
   for (var i = 0; i < (flags || []).length; i++) {
-    if (flags[i] !== "GEO_WEAK") return "review";
+    if (!Object.prototype.hasOwnProperty.call(ATTF_SOFT, flags[i])) return "review";
   }
   return "ok";
 }
@@ -2000,6 +2055,7 @@ if (typeof module !== "undefined" && module.exports) {
     att_runFlags_: att_runFlags_,
     att_haversineM_: att_haversineM_,
     att_flagsToStatus_: att_flagsToStatus_,
+    ATTF_SOFT: ATTF_SOFT,
     att_geoFlagForReason_: att_geoFlagForReason_,
     ATTF_CFG: ATTF_CFG
   };
@@ -2166,7 +2222,8 @@ function attt_withLock_(fn) {
 function attt_enqueueFlag_(d) {
   var codes = attt_codes_(d.flags);
   if (!codes.length) return;
-  if (!ATTT_NOTIFY_SOFT_FLAGS && codes.every(function (c) { return c === "GEO_WEAK"; })) return;
+  if (!ATTT_NOTIFY_SOFT_FLAGS) codes = codes.filter(function (c) { return !Object.prototype.hasOwnProperty.call(ATTF_SOFT, c); });   // D28: notes never reach Telegram
+  if (!codes.length) return;
   var item = { t: Date.now(), s: d.session_id || "", id: d.student_id || "", f: codes, o: d.owner_name || "" };
   if (d.dist_m !== undefined && d.dist_m !== null && d.dist_m !== "") item.d = d.dist_m;
   attt_withLock_(function () {

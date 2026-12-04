@@ -114,6 +114,7 @@ window.PageLang = (function () {
 })();
 </script>
 <script src="/assets/auth.js?v=20261125"></script>
+<script src="/assets/staff-guard.js"></script>
 <script src="/assets/dash-review.js"></script>
 <script>
 (function () {
@@ -643,13 +644,15 @@ window.PageLang = (function () {
     else if (view.kind === "error") renderError(view.msg);
     else if (view.kind === "relogin") renderNeedsRelogin();
   }
-  // Phase 3: assistants are not admins, so they stay on this page; give them a way into the staff pages.
-  function staffLinks() {
+  // Staff who open their own student page (?view=student) get a way back to their start page.
+  var STAFF = { teacher: 1, assistant: 1, sassistant: 1 };
+  function staffLinks(role) {
     var host = document.getElementById("dashboard");
     if (!host || document.getElementById("staff-links")) return;
     var d = document.createElement("div");
     d.id = "staff-links"; d.dir = "rtl"; d.style.cssText = "display:flex;gap:12px;flex-wrap:wrap;margin:12px 0";
-    [["staff.html", "← شغل المساعد"]].forEach(function (l) {
+    var G = window.StaffGuard;
+    [[G ? G.homeOf(role) : "staff.html", role === "teacher" ? "← دروسي" : "← شغل المساعد"]].forEach(function (l) {
       var a = document.createElement("a"); a.href = l[0]; a.textContent = l[1]; a.className = "btn"; d.appendChild(a);
     });
     host.parentNode.insertBefore(d, host);
@@ -668,14 +671,24 @@ window.PageLang = (function () {
       location.href = "master.html";
       return;
     }
-    // Assistants land on their staff home; "?view=student" lets them open their own student page.
-    if (session.role === "assistant" && !/[?&]view=student\b/.test(location.search)) {
-      location.href = "staff.html";
-      return;
+    // Staff land on their own start page (teacher: «دروسي», assistants: the staff hub); "?view=student" lets them
+    // open their own student page. Convenience only: every staff page re-checks the role on the server.
+    var G = window.StaffGuard, asStudent = /[?&]view=student\b/.test(location.search);
+    if (G && STAFF[G.roleOf(session)] && !asStudent) { location.href = G.homeOf(G.roleOf(session)); return; }
+    // Sign-in does not say who is staff, so ask the server once (again after 6 hours) while the page loads.
+    var CHECK_KEY = "teaching_role_checked", checked = "";
+    try { checked = localStorage.getItem(CHECK_KEY) || ""; } catch (e) { /* storage unavailable: just ask */ }
+    var parts = checked.split("|");
+    if (G && !asStudent && !(parts[0] === session.session_token && Date.now() - Number(parts[1] || 0) < 6 * 3600 * 1000)) {
+      G.refresh(session).then(function (role) {
+        if (!role) return;
+        try { localStorage.setItem(CHECK_KEY, session.session_token + "|" + Date.now()); } catch (e) { /* ignore */ }
+        if (STAFF[role]) location.href = G.homeOf(role);
+      });
     }
     view.kind = "loading"; redraw();
     window.AuthEngine.getMyResults(session)
-      .then(function (data) { view = { kind: "dash", session: session, data: data }; redraw(); if (session.role === "assistant") staffLinks(); })
+      .then(function (data) { view = { kind: "dash", session: session, data: data }; redraw(); if (G && STAFF[G.roleOf(session)]) staffLinks(G.roleOf(session)); })
       .catch(function (err) { view = { kind: "error", msg: err && err.message ? err.message : "" }; redraw(); });
   }, { staff: true });
 })();

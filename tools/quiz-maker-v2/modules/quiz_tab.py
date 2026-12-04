@@ -1236,7 +1236,9 @@ class QuizTab(ttk.Frame):
                 res["sync_error"] = str(e)      # shown by _on_generated, before the "Done" message
 
         quiz_meta = {"title": lesson_name, "subject": subject_slug, "lesson": lesson_slug}
-        if not content_synced:
+        if not content_synced and not (drive_cfg["web_app_url"] and drive_cfg["admin_token"]):
+            # Only with no Drive bridge at all do the questions go in the page. With a bridge, a failed sync
+            # never puts the answers in the HTML: the page waits for the server, and Generate again sends them.
             quiz_meta["questions"] = public_questions
 
         # Preserve a solution video already set on this quiz page (via the
@@ -1401,8 +1403,9 @@ class QuizTab(ttk.Frame):
         if res["sync_error"] is not None:
             messagebox.showerror(
                 "Couldn't reach the Drive bridge",
-                "The quiz's questions weren't synced to the server, so they've been kept "
-                "in the page itself for now instead (same as before this feature):\n{}".format(res["sync_error"]))
+                "The quiz's questions weren't sent to the server, so students see no questions yet "
+                "(they are never put in the page, where anyone could read the answers). "
+                "Click Generate lesson files again in a minute:\n{}".format(res["sync_error"]))
         if res["new_video_url"] and self.video_url_var.get() == inp["video_url"]:
             self.video_url_var.set(res["new_video_url"])
 

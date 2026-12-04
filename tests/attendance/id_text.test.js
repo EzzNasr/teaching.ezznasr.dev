@@ -30,7 +30,12 @@ function env() {
 // The write the live backend used until D26.
 const OLD_APPEND = 'att_append_ = function (name, obj) { att_sheet_(name).appendRow(ATT_HEADERS[name].map(function (k) { return obj[k] == null ? "" : obj[k]; })); };' +
   'att_logFlag_ = function (sessionId, studentId, code, detail) { att_append_("AttFlagLog", { ts_utc: att_iso_(), session_id: sessionId, student_id: studentId, code: code, detail: detail || "" }); };' +
-  'att_sameIdButZeros_ = function () { return false; };';   // the live code of 18 Nov had no self-heal (D27)
+  'att_sameIdButZeros_ = function () { return false; }; att_healTyped_ = function () { return false; };';   // the live code of 18 Nov had no self-heal (D27)
+// The 18 Nov refusals as the old check-in logged them (only the flag log kept them). Since D28 the check-in no longer refuses on a phone
+// record, so the damaged lecture is rebuilt from these lines, exactly as the live sheet held them.
+function logRefusals(E, s, ids) {
+  ids.forEach(id => { const n = Number(id); E.gas.sheets.AttFlagLog.appendRow([new Date().toISOString(), s.session_id, n, "DEVICE_ID_CONFLICT", "device D-x;owner=" + n]); });
+}
 
 console.log("reproduction: the old write loses the leading zero");
 {
@@ -39,11 +44,9 @@ console.log("reproduction: the old write loses the leading zero");
   ok(E.signup(s, "0600925004").ok, "a student whose ID starts with 0 signs up: OK (as on 18 Nov)");
   ok(E.cell("AttDevices", "0600925004").every(v => v === 600925004), "...but the sheet stored the ID as the NUMBER 600925004 (zero gone)");
   const r = E.attend(s, "0600925004");
-  ok(r.code === "DEVICE_ID_CONFLICT", "seconds later the check-in from the SAME phone is refused: 'registered to another student'");
-  const log = E.gas.sheets.AttFlagLog._g.slice(1).find(x => x[3] === "DEVICE_ID_CONFLICT");
-  ok(log && log[2] === 600925004 && /owner=600925004$/.test(log[4]), "flag log: the typed ID also lost its zero, so both sides read 600925004 (the mystery in the live sheet)");
+  ok(r.code === "UNKNOWN_STUDENT" && !E.cell("AttStudents", "0600925004").includes("0600925004"), "seconds later the typed ID no longer matches the stored record (the old check-in refused it as 'registered to another student'; without the heal the page would ask for a sign-up)");
   ok(E.D({ action: "att_live", token: A, session_id: s.session_id }).present === 0, "0 attended");
-  ok(E.signup(s, "0600925013").ok && E.attend(s, "0600925013").code === "DEVICE_ID_CONFLICT" && E.signup(s, "600925099").ok && E.attend(s, "600925099").status === "recorded",
+  ok(E.signup(s, "0600925013").ok && E.attend(s, "0600925013").code === "UNKNOWN_STUDENT" && E.signup(s, "600925099").ok && E.attend(s, "600925099").status === "recorded",
     "every ID with a leading 0 fails the same way; an ID without one is not affected");
 }
 
@@ -57,8 +60,9 @@ console.log("the fix: every value is written as plain text (D26)");
   E.attend(s, "0600925004");   // a duplicate: nothing new, but proves the stored row still matches
   ok(E.D({ action: "att_session_detail", token: A, session_id: s.session_id }).checkins.length === 1, "a repeat check-in finds the stored row (one row, no conflict)");
   const s2 = E.start();
-  E.D({ action: "att_attend", ticket: E.tk(s2), student_id: "0600925777", secret: ("phone-0600925004").padEnd(24, "x"), fp: "f", geo: HALL });   // a real conflict, logged
-  const log = E.gas.sheets.AttFlagLog._g.slice(1).find(x => x[3] === "DEVICE_ID_CONFLICT");
+  E.signup(s2, "0600925777"); E.attend(s2, "0600925004");
+  E.D({ action: "att_attend", ticket: E.tk(s2), student_id: "0600925777", secret: ("phone-0600925004").padEnd(24, "x"), fp: "f", geo: HALL });   // one browser, a second student: logged
+  const log = E.gas.sheets.AttFlagLog._g.slice(1).find(x => x[3] === "SAME_DEVICE_TWO_IDS");
   ok(log && log[2] === "0600925777" && /owner=0600925004$/.test(log[4]), "the flag log keeps the zero too (written as text under its own lock)");
   E.D({ action: "att_review", token: A, checkin_id: E.D({ action: "att_flagged", token: A, session_id: s2.session_id }).rows[0].checkin_id, decision: "rejected", note: "007" });
   ok(E.gas.sheets.AttCheckins._g.slice(1).some(r => r[14] === "007"), "updated cells are text too (a note \"007\" stays \"007\")");
@@ -73,11 +77,9 @@ console.log("the repair for the 22 students of 18 Nov");
 {
   const E = env(); E.gas.run(OLD_APPEND); E.unformatFutureRows();
   const s = E.start(), ids = ["0600925004", "0600925013", "0600925021"];
-  ids.forEach(id => { E.signup(s, id); E.attend(s, id); E.attend(s, id); });
+  ids.forEach(id => { E.signup(s, id); });
+  logRefusals(E, s, ids); logRefusals(E, s, ids);   // each student tried twice
   ok(E.D({ action: "att_live", token: A, session_id: s.session_id }).present === 0, "the damaged lecture: 3 students refused, 0 attended");
-  // The live lecture ran before D22, when a refusal was only logged: remove the blocked rows the current code saved.
-  const ck = E.gas.sheets.AttCheckins, st = E.gas.run("ATT_HEADERS.AttCheckins").indexOf("status");
-  ck._g = [ck._g[0]].concat(ck._g.slice(1).filter(r => r[st] !== "blocked"));
   // Deploy the fixed backend into the SAME project: same sheet, same secrets, same open lecture (the fixed code is simply loaded again).
   E.gas.run(require("fs").readFileSync(require("path").join(__dirname, "..", "..", "tools", "quiz-maker-v2", "apps_script", "AttendanceAll.gs"), "utf8"));
   E.gas.ctx.Logger = { log() {} };
@@ -100,9 +102,8 @@ console.log("editor buttons: recover + accept the latest misfired lecture, then 
 {
   const E = env(); E.gas.run(OLD_APPEND); E.unformatFutureRows();
   const s = E.start(), ids = ["0600925004", "0600925013"];
-  ids.forEach(id => { E.signup(s, id); E.attend(s, id); });
-  const ck = E.gas.sheets.AttCheckins, st = E.gas.run("ATT_HEADERS.AttCheckins").indexOf("status");
-  ck._g = [ck._g[0]].concat(ck._g.slice(1).filter(r => r[st] !== "blocked"));   // as on 18 Nov: refusals only logged
+  ids.forEach(id => { E.signup(s, id); });
+  logRefusals(E, s, ids);   // as on 18 Nov: refusals only logged
   E.gas.run(require("fs").readFileSync(require("path").join(__dirname, "..", "..", "tools", "quiz-maker-v2", "apps_script", "AttendanceAll.gs"), "utf8"));
   E.gas.ctx.Logger = { log() {} };
   E.gas.ctx.Utilities.formatDate = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
@@ -124,7 +125,7 @@ console.log("D27: the student's own phone heals the lost zero on the next check-
 {
   const E = env(); E.gas.run(OLD_APPEND); E.unformatFutureRows();
   const s = E.start();
-  ["0600925004", "0600925013", "0600925021"].forEach(id => { E.signup(s, id); E.attend(s, id); });   // the damaged state of 18 Nov
+  ["0600925004", "0600925013", "0600925021"].forEach(id => { E.signup(s, id); });   // the damaged state of 18 Nov
   E.gas.run(require("fs").readFileSync(require("path").join(__dirname, "..", "..", "tools", "quiz-maker-v2", "apps_script", "AttendanceAll.gs"), "utf8"));
   E.gas.ctx.Logger = { log() {} };
   ok(E.cell("AttStudents", "0600925004")[0] === 600925004, "before: the record holds 600925004 (zero lost)");
@@ -138,12 +139,11 @@ console.log("D27: the student's own phone heals the lost zero on the next check-
   // a sign-up retry from the same phone heals too
   const sg = E.signup(s2, "0600925013");
   ok(sg.ok && sg.dup === true && E.cell("AttDevices", "0600925013").every(v => v === "0600925013") && E.attend(s2, "0600925013").status === "recorded", "a student who taps Sign up again: healed, 'already registered', then recorded");
-  // never when someone else holds the full ID
-  E.D({ action: "att_signup", ticket: E.tk(s2), student_id: "0600925021", name: "Someone Else", secret: "another-phone-xxxxxxxxx", fp: "z", geo: HALL });
-  ok(E.cell("AttStudents", "0600925021").filter(v => v === "0600925021").length === 1, "(another phone registered the full ID 0600925021 meanwhile)");
-  const c = E.attend(s2, "0600925021");
-  ok(c.code === "DEVICE_ID_CONFLICT" && E.cell("AttStudents", "0600925021").includes(600925021), "then the damaged phone is NOT healed onto that ID: refused and saved for review, as a real conflict");
-  ok(E.D({ action: "att_attend", ticket: E.tk(s2), student_id: "600925099", secret: ("phone-0600925004").padEnd(24, "x"), fp: "f", geo: HALL }).code === "DEVICE_ID_CONFLICT", "a different number is never 'healed' (only lost leading zeros are)");
+  // D28: the full ID typed on ANOTHER phone is the same student, healed too (no second student row)
+  const other = E.D({ action: "att_signup", ticket: E.tk(s2), student_id: "0600925021", name: "Someone Else", secret: "another-phone-xxxxxxxxx", fp: "z", geo: HALL });
+  ok(other.ok && E.cell("AttStudents", "0600925021").length === 1 && E.cell("AttStudents", "0600925021")[0] === "0600925021", "the full ID typed on another phone: the record gets its zero back, still one student");
+  ok(E.attend(s2, "0600925021").status === "recorded", "and the original phone checks in that student too (D28: no device lock)");
+  ok(E.D({ action: "att_attend", ticket: E.tk(s2), student_id: "600925099", secret: ("phone-0600925004").padEnd(24, "x"), fp: "f", geo: HALL }).code === "UNKNOWN_STUDENT", "a different number is never 'healed' (only lost leading zeros are): unknown, asked to sign up");
 }
 
 console.log(`\n${pass} plain-text ID checks passed`);

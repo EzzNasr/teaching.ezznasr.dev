@@ -50,13 +50,15 @@ async function ticket(sid, key) {
   const dup = await api.call("att_start_session", { ...A, course: "CS101", room_id: cal.room.room_id });
   ok(dup.ok && dup.session_id === sid && dup.session_key === key, "second Start within 20 s returns the SAME session (no duplicate)");
   ok(gas.sent.filter(m => /session started/i.test(m.text)).length === 1, "only one 'session started' Telegram message");
-  console.log("conflicts");
-  ok((await api.call("att_signup", { ticket: t1.ticket, student_id: "20240001", name: "Test Name", secret: "B".repeat(64), fp: "f2", geo: geoHere() })).code === "ID_TAKEN", "ID already registered -> ID_TAKEN");
-  ok((await api.call("att_signup", { ticket: t1.ticket, student_id: "20240002", name: "Test Name", secret: "A".repeat(64), fp: "f1", geo: geoHere() })).code === "DEVICE_BOUND_OTHER_ID", "same phone, second ID -> DEVICE_BOUND_OTHER_ID");
-  ok((await api.call("att_attend", { ticket: t1.ticket, student_id: "20240009", secret: "A".repeat(64), fp: "f1", geo: geoHere() })).code === "DEVICE_ID_CONFLICT", "bound device typing another ID -> DEVICE_ID_CONFLICT");
-  ok((await api.call("att_attend", { ticket: t1.ticket, student_id: "20240001", secret: "Z".repeat(64), fp: "f9", geo: geoHere() })).code === "DEVICE_UNKNOWN", "unknown device for registered ID -> DEVICE_UNKNOWN");
-  console.log("device change + Telegram approval");
-  const ch = await api.call("att_change_device", { ticket: t1.ticket, student_id: "20240001", new_secret: "C".repeat(64), fp: "f1" });
+  console.log("devices (D28): no device lock; one browser checks in one student per lecture");
+  const wb = await api.call("att_signup", { ticket: t1.ticket, student_id: "20240001", name: "Test Name", secret: "B".repeat(64), fp: "f2", geo: geoHere() });
+  ok(wb.ok && wb.status === "registered" && wb.moved === true && wb.name === "Ali", "registered ID on a new browser -> welcome back, the device moves (was ID_TAKEN)");
+  ok((await api.call("att_signup", { ticket: t1.ticket, student_id: "20240002", name: "Test Name", secret: "A".repeat(64), fp: "f1", geo: geoHere() })).status === "registered", "a new ID on a phone last used by another student -> registered (was DEVICE_BOUND_OTHER_ID)");
+  ok((await api.call("att_attend", { ticket: t1.ticket, student_id: "20240009", secret: "A".repeat(64), fp: "f1", geo: geoHere() })).code === "UNKNOWN_STUDENT", "an unregistered ID -> UNKNOWN_STUDENT, whatever the phone");
+  ok((await api.call("att_attend", { ticket: t1.ticket, student_id: "20240002", secret: "A".repeat(64), fp: "f1", geo: geoHere() })).code === "SAME_DEVICE_TWO_IDS", "the browser that checked in 20240001 tries 20240002 in the same lecture -> SAME_DEVICE_TWO_IDS (the only 'cheating caught')");
+  ok((await api.call("att_attend", { ticket: t1.ticket, student_id: "20240001", secret: "Z".repeat(64), fp: "f9", geo: geoHere() })).ok, "a registered student from a brand-new browser -> recorded (was DEVICE_UNKNOWN)");
+  console.log("device change (old pages) + Telegram approval");
+  const ch = await api.call("att_change_device", { ticket: t1.ticket, student_id: "20240001", new_secret: "C".repeat(64), fp: "f2" });
   ok(ch.ok && ch.status === "pending" && ch.req_id, "change-device request pending");
   const dr = gas.sent.filter(m => m.markup).pop();
   ok(dr && /ad:/.test(JSON.stringify(dr.markup)) && /dd:/.test(JSON.stringify(dr.markup)), "Telegram: Approve/Deny buttons use ad:/dd: prefixes");
@@ -68,7 +70,8 @@ async function ticket(sid, key) {
   ok(/not approved|⚠/.test(gas.run(`att_decideFromTelegram_(${JSON.stringify(ch.req_id)}, true)`)), "double decision (page + Telegram) rejected");
   const t2 = await ticket(sid, key);
   ok((await api.call("att_attend", { ticket: t2.ticket, student_id: "20240001", secret: "C".repeat(64), fp: "f1", geo: geoHere() })).ok, "new device works after approval");
-  ok((await api.call("att_attend", { ticket: t2.ticket, student_id: "20240001", secret: "A".repeat(64), fp: "f1", geo: geoHere() })).code === "ID_BOUND_OTHER_DEVICE", "old device now revoked");
+  const old = await api.call("att_attend", { ticket: t2.ticket, student_id: "20240001", secret: "A".repeat(64), fp: "f1", geo: geoHere() });
+  ok(old.ok && gas.sheets.AttCheckins._g.filter(r => r[1] === sid && r[2] === "20240001").length === 1, "the old browser still works too (D28: no device lock), and no second row");
   console.log("flags");
   const far = { lat: 31.25, lng: 29.9187, acc: 20 };
   for (const [i, g] of [[3, far], [4, { denied: true }]]) {
@@ -82,7 +85,7 @@ async function ticket(sid, key) {
   const codes = fl.rows.map(r => r.flags).join(",");
   ok(fl.ok && /GEO_FAR/.test(codes) && /GEO_DENIED/.test(codes), "flagged view lists GEO_FAR and GEO_DENIED: " + codes);
   const live = await api.call("att_live", { ...A, session_id: sid });
-  ok(live.ok && live.present === 3 && live.flagged === 4 && live.blocked === 2 && typeof live.pending === "number", `live counters present=${live.present} flagged=${live.flagged} blocked=${live.blocked} (2 location flags + 2 phone mismatches saved as blocked, D22; 20240001's blocked attempt was replaced by the approved phone)`);
+  ok(live.ok && live.present === 3 && live.flagged === 3 && live.blocked === 1 && typeof live.pending === "number", `live counters present=${live.present} flagged=${live.flagged} blocked=${live.blocked} (2 location flags + the same-browser attempt saved as blocked, D28)`);
   console.log("roster");
   const ro = await api.call("att_roster", { ...A });
   ok(ro.ok && ro.sessions.some(x => x.session_id === sid) && ro.courses.includes("CS101"), "att_roster returns sessions + course list");
@@ -93,7 +96,7 @@ async function ticket(sid, key) {
   ok((await api.call("att_roster", { ...A, course: "NOPE" })).sessions.length === 0, "course filter works");
   console.log("close + export");
   const cl = await api.call("att_close_session", { ...A, session_id: sid });
-  ok(cl.ok && cl.summary.present === 3 && cl.summary.flagged === 4, "close summary");
+  ok(cl.ok && cl.summary.present === 3 && cl.summary.flagged === 3, "close summary");
   const late = await ticket(sid, key); ok(late.code === "SESSION_CLOSED", "closed session rejects new tickets");
   const ex = await api.call("att_export", { ...A, session_id: sid });
   ok(ex.ok && /^student_id,name,server_utc/.test(ex.csv), "CSV export");

@@ -269,7 +269,7 @@
       year: String(data.year || ""),
       parent_phone: canonicalPhone(data.parent_phone || ""),
       is_admin: !!data.is_admin,
-      // Phase 3: "admin" | "assistant" | "student". Assistants keep is_admin false, so pages
+      // Phase 3: "admin" | "assistant" | "teacher" | "student". Staff keep is_admin false, so pages
       // must read role, never infer it from is_admin alone. A reply or cached session from
       // before roles existed has none: admin if is_admin, else student.
       role: normalizeRole(data.role, data.is_admin),
@@ -279,7 +279,7 @@
 
   function normalizeRole(role, isAdmin) {
     if (isAdmin) return "admin";
-    return role === "assistant" || role === "admin" ? role : "student";
+    return role === "assistant" || role === "admin" || role === "teacher" ? role : "student";
   }
 
   function getSession() {
@@ -1127,9 +1127,9 @@
 
   // -- Login/register gate (per-page, opt-in) -----------------------------
 
-  // opts.staff: staff pages (assistant/admin accounts) never ask for a student's year / parent phone.
+  // opts.staff: staff pages (assistant/teacher/admin accounts) never ask for a student's year / parent phone.
   function needsProfile(session, opts) {
-    if (opts && opts.staff && session && (session.role === "assistant" || session.role === "admin" || session.is_admin)) return false;
+    if (opts && opts.staff && session && (session.role === "assistant" || session.role === "teacher" || session.role === "admin" || session.is_admin)) return false;
     return !session.year || !session.parent_phone;
   }
 

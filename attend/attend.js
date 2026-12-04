@@ -77,6 +77,10 @@
     GATE_DEVICE_T: "Your phone did not ask: location is off",
     GATE_DEVICE: "Location is switched off for this browser in the phone's settings, so it could not ask you. Turn it on with the steps below, then tap Try again.",
     EXTENDED: "More time was added. Scan the QR on the screen again.",
+    // D28 (2026-12-02): the two refusals left, and private tabs.
+    SAME_DEVICE_TWO_IDS: "This phone already checked in another student in this lecture. Each student must use their own phone.",
+    POSSIBLE_SAME_PHONE: "This phone already checked in another student a moment ago. Your instructor will review this check-in.",
+    PRIVATE_TAB: "Attendance can't be taken in a private tab or inside another app. Open the link in a normal Safari or Chrome tab.",
     HELP_BLOCKED: "How to turn location on",
     HELP_WEAK: "To get a better location signal"
   };
@@ -121,6 +125,9 @@
     GAVE_UP: "\u062a\u0639\u0630\u0651\u0631 \u062d\u0641\u0638 \u062d\u0636\u0648\u0631\u0643: \u0644\u0645 \u0646\u062a\u0645\u0643\u0646 \u0645\u0646 \u0627\u0644\u0648\u0635\u0648\u0644 \u0625\u0644\u0649 \u0627\u0644\u062e\u0627\u062f\u0645 \u0641\u064a \u0627\u0644\u0648\u0642\u062a \u0627\u0644\u0645\u062d\u062f\u062f. \u0627\u0639\u0631\u0636 \u0647\u0630\u0647 \u0627\u0644\u0634\u0627\u0634\u0629 \u0639\u0644\u0649 \u0627\u0644\u0645\u062d\u0627\u0636\u0631 \u0627\u0644\u0622\u0646 (\u0631\u0642\u0645 \u0627\u0644\u0637\u0627\u0644\u0628 {id}).",
     TAB_PENDING: "\u0644\u0645 \u064a\u064f\u062d\u0641\u0638 \u0628\u0639\u062f",
     SESSION_CLOSED: "\u0627\u0646\u062a\u0647\u0649 \u0648\u0642\u062a \u062a\u0633\u062c\u064a\u0644 \u0627\u0644\u062d\u0636\u0648\u0631 \u0644\u0647\u0630\u0647 \u0627\u0644\u0645\u062d\u0627\u0636\u0631\u0629.",
+    SAME_DEVICE_TWO_IDS: "\u0647\u0630\u0627 \u0627\u0644\u0647\u0627\u062a\u0641 \u0633\u062c\u0651\u0644 \u062d\u0636\u0648\u0631 \u0637\u0627\u0644\u0628 \u0622\u062e\u0631 \u0641\u064a \u0647\u0630\u0647 \u0627\u0644\u0645\u062d\u0627\u0636\u0631\u0629. \u064a\u062c\u0628 \u0623\u0646 \u064a\u0633\u062c\u0651\u0644 \u0643\u0644 \u0637\u0627\u0644\u0628 \u0645\u0646 \u0647\u0627\u062a\u0641\u0647.",
+    POSSIBLE_SAME_PHONE: "\u0647\u0630\u0627 \u0627\u0644\u0647\u0627\u062a\u0641 \u0633\u062c\u0651\u0644 \u062d\u0636\u0648\u0631 \u0637\u0627\u0644\u0628 \u0622\u062e\u0631 \u0645\u0646\u0630 \u0644\u062d\u0638\u0627\u062a. \u0633\u064a\u0631\u0627\u062c\u0639 \u0627\u0644\u0645\u062d\u0627\u0636\u0631 \u062a\u0633\u062c\u064a\u0644\u0643.",
+    PRIVATE_TAB: "\u0644\u0627 \u064a\u0645\u0643\u0646 \u062a\u0633\u062c\u064a\u0644 \u0627\u0644\u062d\u0636\u0648\u0631 \u0645\u0646 \u0646\u0627\u0641\u0630\u0629 \u062e\u0627\u0635\u0629 \u0623\u0648 \u0645\u0646 \u062f\u0627\u062e\u0644 \u062a\u0637\u0628\u064a\u0642 \u0622\u062e\u0631. \u0627\u0641\u062a\u062d \u0627\u0644\u0631\u0627\u0628\u0637 \u0641\u064a \u0646\u0627\u0641\u0630\u0629 \u0639\u0627\u062f\u064a\u0629 \u0641\u064a Safari \u0623\u0648 Chrome.",
     EXTENDED: "\u062a\u0645\u062a \u0625\u0636\u0627\u0641\u0629 \u0648\u0642\u062a. \u0627\u0645\u0633\u062d \u0631\u0645\u0632 QR \u0639\u0644\u0649 \u0627\u0644\u0634\u0627\u0634\u0629 \u0645\u0631\u0629 \u0623\u062e\u0631\u0649.",
     QR_EXPIRED: "\u0627\u0646\u062a\u0647\u062a \u0635\u0644\u0627\u062d\u064a\u0629 \u0631\u0645\u0632 QR. \u0627\u0645\u0633\u062d \u0627\u0644\u0634\u0627\u0634\u0629 \u0645\u0631\u0629 \u0623\u062e\u0631\u0649."
   };
@@ -467,24 +474,35 @@
     el.sid.readOnly = st.recognized;
     el.welcome.textContent = st.recognized ? "Welcome, " + (st.name || st.id) : "";
     el.signup.hidden = st.recognized;
-    el.change.hidden = st.recognized;
+    el.change.hidden = true;   // D28: no phone-change requests any more; a registered student can check in from any browser
     el.namebox.hidden = st.recognized;
   }
   function readId() { var v = el.sid.value.trim(); return CFG.ID_REGEX.test(v) ? v : null; }
   function setBtns() { [el.save, el.signup, el.change].forEach(function (x) { x.disabled = st.busy || st.dead || st.done || st.closing; }); }
-  var ROUTE = { ID_TAKEN: 1, ID_BOUND_OTHER_DEVICE: 1, DEVICE_UNKNOWN: 1 };   // -> change-device flow
-  function toChangeDevice(id) {
-    if (st.recognized) { saveAll("att_id", ""); saveAll("att_name", ""); }
-    st.recognized = false; st.id = null; st.name = ""; render(); el.sid.value = id || el.sid.value;
-    el.signup.hidden = false; el.change.hidden = false; el.change.className = "pri";
+  // D28: a private tab (or an in-app browser that keeps nothing) is refused. Only signals that cannot come from a normal tab count:
+  // Safari / every iOS browser rejects storage.getDirectory() with "unknown transient reason" in a private tab; Firefox rejects it with
+  // "Security error" in a private window. Chrome on Android has no reliable signal (only a timing guess that misfires), so it is not
+  // refused here: its private tab is a new browser key, which the server's "possibly the same phone" rule covers.
+  function detectPrivate() {
+    return new Promise(function (res) {
+      var done = false; function fin(v) { if (!done) { done = true; res(!!v); } }
+      setTimeout(function () { fin(false); }, 2500);
+      try {
+        var stg = navigator.storage, ua = navigator.userAgent || "";
+        if (!stg || typeof stg.getDirectory !== "function") return fin(false);
+        stg.getDirectory().then(function () { fin(false); }, function (e) {
+          var m = String((e && e.message) || e || "");
+          fin(/unknown transient reason/i.test(m) || (/Firefox\//.test(ua) && /security error/i.test(m)));
+        });
+      } catch (e) { fin(false); }
+    });
   }
   function errMsg(r, id) {
     if (r.code === "SESSION_CLOSED") { kill(MESSAGES.SESSION_CLOSED, AR.SESSION_CLOSED); return; }
     if (r.code === "TICKET_EXPIRED" || r.code === "TOKEN_EXPIRED") { kill(MESSAGES.QR_EXPIRED, AR.QR_EXPIRED); return; }
     var own = st.recognized ? st.id : id;
-    if (ROUTE[r.code]) toChangeDevice(id);
     if (r.code === "UNKNOWN_STUDENT" && el.name) { el.signup.hidden = false; el.namebox.hidden = false; try { el.name.focus(); } catch (e) {} }
-    say(fmt(MESSAGES[r.code] || (r.code === "NETWORK" ? MESSAGES.NETWORK : MESSAGES.GENERIC), own), "err");
+    say(fmt(MESSAGES[r.code] || (r.code === "NETWORK" ? MESSAGES.NETWORK : MESSAGES.GENERIC), own), "err", AR[r.code] || "");
   }
   function success(r) {
     st.done = true;
@@ -724,7 +742,10 @@
     document.addEventListener("visibilitychange", onVisible);
     setInterval(tick, 250);
     if (!sess || !tok) { kill(MESSAGES.NEED_QR); return; }
-    initDevice().catch(function (e) {
+    detectPrivate().then(function (priv) {
+      if (priv) { kill(MESSAGES.PRIVATE_TAB, AR.PRIVATE_TAB); throw new Error("PRIVATE"); }
+      return initDevice();
+    }).catch(function (e) {
       if (e && e.message === "NO_STORAGE") { kill(MESSAGES.NO_STORAGE); throw e; }
       throw e;
     }).then(function () {

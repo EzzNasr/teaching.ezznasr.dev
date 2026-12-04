@@ -130,14 +130,15 @@ console.log("sign-up retry is idempotent");
   const r = E.signup("20240001", "a");
   ok(r.ok && r.status === "registered" && r.dup === true, "the same phone + the same ID again (lost answer) -> already registered");
   ok(E.gas.sheets.AttStudents._g.filter(x => x[0] === "20240001").length === 1 && E.gas.sheets.AttDevices._g.filter(x => x[1] === "20240001").length === 1, "...no second student or device row");
-  ok(E.signup("20240001", "b").code === "ID_TAKEN", "ANOTHER phone with that ID -> still ID_TAKEN");
-  ok(E.signup("20240002", "a").code === "DEVICE_BOUND_OTHER_ID", "this phone with ANOTHER ID -> still DEVICE_BOUND_OTHER_ID");
+  const wb = E.signup("20240001", "b");
+  ok(wb.ok && wb.moved === true, "ANOTHER phone with that ID -> welcome back, the device moves (D28, was ID_TAKEN)");
+  ok(E.signup("20240002", "a").status === "registered", "this phone with ANOTHER ID -> a new student on a borrowed phone (D28, was DEVICE_BOUND_OTHER_ID)");
   // a different phone registers the same ID between this request's read and its lock
   const g = E.gas.sheets.AttStudents._g, realLock = E.gas.ctx.LockService;
   E.gas.ctx.LockService = { getScriptLock: () => ({ tryLock: () => { g.push(["20240077", "Other", "D-zz", new Date().toISOString(), "active"]); return true; }, releaseLock() {} }) };
   const race = E.signup("20240077", "c");
   E.gas.ctx.LockService = realLock;
-  ok(race.code === "ID_TAKEN" && g.filter(x => x[0] === "20240077").length === 1, "an ID registered by another phone while waiting for the lock -> ID_TAKEN, not a second row");
+  ok(race.ok && race.status === "registered" && g.filter(x => x[0] === "20240077").length === 1, "an ID registered by another phone while waiting for the lock -> welcome back (D28), not a second row");
 }
 
 console.log("\n" + pass + " late-grace / short-lock checks passed");

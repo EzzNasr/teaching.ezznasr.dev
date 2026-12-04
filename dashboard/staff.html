@@ -106,9 +106,12 @@
     if (role === "admin") foot.appendChild(el("a", { href: "master.html", text: "لوحة المدرّس" }));
     if (role === "teacher") foot.appendChild(el("a", { href: "my-lessons.html", text: "دروسي" }));
     if (role === "teacher") foot.appendChild(el("a", { href: "my-revenue.html", text: "إيراداتي" }));
+    if (role === "teacher") foot.appendChild(el("a", { href: "my-team.html", text: "فريقي" }));
     foot.appendChild(el("a", { href: "student.html?view=student", text: "صفحتي كطالب" }));
     foot.appendChild(el("button", { type: "button", id: "sh-out", text: "تسجيل خروج" }));
     root.appendChild(foot);
+    // A teacher and a teacher's assistant don't get «المطلوبات» (the owner's team only, for now).
+    if (window.StaffGuard && window.StaffGuard.hideBlockedLinks) window.StaffGuard.hideBlockedLinks(root, role);
     document.getElementById("sh-out").addEventListener("click", function () { window.AuthEngine.clearSession(); location.reload(); });
 
     // Live "waiting for marks" count. Best effort: a failure just leaves the badge off.

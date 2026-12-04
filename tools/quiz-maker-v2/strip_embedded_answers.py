@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 r"""
 strip_embedded_answers.py — remove the old embedded question list (with correct answers) from
-quiz.html pages, so "View source" no longer shows the answers once FF_DEFERRED_ANSWERS is on.
+quiz.html pages (every subject), so "View source" no longer shows the answers once FF_DEFERRED_ANSWERS is on.
 
 Why: quiz.js now loads questions from the server (get_quiz). Pages generated long ago still
 carry the whole quiz, answers included, in <script id="quiz-data">. The server can hide answers
@@ -24,6 +24,7 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+SKIP_TOP = {"tools", "node_modules", "assets", "docs", "scripts", "tests"}
 BLOCK = re.compile(r'(<script type="application/json" id="quiz-data">)(.*?)(</script>)', re.S)
 
 
@@ -38,7 +39,9 @@ def main(argv):
         print("--apply needs --only <lesson path> ... (strip lessons one by one, after their quiz is on the server).")
         return 2
     found = changed = 0
-    for dirpath, _dirs, files in os.walk(os.path.join(root, "programming")):
+    for dirpath, dirs, files in os.walk(root):
+        # every subject (programming, english, science, ...), not the tools, templates or build folders
+        dirs[:] = [d for d in dirs if not d.startswith(".") and not (dirpath == root and d in SKIP_TOP)]
         if "quiz.html" not in files:
             continue
         rel = os.path.relpath(dirpath, root).replace(os.sep, "/")
@@ -53,7 +56,7 @@ def main(argv):
         except ValueError:
             print("SKIP (unparseable quiz-data)  " + rel)
             continue
-        if not isinstance(data.get("questions"), list):
+        if not (isinstance(data.get("questions"), list) and data["questions"]):   # [] (a seeded lesson) holds no answers
             continue
         found += 1
         n = len(data["questions"])

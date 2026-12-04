@@ -41,6 +41,7 @@ function boot(opts = {}) {
     setTimeout(() => r.coords ? ok2({ coords: r.coords }) : err({ code: r.code }), 1);
   } };
   if (opts.perm) { const state = { state: opts.perm, addEventListener(t, f) { if (t === "change") permChange = f; } }; nav.permissions = { query: async () => state }; ctx._permState = state; }
+  if (opts.getDirectory) nav.storage = { getDirectory: opts.getDirectory };   // private-tab check (D28)
   ctx.navigator = nav;
   ctx.attApi = { call: (a, p) => { apiCalls.push({ action: a, payload: p }); const r = opts.api ? opts.api(a, p) : undefined; return Promise.resolve(r === undefined ? defaultApi(a, p) : r); } };
   const now = Date.now();
@@ -254,9 +255,9 @@ const timers = []; const origSI = global.setInterval;
   p = boot({ perm: "granted", ls: { att_secret: "a".repeat(64), att_id: "20240001" }, api: (a) => a === "att_attend" ? { ok: false, code: "BUSY" } : undefined });
   await until(() => p.shown().join() === "form", "form"); p.els.save.click(); await until(() => !p.els.busyRetry.hidden, "retry card on BUSY");
   ok(/busy/i.test(p.els.busyErr.textContent), "BUSY -> retry card");
-  p = boot({ perm: "granted", ls: { att_secret: "a".repeat(64), att_id: "20240001" }, api: (a) => a === "att_attend" ? { ok: false, code: "DEVICE_ID_CONFLICT" } : undefined });
-  await until(() => p.shown().join() === "form", "form"); p.els.save.click(); await until(() => /DETECTED/.test(p.els.msg.textContent), "hard error message");
-  ok(p.els.busy.hidden && p.shown().join() === "form", "definite server refusal: overlay closes and the message shows");
+  p = boot({ perm: "granted", ls: { att_secret: "a".repeat(64), att_id: "20240001" }, api: (a) => a === "att_attend" ? { ok: false, code: "SAME_DEVICE_TWO_IDS" } : undefined });
+  await until(() => p.shown().join() === "form", "form"); p.els.save.click(); await until(() => /already checked in another student/.test(p.els.msg.textContent), "hard error message");
+  ok(p.els.busy.hidden && p.shown().join() === "form" && AR_RE.test(p.els.msgAr.textContent), "definite server refusal: overlay closes and the message shows, in English and Arabic");
 
   console.log("fix freshness at submit");
   p = boot({ perm: "granted", cfg: { GEO_MAX_AGE_MS: 40 }, ls: { att_secret: "a".repeat(64), att_id: "20240001" } });
@@ -285,11 +286,28 @@ const timers = []; const origSI = global.setInterval;
   p.els.sid.value = "20241234"; p.els.name.value = "Sara"; p.els.save.click(); await until(() => p.shown().join() === "done", "typed ID + name, big button");
   ok(p.acts().includes("att_signup"), "first-timer with ID + name on the big button is registered");
 
-  console.log("change device");
+  console.log("D28: any browser, no phone-change requests");
   p = boot({ perm: "granted" }); await until(() => p.shown().join() === "form", "form");
-  p.els.sid.value = "20240001"; p.els.change.click(); await until(() => /Request sent/.test(p.els.msg.textContent), "pending");
-  ok(p.geoCalls.length === 1 && p.last("att_change_device").payload.geo === undefined, "change device sends no location");
-  ok(p.els.busy.hidden, "overlay closed after the request was sent");
+  ok(p.els.change.hidden, "there is no Change device button");
+  p.els.sid.value = "20240001"; p.els.save.click(); await until(() => p.shown().join() === "done", "recorded");
+  ok(p.last("att_attend").payload.student_id === "20240001" && !p.acts().includes("att_signup") && p.ls.att_id === "20240001", "a registered student on a NEW browser types the ID and saves: recorded, no sign-up, the ID is remembered here");
+  p = boot({ perm: "granted", ls: { att_secret: "a".repeat(64), att_id: "20240002" }, api: (a) => a === "att_attend" ? { ok: false, code: "POSSIBLE_SAME_PHONE" } : undefined });
+  await until(() => p.shown().join() === "form", "form"); p.els.save.click(); await until(() => /instructor will review/.test(p.els.msg.textContent), "same-phone message");
+  ok(AR_RE.test(p.els.msgAr.textContent) && p.els.busy.hidden, "'possibly the same phone': the student is told the instructor will review it, in English and Arabic");
+
+  console.log("D28: private tabs");
+  p = boot({ perm: "granted", ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1", getDirectory: () => Promise.reject(new Error("UnknownError: The operation failed for an unknown transient reason (e.g. out of memory).")) });
+  await until(() => /private tab/.test(p.els.msg.textContent), "private tab refused");
+  ok(AR_RE.test(p.els.msgAr.textContent) && !p.acts().includes("att_ticket") && p.shown().length === 0, "Safari private tab: refused before anything else, in English and Arabic (no ticket asked)");
+  p = boot({ perm: "granted", ua: "Mozilla/5.0 (Android 14; Mobile; rv:120.0) Gecko/120.0 Firefox/120.0", getDirectory: () => Promise.reject(new Error("Security error when calling GetDirectory")) });
+  await until(() => /private tab/.test(p.els.msg.textContent), "firefox private");
+  ok(true, "Firefox private window: refused");
+  p = boot({ perm: "granted", getDirectory: () => Promise.reject(new Error("Security error when calling GetDirectory")) });
+  await until(() => p.shown().join() === "form", "chrome normal");
+  ok(!/private/.test(p.els.msg.textContent), "the same error in Chrome is NOT taken as private (no reliable signal there)");
+  p = boot({ perm: "granted", getDirectory: () => Promise.resolve({}) });
+  await until(() => p.shown().join() === "form", "normal tab");
+  ok(p.acts().includes("att_ticket"), "a normal tab carries on as usual");
 
   console.log("countdown + ticket");
   p = boot({ perm: "granted", api: (a) => a === "att_ticket" ? { ok: true, ticket: "T", expires_at: Date.now() + 5000, close_utc: new Date(Date.now() + 300000).toISOString(), server_utc: new Date().toISOString() } : undefined });
@@ -338,8 +356,8 @@ const timers = []; const origSI = global.setInterval;
   ok(p.ls.att_pending === "" && !/NOT saved/.test(p.ctx.document.title), "saved: the pending check-in is cleared and the tab title restored");
 
   k = 0;
-  p = boot({ perm: "granted", cfg: FAST, ls: Object.assign({}, ME), api: (a) => { if (a !== "att_attend") return undefined; k++; return k === 1 ? { ok: false, code: "NETWORK" } : { ok: false, code: "DEVICE_ID_CONFLICT" }; } });
-  await until(() => p.shown().join() === "form", "form"); p.els.save.click(); await until(() => /DETECTED/.test(p.els.msg.textContent), "definite refusal after a retry", 2000);
+  p = boot({ perm: "granted", cfg: FAST, ls: Object.assign({}, ME), api: (a) => { if (a !== "att_attend") return undefined; k++; return k === 1 ? { ok: false, code: "NETWORK" } : { ok: false, code: "SAME_DEVICE_TWO_IDS" }; } });
+  await until(() => p.shown().join() === "form", "form"); p.els.save.click(); await until(() => /already checked in another student/.test(p.els.msg.textContent), "definite refusal after a retry", 2000);
   ok(p.els.busy.hidden && p.ls.att_pending === "", "a definite refusal stops the retries and clears the pending check-in");
 
   console.log("no answer at all -> a new try by itself");

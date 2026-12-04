@@ -47,6 +47,9 @@
   };
   var SESSION_KEY = "teaching_session";   // same key auth.js uses
   var HOME = "student.html";
+  // Where each role starts, and where it is sent when it opens a page it may not use.
+  var HOMES = { admin: "master.html", teacher: "my-lessons.html", assistant: "staff.html", sassistant: "staff.html", student: "student.html" };
+  function homeOf(role) { return HOMES[role] || HOME; }
   var STATE = { kind: "", scope: [], principalName: "", role: "" };
 
   function roleOf(session) {
@@ -136,18 +139,21 @@
     }, function () { return legacy(); });
   }
 
-  // Resolves the effective role when allowed, or null after redirecting to student.html.
+  // Resolves the effective role when allowed, or null after redirecting to the role's own start page.
   function require(allowed, session, opts) {
     opts = opts || {};
     var list = expand(allowed || rolesFor());
     session = session || (window.AuthEngine && window.AuthEngine.getSession && window.AuthEngine.getSession());
     var cached = roleOf(session);
-    var go = function () { if (opts.redirect !== false) location.href = opts.home || HOME; return null; };
+    var go = function (role) { if (opts.redirect !== false) location.href = opts.home || homeOf(role); return null; };
     if (!session) return Promise.resolve(go());
     return refresh(session).then(function (serverRole) {
       var role = serverRole || cached;
       if (!serverRole) setState(role, role === "admin" ? "owner" : role === "sassistant" ? "assistant" : role, [], session.principal_name || "");
-      return list.indexOf(role) !== -1 ? role : go();
+      if (list.indexOf(role) === -1) return go(role);
+      hideBlockedLinks(document, role);
+      setTimeout(function () { hideBlockedLinks(document, role); }, 0);   // menus the page draws right after this resolves
+      return role;
     });
   }
 
@@ -163,6 +169,20 @@
     if (role !== "teacher") q("[data-teacher-only]").forEach(hide);
   }
 
+  // Hides every link to a staff page this role may not open (the server would refuse it anyway), and points
+  // [data-home] links at the role's own start page. Links to pages outside PAGES (student.html, lessons) stay.
+  function hideBlockedLinks(root, role) {
+    role = role || STATE.role;
+    root = root || (typeof document !== "undefined" ? document : null);
+    if (!root || !root.querySelectorAll || !role) return;
+    Array.prototype.slice.call(root.querySelectorAll("a[href]")).forEach(function (a) {
+      if (a.hasAttribute("data-home")) { a.setAttribute("href", homeOf(role)); return; }
+      var m = /^(?:\.\/|\/dashboard\/)?([a-z-]+)\.html(?:[?#].*)?$/.exec(a.getAttribute("href") || "");
+      if (!m || !PAGES[m[1]]) return;
+      if (expand(PAGES[m[1]]).indexOf(role) === -1) { a.style.display = "none"; a.setAttribute("data-staff-hidden", "1"); }
+    });
+  }
+
   // A one-line badge such as "Teacher · math" or "Assistant of Mona · math". Text only.
   function scopeBadge(node) {
     if (!node) return;
@@ -175,7 +195,7 @@
   }
 
   window.StaffGuard = {
-    require: require, allows: allows, refresh: refresh, roleOf: roleOf, rolesFor: rolesFor, PAGES: PAGES,
+    require: require, allows: allows, homeOf: homeOf, HOMES: HOMES, hideBlockedLinks: hideBlockedLinks, refresh: refresh, roleOf: roleOf, rolesFor: rolesFor, PAGES: PAGES,
     STATE: STATE, applyVisibility: applyVisibility, scopeBadge: scopeBadge,
     isOwner: function () { return STATE.role === "admin"; },
     isTeacher: function () { return STATE.role === "teacher"; },

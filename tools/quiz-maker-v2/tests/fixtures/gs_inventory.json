@@ -9,7 +9,7 @@
   "tools/quiz-maker-v2/apps_script/Requirements.gs",
   "tools/quiz-maker-v2/apps_script/Revenue.gs"
  ],
- "count": 1085,
+ "count": 1090,
  "items": {
   "ATTACH_LIST_HEADERS": {
    "kind": "var",
@@ -55,6 +55,11 @@
    "kind": "var",
    "file": "tools/quiz-maker-v2/apps_script/AttendanceAll.gs",
    "hash": "dddcd9707499efec"
+  },
+  "ATTF_SOFT": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/AttendanceAll.gs",
+   "hash": "a2ed618894d0723d"
   },
   "ATTT_DIGEST_MAX_LINES": {
    "kind": "var",
@@ -111,6 +116,11 @@
    "file": "tools/quiz-maker-v2/apps_script/AttendanceAll.gs",
    "hash": "5488f7dc9af1ee7a"
   },
+  "ATT_CHEAT_CODES_": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/AttendanceAll.gs",
+   "hash": "2dba38f447ca3ffe"
+  },
   "ATT_DEFAULT_SHEET_ID": {
    "kind": "var",
    "file": "tools/quiz-maker-v2/apps_script/AttendanceAll.gs",
@@ -139,7 +149,7 @@
   "ATT_HARD_FLAGS_": {
    "kind": "var",
    "file": "tools/quiz-maker-v2/apps_script/AttendanceAll.gs",
-   "hash": "412fbbd97496b65b"
+   "hash": "e667d33875330eb2"
   },
   "ATT_HEADERS": {
    "kind": "var",
@@ -2274,7 +2284,7 @@
   "att_attend_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/AttendanceAll.gs",
-   "hash": "2630d1a63c92892b"
+   "hash": "0bd733a0efc0d96c"
   },
   "att_auth_": {
    "kind": "function",
@@ -2295,6 +2305,11 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/AttendanceAll.gs",
    "hash": "e20b831ddb1ff7aa"
+  },
+  "att_bindDevice_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/AttendanceAll.gs",
+   "hash": "2cc5f4f09ca9dcf9"
   },
   "att_bucketAdd_": {
    "kind": "function",
@@ -2329,7 +2344,7 @@
   "att_checkDevices": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/AttendanceAll.gs",
-   "hash": "ca721f2e28cb4432"
+   "hash": "24958664f8e8937d"
   },
   "att_checkTicket_": {
    "kind": "function",
@@ -2454,7 +2469,7 @@
   "att_feed_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/AttendanceAll.gs",
-   "hash": "dd6c87366c8f23ba"
+   "hash": "a3ebfce9f09352bc"
   },
   "att_flagDetail_": {
    "kind": "function",
@@ -2469,7 +2484,7 @@
   "att_flagsToStatus_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/AttendanceAll.gs",
-   "hash": "829d6e7f3f638076"
+   "hash": "982b645ffdc9e1e1"
   },
   "att_flushDigest": {
    "kind": "function",
@@ -2540,6 +2555,11 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/AttendanceAll.gs",
    "hash": "c11ac59b7a87bdca"
+  },
+  "att_healTyped_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/AttendanceAll.gs",
+   "hash": "923c928b4c546fb5"
   },
   "att_hex_": {
    "kind": "function",
@@ -2766,6 +2786,11 @@
    "file": "tools/quiz-maker-v2/apps_script/AttendanceAll.gs",
    "hash": "3235a336e4a49a5c"
   },
+  "att_refuse_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/AttendanceAll.gs",
+   "hash": "7fbb604a9ab629b4"
+  },
   "att_renameStudents": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/AttendanceAll.gs",
@@ -2774,7 +2799,7 @@
   "att_repairDevices": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/AttendanceAll.gs",
-   "hash": "c01d9c9ab5a29450"
+   "hash": "7de217928e7515de"
   },
   "att_repairLeadingZeros": {
    "kind": "function",
@@ -2859,7 +2884,7 @@
   "att_scriptedRun": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/AttendanceAll.gs",
-   "hash": "301f67a714c111d0"
+   "hash": "b8bb29df0cb413ce"
   },
   "att_seedDemo": {
    "kind": "function",
@@ -2919,7 +2944,7 @@
   "att_signup_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/AttendanceAll.gs",
-   "hash": "cfb1d1836c6fb906"
+   "hash": "46d1aa8e5aa041bf"
   },
   "att_ss_": {
    "kind": "function",
@@ -3109,7 +3134,7 @@
   "attt_enqueueFlag_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/AttendanceAll.gs",
-   "hash": "ff3429da9cd3b79c"
+   "hash": "fc1f3c4004d7f967"
   },
   "attt_fmtDeviceRequest_": {
    "kind": "function",

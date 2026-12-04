@@ -32,7 +32,7 @@ def _guard(subject_or_lesson):
 
 # Seconds to wait for an answer. Apps Script can be slow (cold start, a big sheet), so these are generous,
 # but finite: a dead connection now ends in a clear message instead of a job that never finishes.
-DEFAULT_TIMEOUT = 30
+DEFAULT_TIMEOUT = 60   # Apps Script can take over 30 s on a cold start
 UPLOAD_TIMEOUT = 120      # a file upload sends the whole file base64-encoded in one request
 
 
