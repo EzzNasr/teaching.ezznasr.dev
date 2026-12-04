@@ -168,6 +168,16 @@
       ]
     },
     {
+      "id": "R-PKG-1",
+      "title": "Packages the owner makes (Packages.gs): owner only, price and lessons from the server, opens exactly its lessons after approval, editing or removing never takes access away, the payment note shows subject and grade, subscription and amount due (Telegram, access dashboard), revenue reads the amounts",
+      "status": "active",
+      "owner": "S1",
+      "cmd": [
+        "node",
+        "tests/test_packages.js"
+      ]
+    },
+    {
       "id": "R-SUB-ADMIN",
       "title": "Subscriptions card for a signed-in admin: get_subscription_options says signed_in + viewer admin (student / guest / stale too; guests get no cards or prices), and the real subscribe.js in a fake page shows the options as a preview (no buy buttons) instead of the sign-in prompt, also against the old Version 74 reply; students keep their buy buttons; assets copy = template copy",
       "status": "active",

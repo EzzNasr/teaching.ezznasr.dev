@@ -268,9 +268,9 @@ const pendingId = () => cell('Payments', tab('Payments').getLastRow(), 'payment_
 
   r = reqSub(C, { item_type: 'chapter', chapter: 1, price: 1, scope: '*', note: 'free please', expires_at: '2030-01-01' });
   const p1 = r.payment_id;
-  t('chapter request accepted as pending with the server-built scope, note and price', r.ok && r.status === 'pending' && r.scope === G1 + '#ch1' && r.price === 250 && r.note === 'Grade 1 \u00b7 Chapter 1 \u00b7 250 EGP', JSON.stringify(r));
+  t('chapter request accepted as pending with the server-built scope, note and price', r.ok && r.status === 'pending' && r.scope === G1 + '#ch1' && r.price === 250 && r.note === 'Senior 1 Programming \u00b7 Chapter 1 \u00b7 250 EGP', JSON.stringify(r));
   const row = tab('Payments').getLastRow();
-  t('the Payments row: pending, "#" scope, server note (client price/scope/note ignored), reference kept', cell('Payments', row, 'status') === 'pending' && cell('Payments', row, 'scope') === G1 + '#ch1' && cell('Payments', row, 'note') === 'Grade 1 \u00b7 Chapter 1 \u00b7 250 EGP' && /wallet/.test(cell('Payments', row, 'reference')) && cell('Payments', row, 'phone') === '01000000004' && cell('Payments', row, 'name') === 'Nour');
+  t('the Payments row: pending, "#" scope, server note (client price/scope/note ignored), reference kept', cell('Payments', row, 'status') === 'pending' && cell('Payments', row, 'scope') === G1 + '#ch1' && cell('Payments', row, 'note') === 'Senior 1 Programming \u00b7 Chapter 1 \u00b7 250 EGP' && /wallet/.test(cell('Payments', row, 'reference')) && cell('Payments', row, 'phone') === '01000000004' && cell('Payments', row, 'name') === 'Nour');
   t('requesting does not unlock anything', locked(C, G1_C1_L1));
   let o = opts(C, 'grade-1-secondary');
   t('options now show it pending for that student', o.signed_in && stOf(o, 1) === 'pending' && stOf(o, 3) === 'available', JSON.stringify(o.chapters));
@@ -297,7 +297,7 @@ const pendingId = () => cell('Payments', tab('Payments').getLastRow(), 'payment_
   r = reqSub(C, { item_type: 'term', term: 2 });
   t('a term other than the current one is rejected', !r.ok && /current term \(term 1\)/.test(r.error), JSON.stringify(r));
   r = reqSub(C, { item_type: 'term', term: 1, price: 5 });
-  t('term purchase is allowed while owning chapters, 1000 EGP, server label', r.ok && r.scope === G1 + '#t1' && r.price === 1000 && r.note === 'Grade 1 \u00b7 Term 1 \u00b7 1000 EGP', JSON.stringify(r));
+  t('term purchase is allowed while owning chapters, 1000 EGP, server label', r.ok && r.scope === G1 + '#t1' && r.price === 1000 && r.note === 'Senior 1 Programming \u00b7 Half year (Term 1) \u00b7 1000 EGP', JSON.stringify(r));
   const pt = r.payment_id;
   t('term shows pending; a second tap is idempotent', opts(C, 'grade-1-secondary').term.state === 'pending' && reqSub(C, { item_type: 'term', term: 1 }).duplicate === true);
   decide(ADMIN, { payment_id: pt, decision: 'approve' });

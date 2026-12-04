@@ -763,6 +763,30 @@
       "fields": {}
     },
     {
+      "action": "admin_package_list",
+      "rule": "O",
+      "needs": [],
+      "via": [],
+      "filter": null,
+      "fields": {}
+    },
+    {
+      "action": "admin_package_save",
+      "rule": "O",
+      "needs": [],
+      "via": [],
+      "filter": null,
+      "fields": {}
+    },
+    {
+      "action": "admin_package_remove",
+      "rule": "O",
+      "needs": [],
+      "via": [],
+      "filter": null,
+      "fields": {}
+    },
+    {
       "action": "ping",
       "rule": "PUB",
       "needs": [],

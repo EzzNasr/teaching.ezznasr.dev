@@ -1368,6 +1368,7 @@ function doPost(e) {
   }
 
   _lessonTagsCache = null;   // per-request cache — see _lessonTagsMap
+  _packagesCache = null;     // same, for the owner's packages (Packages.gs)
 
   var attOut = att_route_(e, payload);   // AttendanceAll.gs: att_* actions + the attendance bot webhook (?att_tg=); null for everything else
   if (attOut) return attOut;
@@ -1425,6 +1426,14 @@ function doPost(e) {
         if (typeof admin_revenue_report !== "function") throw new Error("Not implemented yet: " + payload.action);
         return _json(payload.action === "admin_revenue_report" ? admin_revenue_report(payload)
           : payload.action === "admin_revenue_set_price" ? admin_revenue_set_price(payload) : admin_revenue_fill_old(payload));
+
+      // Packages the owner makes (Packages.gs, owner only).
+      case "admin_package_list":
+      case "admin_package_save":
+      case "admin_package_remove":
+        if (typeof admin_package_list !== "function") throw new Error("Not implemented yet: " + payload.action);
+        return _json(payload.action === "admin_package_list" ? admin_package_list(payload)
+          : payload.action === "admin_package_save" ? admin_package_save(payload) : admin_package_remove(payload));
 
       // Phase 2.5 F: a teacher's own read-only revenue page (dashboard/my-revenue.html), filtered to his subjects.
       case "teacher_revenue_report":
@@ -2418,7 +2427,15 @@ var GRADE_SCOPE_FOLDERS = {
   "science/preparatory/grade-3-preparatory": "SCP3",
   "science/secondary/grade-1-secondary": "SCS1",
 };
-var SUB_SCOPE_TAG_RE = /^(ch|t|y)([1-9][0-9]*)$/;   // "#y1" (full year) exists for Science only
+var SUB_SCOPE_TAG_RE = /^(ch|t|y|p)([1-9][0-9]*)$/;   // "#y1" (full year) exists for Science only; "#p<id>" = a package the owner made (Packages.gs)
+// The subject and grade, as written in every payment note.
+var GRADE_COURSES = {
+  "programming/baccalaureate/grade-1-secondary": "Senior 1 Programming",
+  "programming/baccalaureate/grade-2-secondary": "Senior 2 Programming",
+  "science/preparatory/grade-3-preparatory": "Prep 3 Science",
+  "science/secondary/grade-1-secondary": "Senior 1 Science",
+};
+var _packagesCache = null;   // reset at the top of every doPost; filled by pkg_rows_ (Packages.gs)
 
 // -- Science packages (owner, 2026-12-04): a chapter, the half-year revision, or the full year.
 // No LessonTags rows here: the chapter comes from the folder name ("chapter-2-lesson-3"), and
@@ -2426,8 +2443,8 @@ var SUB_SCOPE_TAG_RE = /^(ch|t|y)([1-9][0-9]*)$/;   // "#y1" (full year) exists 
 // pages stood on 2026-12-04. A lesson added later is in its chapter and in the full year, never in
 // the half-year revision. Scopes: "#chN", "#t1" (half-year revision), "#y1" (full year).
 var SCIENCE_PACKAGES = {
-  "science/preparatory/grade-3-preparatory": { label: "Prep 3 Science", half: { 1: 4, 2: 4, 3: 4, 4: 4 } },
-  "science/secondary/grade-1-secondary": { label: "Senior 1 Science", half: { 1: 3, 2: 3, 3: 3 } },
+  "science/preparatory/grade-3-preparatory": { half: { 1: 4, 2: 4, 3: 4, 4: 4 } },
+  "science/secondary/grade-1-secondary": { half: { 1: 3, 2: 3, 3: 3 } },
 };
 var SCIENCE_PRICE_EGP = { ch: 100, t: 300, y: 500 };
 
@@ -2610,6 +2627,7 @@ function _scopeCovers(scope, lesson, ss) {
   if (hashAt !== -1 && ss) {
     var base = scope.slice(0, hashAt);
     if (lesson.indexOf(base + "/") !== 0) return false;
+    if (scope.charAt(hashAt + 1) === "p") return typeof pkg_covers_ === "function" && pkg_covers_(ss, scope.slice(hashAt + 2), lesson);
     var science = SCIENCE_PACKAGES.hasOwnProperty(base);
     var tags = science ? _scienceTags(base, lesson) : _lessonTagsMap(ss)[lesson];
     if (!tags) return false;
@@ -2819,8 +2837,9 @@ function handleRequestAccess(payload) {
     return { ok: true, status: "pending", payment_id: id };
   });
   if (res && res.ok && res.status === "pending" && !res.duplicate) {
+    var lessonPrice = typeof rev_lessonPrice_ === "function" ? rev_lessonPrice_() : null;
     _notifyAdmin("\ud83d\udcb3 <b>Payment request</b>\n\n\ud83d\udc64 " + _esc(found.display_name) + "\n\ud83d\udcf1 " + _esc(phone) +
-      "\n\ud83d\udcd8 " + _esc(_prettyLesson(lesson)) + "\n\ud83e\uddfe Ref: " + _esc(reference), res.payment_id);
+      "\n\ud83d\udcd8 " + _esc(_prettyLesson(lesson)) + _paymentInfoLines({ scope: lesson, amount: lessonPrice }) + "\n\ud83e\uddfe Ref: " + _esc(reference), res.payment_id);
   }
   return res;
 }
@@ -2846,17 +2865,48 @@ function _gradeFolder(raw) {
   return "programming/baccalaureate/grade-" + m[1] + "-secondary";
 }
 
-// "Grade 1 \u00b7 Chapter 3 \u00b7 250 EGP" — goes in the Payments `note`, so the dashboard needs no new column.
-function _subscriptionLabel(suffix, kind, n) {
-  return "Grade " + suffix.slice(1) + " \u00b7 " + (kind === "ch" ? "Chapter " : "Term ") + n +
-         " \u00b7 " + (kind === "ch" ? CHAPTER_PRICE_EGP : TERM_PRICE_EGP) + " EGP";
+// Which subscription a "#" scope is: "Chapter 3", "Half year (Term 1)", "Half-year revision", "Full year" or a package's name.
+function _subscriptionName(scope) {
+  var hashAt = scope.indexOf("#"), m = SUB_SCOPE_TAG_RE.exec(scope.slice(hashAt + 1));
+  if (!m) return scope;
+  if (m[1] === "p") return (typeof pkg_name_ === "function" && pkg_name_(m[2])) || "Package " + m[2];
+  if (m[1] === "ch") return "Chapter " + m[2];
+  if (m[1] === "y") return "Full year";
+  return /^science\//.test(scope) ? "Half-year revision" : "Half year (Term " + m[2] + ")";
 }
 
-// "Prep 3 Science · Chapter 3 · 100 EGP": same job as _subscriptionLabel. Revenue.gs reads the price from it.
-function _scienceLabel(base, kind, n) {
-  return SCIENCE_PACKAGES[base].label + " \u00b7 " +
-         (kind === "ch" ? "Chapter " + n : kind === "t" ? "Half-year revision" : "Full year") +
-         " \u00b7 " + SCIENCE_PRICE_EGP[kind] + " EGP";
+// "Senior 1 Programming \u00b7 Chapter 3 \u00b7 250 EGP": the Payments `note` of every subscription, written once when the
+// student asks. Revenue.gs and the teacher stats read the amount from its end (SUB_NOTE_PRICE_RE).
+function _subscriptionNote(scope, price) {
+  return GRADE_COURSES[scope.slice(0, scope.indexOf("#"))] + " \u00b7 " + _subscriptionName(scope) + " \u00b7 " + price + " EGP";
+}
+// Notes written before 2026-12-04 start with "Grade 1" and have no subject.
+var SUB_NOTE_PRICE_RE = /^(?:Grade \d+|(?:Prep|Senior) \d+ [A-Z][a-z]+) \u00b7 .+ \u00b7 (\d+(?:\.\d+)?) ([A-Z]{3})$/;
+
+// The amount in a subscription's note as {amount, currency}, else null. Only "#" scopes count: their note is always
+// written by the server, while the note of a lesson payment is free text typed by the student.
+function _subscriptionNotePrice(scope, note) {
+  var m = String(scope).indexOf("#") === -1 ? null : SUB_NOTE_PRICE_RE.exec(String(note == null ? "" : note).trim());
+  return m ? { amount: parseFloat(m[1]), currency: m[2] } : null;
+}
+
+// What a Payments row is for: {course: subject and grade, plan: which subscription, due: the amount that should have been paid}.
+// Works for old rows too. due "" = no price was set when the student asked.
+function _paymentInfo(row) {
+  var scope = String(row.scope || "").trim().toLowerCase(), hashAt = scope.indexOf("#");
+  var course = "";
+  for (var base in GRADE_COURSES) if (scope.indexOf(base) === 0) course = GRADE_COURSES[base];
+  if (!course) course = _prettyLesson(scope.split("/").length > 1 ? scope.slice(0, scope.lastIndexOf("/")) : scope);
+  var price = _subscriptionNotePrice(scope, row.note), amount = String(row.amount == null ? "" : row.amount).trim();
+  return { course: course, plan: hashAt === -1 ? "One lesson" : _subscriptionName(scope),
+           due: amount ? (/^[\d.]+$/.test(amount) ? amount + " EGP" : amount) : price ? price.amount + " " + price.currency : "" };
+}
+
+// The same, as lines of a Telegram message.
+function _paymentInfoLines(row) {
+  var i = _paymentInfo(row);
+  return "\n\ud83d\udcda Subject: " + _esc(i.course) + "\n\ud83d\udce6 Subscription: " + _esc(i.plan) +
+         "\n\ud83d\udcb0 Should have paid: " + _esc(i.due || "no price set");
 }
 
 // Every science package of this grade with this student's state, keyed by tag ("ch1", "t1", "y1").
@@ -2953,6 +3003,9 @@ function _pendingSubscriptionScopes(ss, phone) {
   return out;
 }
 
+// The packages the owner made for this grade page (Packages.gs), or none.
+function _packageCards(ss, base, phone) { return typeof pkg_cards_ === "function" ? pkg_cards_(ss, base, phone) : []; }
+
 // Signed-in read: a missing/stale session just means "not signed in" (no error), and then the
 // reply carries no chapters, term or prices at all. Never creates a tab.
 // signed_in is about the SESSION, not about having a student row to buy with: an admin is
@@ -2974,7 +3027,7 @@ function handleGetSubscriptionOptions(payload) {
              pay_info: _payInfoProp("PAY_INSTRUCTIONS_SCIENCE"),
              chapters: Object.keys(packs).filter(function (k) { return packs[k].kind === "ch"; })
                .map(function (k) { var c = card(k); c.chapter = packs[k].n; return c; }),
-             half: card("t1"), year: card("y1") };
+             half: card("t1"), year: card("y1"), packages: _packageCards(ss, base, phone) };
   }
   var held = phone ? _heldSubscriptionScopes(ss, phone) : {};
   var pending = phone ? _pendingSubscriptionScopes(ss, phone) : {};
@@ -3001,17 +3054,18 @@ function handleGetSubscriptionOptions(payload) {
            pay_info_chapter: _payInfoProp("PAY_INSTRUCTIONS_CHAPTER"),
            pay_info_term: _payInfoProp("PAY_INSTRUCTIONS_TERM"),
            current_term: current, prices: { chapter: CHAPTER_PRICE_EGP, term: TERM_PRICE_EGP },
-           chapters: list, term: term };
+           chapters: list, term: term, packages: _packageCards(ss, base, phone) };
 }
 
-// The student's "I paid" for ONE chapter or the current term. Adds a PENDING row only.
+// The student's "I paid" for ONE chapter, term or package. Adds a PENDING row only.
 function handleRequestSubscription(payload) {
   _requireStudentSession(payload);
   var base = _gradeFolder(payload.grade), suffix = GRADE_SCOPE_FOLDERS[base];
   var type = String(payload.item_type == null ? "" : payload.item_type).trim().toLowerCase();
   var science = SCIENCE_PACKAGES.hasOwnProperty(base);
   var kind, n;
-  if (science && (type === "half" || type === "year")) { kind = type === "half" ? "t" : "y"; n = 1; }
+  if (type === "package") { kind = "p"; n = _wholePositiveInt(payload["package"], "package"); }
+  else if (science && (type === "half" || type === "year")) { kind = type === "half" ? "t" : "y"; n = 1; }
   else if (science && type !== "chapter") throw new Error('item_type must be "chapter", "half" or "year".');
   else if (type === "chapter") { kind = "ch"; n = _wholePositiveInt(payload.chapter, "chapter"); }
   else if (type === "term") { kind = "t"; n = _wholePositiveInt(payload.term, "term"); }
@@ -3027,7 +3081,11 @@ function handleRequestSubscription(payload) {
     var ss = _ss();
     var chapters = science ? [] : _gradeChapters(ss, base);
     var held = science ? {} : _heldSubscriptionScopes(ss, phone);
-    if (science) {
+    var price = science ? SCIENCE_PRICE_EGP[kind] : kind === "ch" ? CHAPTER_PRICE_EGP : TERM_PRICE_EGP;
+    if (kind === "p") {
+      if (typeof pkg_forSale_ !== "function") throw new Error("That package isn't available yet.");
+      price = pkg_forSale_(ss, base, n, phone, payload.seen_price).price;
+    } else if (science) {
       var pack = _sciencePackages(ss, base, phone)[kind + n];
       if (!pack || pack.state === "soon") throw new Error("That package isn't available yet.");
       if (pack.state === "owned" || pack.state === "covered") throw new Error("Your subscription already covers this.");
@@ -3060,18 +3118,17 @@ function handleRequestSubscription(payload) {
       throw new Error("You already have " + pendingSubs + " subscription requests waiting for approval — please wait until they are reviewed.");
     }
     var id = "p" + Utilities.getUuid().replace(/-/g, "").slice(0, 8);
-    var note = science ? _scienceLabel(base, kind, n) : _subscriptionLabel(suffix, kind, n);
+    var note = _subscriptionNote(scope, price);
     _appendByHeader(sheet, {
       payment_id: id, phone: phone, name: String(found.display_name == null ? "" : found.display_name),
       scope: scope, reference: reference, note: note, status: "pending",
       created_at: _fmt(new Date(), TZ, true), decided_at: "",
     });
-    return { ok: true, status: "pending", payment_id: id, scope: scope, note: note,
-             price: science ? SCIENCE_PRICE_EGP[kind] : kind === "ch" ? CHAPTER_PRICE_EGP : TERM_PRICE_EGP };
+    return { ok: true, status: "pending", payment_id: id, scope: scope, note: note, price: price };
   });
   if (res && res.ok && res.status === "pending" && !res.duplicate) {
     _notifyAdmin("\ud83d\udd14 <b>Subscription request</b>\n\n\ud83d\udc64 " + _esc(found.display_name) + "\n\ud83d\udcf1 " + _esc(phone) +
-      "\n\ud83d\udce6 " + _esc(res.note) + "\n\ud83e\uddfe Ref: " + _esc(reference), res.payment_id);
+      _paymentInfoLines(res) + "\n\ud83e\uddfe Ref: " + _esc(reference), res.payment_id);
   }
   return res;
 }
@@ -3089,7 +3146,7 @@ function handleAdminListPayments(payload) {
     return { payment_id: String(r.payment_id || ""), phone: String(r.phone || ""), name: String(r.name || ""),
              scope: String(r.scope || ""), reference: String(r.reference || ""), note: String(r.note || ""),
              status: String(r.status || "").trim().toLowerCase(), created_at: String(r.created_at || ""),
-             decided_at: String(r.decided_at || "") };
+             decided_at: String(r.decided_at || ""), info: _paymentInfo(r) };
   }).filter(function (p) { return want === "all" || p.status === want; }).reverse();
   return { ok: true, payments: list.slice(0, 300) };
 }
@@ -3338,7 +3395,7 @@ function handleAdminAccessOverview(payload) {
     return { payment_id: String(r.payment_id || "").trim(), phone: String(r.phone || ""), name: String(r.name || ""),
              scope: String(r.scope || "").trim().toLowerCase(), reference: String(r.reference || ""), note: String(r.note || ""),
              status: String(r.status || "").trim().toLowerCase(), created_at: String(r.created_at || ""),
-             decided_at: String(r.decided_at || "") };
+             decided_at: String(r.decided_at || ""), info: _paymentInfo(r) };
   });
   var statusById = {};
   payRows.forEach(function (p) { if (p.payment_id) statusById[p.payment_id] = p.status; });
@@ -3357,7 +3414,8 @@ function handleAdminAccessOverview(payload) {
     var w = who(r.phone);
     return { phone: String(r.phone || ""), name: w.name, known_student: w.known, scope: scope,
              expires_at: ymd === null ? String(r.expires_at || "") : ymd, granted_at: String(r.granted_at || ""),
-             source: String(r.source || ""), payment_id: pid, payment_status: pst, state: state, days_left: left };
+             source: String(r.source || ""), payment_id: pid, payment_status: pst, state: state, days_left: left,
+             plan: scope.indexOf("#p") === -1 ? undefined : _subscriptionName(scope) };
   });
 
   var accessByPayment = {};
@@ -8315,6 +8373,8 @@ var P4_ACTIONS = (function () {
   add("p4_admin_set_teacher p4_admin_list_teachers p4_admin_set_group_owner p4_admin_tg_unlink p4_admin_list_edit_log p4_admin_teacher_stats", { rule: "O", needs: [] });
   // Revenue page (Revenue.gs, Nov 2026): owner only
   add("admin_revenue_report admin_revenue_set_price admin_revenue_fill_old", { rule: "O", needs: [] });
+  // Packages (Packages.gs, Dec 2026): owner only
+  add("admin_package_list admin_package_save admin_package_remove", { rule: "O", needs: [] });
   // Phase 2.5 F: the teacher's own revenue page, read only; the handler keeps only his subjects (assistants: never)
   add("teacher_revenue_report", { rule: "T", needs: [], ses: true });
   // New teacher-side actions
@@ -10160,16 +10220,16 @@ function p4tg_payment_(id) {
     if (String(rows[i].payment_id || "").trim() === String(id)) {
       var r = rows[i];
       return { payment_id: String(r.payment_id), phone: String(r.phone || ""), name: String(r.name || ""), scope: String(r.scope || ""),
-               reference: String(r.reference || ""), note: String(r.note || ""), status: String(r.status || "").trim().toLowerCase() };
+               reference: String(r.reference || ""), note: String(r.note || ""), status: String(r.status || "").trim().toLowerCase(), amount: r.amount };
     }
   }
   return null;
 }
 
 function p4tg_paymentText_(p) {
-  var label = typeof _prettyLesson === "function" ? _prettyLesson(p.scope) : p.scope;
+  var sub = p.scope.indexOf("#") !== -1, label = typeof _prettyLesson === "function" ? _prettyLesson(p.scope) : p.scope;
   return "💳 <b>Payment request</b>\n\n👤 " + p4tg_esc_(p.name) + "\n📱 " + p4tg_esc_(p.phone) +
-    "\n📘 " + p4tg_esc_(label) + (p.note ? "\n📦 " + p4tg_esc_(p.note) : "") + "\n🧾 Ref: " + p4tg_esc_(p.reference);
+    (sub ? "" : "\n📘 " + p4tg_esc_(label)) + _paymentInfoLines(p) + (p.note && !sub ? "\n📝 " + p4tg_esc_(p.note) : "") + "\n🧾 Ref: " + p4tg_esc_(p.reference);
 }
 
 /* ---------------------------------------------------------------- owner ping */
@@ -10422,9 +10482,8 @@ function p4_selfTest_tg() {
 var P4S_SUBJECTS = ["programming", "english", "math", "science"];
 var P4S_CACHE_KEY = "p4stats:v1";
 var P4S_CACHE_SECONDS = 300;
-// Only the exact label Code.gs writes into Payments.note for chapter / term subscriptions
-// ("Grade 1 · Chapter 3 · 250 EGP") counts as a price. Free text typed by a student never does.
-var P4S_PRICE_RE = /^Grade \d+ · (?:Chapter|Term) \d+ · (\d+(?:\.\d+)?) ([A-Z]{3})$/;
+// Only the label Code.gs writes into Payments.note for a subscription ("Senior 1 Programming · Chapter 3 · 250 EGP")
+// counts as a price (_subscriptionNotePrice in Code.gs). Free text typed by a student never does.
 
 // ---------------------------------------------------------------- helpers
 
@@ -10554,8 +10613,8 @@ function p4s_compute_() {
     var P = S.payments.col;
     for (var i = 0; i < S.payments.n; i++) {
       var subj = p4s_subject_(P.scope[i]), b = acc[subj], st = String(P.status[i]).trim().toLowerCase();
-      var m = P4S_PRICE_RE.exec(String(P.note[i] || "").trim());
-      var amount = m ? parseFloat(m[1]) : null, cur = m ? m[2] : "";
+      var m = _subscriptionNotePrice(P.scope[i], P.note[i]);
+      var amount = m ? m.amount : null, cur = m ? m.currency : "";
       if (st === "approved") {
         b.payments.approved++;
         if (amount === null) b.payments.unpriced++;
