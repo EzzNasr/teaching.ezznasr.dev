@@ -15,6 +15,26 @@ Prep 3 and Senior 1 Science sell three packages. Prices and lists are in `SCIENC
 - Access runs to the year end: `YEAR_END_SCP3`, `YEAR_END_SCS1`, default `2027-08-01`.
 - The owner approves the payments, as for Programming.
 
+## Packages the owner makes (added 2026-12-04)
+
+The owner makes packages on `dashboard/packages.html` («الباقات»): name, subject and grade, price, and the lessons it opens (chosen lessons, whole chapters, or the whole grade). Code: `Packages.gs`; data: the `Packages` tab.
+
+- **Student side:** each active package is a card in the subscription banner of its grade page. The student pays and sends the reference as for any subscription. The price and the lessons always come from the server; if the price changed since the card was drawn, the student is asked to refresh.
+- **Scope:** `<grade folder>#p<id>`. A whole chapter or a whole grade includes lessons added later. Access runs to the grade's year end.
+- **Buyers never lose lessons.** Rows in the `Packages` tab are not deleted and never lose a lesson. An edit that takes lessons out writes a new row (a new id) and marks the old one `replaced`; earlier buyers keep the old row. Lessons that are added also open for earlier buyers unless the owner unticks that. Do not delete rows from this tab by hand.
+- **Switched off or removed:** the card disappears; access already bought, and payments still waiting, keep working.
+- **Payment text:** the package's own text, or else the subject's (`PAY_INSTRUCTIONS_CHAPTER` for Programming, `PAY_INSTRUCTIONS_SCIENCE` for Science). With neither, the card says "soon" and cannot be bought.
+
+## The payment note (changed 2026-12-04)
+
+Every subscription payment is stored with the subject and grade, the subscription, and the amount that should have been paid:
+
+- `Senior 1 Programming · Chapter 3 · 250 EGP`
+- `Senior 1 Programming · Half year (Term 1) · 1000 EGP`
+- `Senior 1 Science · Exam night · 150 EGP`
+
+The Telegram approval message and the access dashboard show the same three facts as separate lines (`_paymentInfo` in `Code.gs`), for older payments too. Revenue reads the amount from old and new notes, and only for `#` scopes, so a note typed by a student never counts as an amount.
+
 # Grade Subscriptions — Lean Plan
 
 Status (original): plan only.  **Updated 2026-10-30: this feature is now implemented** (see the note at the top).
@@ -80,7 +100,7 @@ Trade-off: changing `YEAR_END_Gx` later doesn't move grants already approved. Op
 `get_subscription_options {grade, student_id?, session_token?}` returns the chapters that have tagged lessons, the current-term option, prices, `year_end`, and per-item state for the signed-in student: `available`, `pending`, `owned`, `covered_by_term`.
 
 `request_subscription {student_id, session_token, grade, item_type: "chapter"|"term", chapter?|term?, reference}` builds the scope string on the server, then inserts a normal **pending** Payments row:
-- `scope` = the `#` scope string; `reference` = what the student typed; `note` = server-built label such as `Grade 1 · Chapter 3 · 250 EGP` (so the dashboard needs no new columns). The price is never taken from the client.
+- `scope` = the `#` scope string; `reference` = what the student typed; `note` = server-built label such as `Senior 1 Programming · Chapter 3 · 250 EGP` (so the dashboard needs no new columns). The price is never taken from the client.
 - Rules: chapter must have tagged lessons; reject if already owned or pending; reject if the student holds the term covering that chapter's term; term only for `CURRENT_TERM_Gx`, rejected if already held or pending.
 - Requires a valid student session (existing check). Idempotent while pending. The legacy `MAX_PENDING_REQUESTS` (5) only applies to `request_access`; this action gets its own higher cap.
 
