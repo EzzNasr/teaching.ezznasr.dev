@@ -763,6 +763,14 @@
       "fields": {}
     },
     {
+      "action": "admin_set_student_status",
+      "rule": "O",
+      "needs": [],
+      "via": [],
+      "filter": null,
+      "fields": {}
+    },
+    {
       "action": "admin_package_list",
       "rule": "T",
       "needs": [],

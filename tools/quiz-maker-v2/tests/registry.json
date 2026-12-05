@@ -1806,6 +1806,17 @@
       ]
     },
     {
+      "id": "R-STATUS-1",
+      "title": "Student status: owner only, returned by admin_get_all, never blocks the account",
+      "status": "active",
+      "owner": "roster-status",
+      "cmd": [
+        "node",
+        "tests/test_student_status.js",
+        "apps_script/Code.gs"
+      ]
+    },
+    {
       "id": "R-REV-1",
       "title": "Revenue.gs through the real doPost: owner only (teacher, assistants, student, nobody refused), only approved website payments count (hand grants, rejected, revoked and student-typed prices never do), subscription prices, lesson price set from the page and written into each new lesson payment, approval still works with the amount column, option C fill of old lesson payments (dry run, once, subscriptions untouched), rows by month / item / group without names or phones, router safe without Revenue.gs",
       "status": "active",

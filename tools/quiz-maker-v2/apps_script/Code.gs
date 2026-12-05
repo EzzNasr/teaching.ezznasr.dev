@@ -1488,6 +1488,9 @@ function doPost(e) {
       case "admin_get_all":
         return _json(_p2Post("p4_filter", handleAdminGetAll(payload), payload));
 
+      case "admin_set_student_status":
+        return _json(_p2AuditWrap("admin_set_student_status", payload, handleAdminSetStudentStatus(payload)));
+
       case "get_video":
         return _json(handleGetVideo(payload));
 
@@ -2071,7 +2074,8 @@ function handleAdminGetAll(payload) {
   _requireAdminSession(payload);
 
   var studentRows = _sheetValuesAsObjects(_students()).map(function (r) {
-    return { phone: r.phone, display_name: r.display_name, created_at: r.created_at, year: r.year || "", parent_phone: r.parent_phone || "" };
+    return { phone: r.phone, display_name: r.display_name, created_at: r.created_at, year: r.year || "", parent_phone: r.parent_phone || "",
+             status: String(r.status || "").trim().toLowerCase() };
   });
 
   return {
@@ -2080,6 +2084,24 @@ function handleAdminGetAll(payload) {
     quiz_results: _sheetValuesAsObjects(_quizResultsSheet()),
     submissions: _sheetValuesAsObjects(_submissionsSheet()),
   };
+}
+
+// Owner only (not on any assistant/teacher allow list). A label for counting:
+// it never changes login or access. "" = a current student.
+var STUDENT_STATUSES = ["", "archived", "managerial", "other"];
+
+function handleAdminSetStudentStatus(payload) {
+  _requireAdminSession(payload);
+  var status = String(payload.status || "").trim().toLowerCase();
+  if (STUDENT_STATUSES.indexOf(status) === -1) throw new Error("Unknown status.");
+  return _withLock(function () {
+    var sheet = _students();
+    _ensureColumns(sheet, ["status"]);
+    var found = _findStudentRow(sheet, payload.target);
+    if (!found) throw new Error("No matching student.");
+    sheet.getRange(found.row, found.cols.status).setValue(status);
+    return { ok: true, status: status };
+  });
 }
 
 // -- Videos: locked / unlocked lesson videos ---------------------------------
@@ -8401,6 +8423,7 @@ var P4_ACTIONS = (function () {
   add("p4_admin_set_teacher p4_admin_list_teachers p4_admin_set_group_owner p4_admin_tg_unlink p4_admin_list_edit_log p4_admin_teacher_stats", { rule: "O", needs: [] });
   // Revenue page (Revenue.gs, Nov 2026): owner only
   add("admin_revenue_report admin_revenue_set_price admin_revenue_fill_old", { rule: "O", needs: [] });
+  add("admin_set_student_status", { rule: "O", needs: [] });
   // Subscription cards (Packages.gs, Dec 2026): the owner, or a teacher (never an assistant); the handlers keep a
   // teacher to the grades of their own subjects and never let one change a payment text
   add("admin_package_list admin_package_save admin_package_remove admin_subcard_save", { rule: "T", needs: [], ses: true });

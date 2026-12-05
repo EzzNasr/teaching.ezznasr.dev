@@ -10,7 +10,7 @@
   "tools/quiz-maker-v2/apps_script/Requirements.gs",
   "tools/quiz-maker-v2/apps_script/Revenue.gs"
  ],
- "count": 1132,
+ "count": 1134,
  "items": {
   "ATTACH_LIST_HEADERS": {
    "kind": "var",
@@ -896,6 +896,11 @@
    "kind": "var",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
    "hash": "9a1753778b1f5286"
+  },
+  "STUDENT_STATUSES": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "aa81df9b2fd20334"
   },
   "SUB_NOTE_PRICE_RE": {
    "kind": "var",
@@ -3310,7 +3315,7 @@
   "doPost": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "de343405b6689e66"
+   "hash": "c6aa9bcac63140af"
   },
   "findPhoneCollisions": {
    "kind": "function",
@@ -3820,7 +3825,7 @@
   "handleAdminGetAll": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "5df8ae530fe9d201"
+   "hash": "9c0dff8b00a35be9"
   },
   "handleAdminGetQuizContent": {
    "kind": "function",
@@ -3946,6 +3951,11 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
    "hash": "d8ce4c651eb028e1"
+  },
+  "handleAdminSetStudentStatus": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "0b340663fde26865"
   },
   "handleAdminSetVideo": {
    "kind": "function",
