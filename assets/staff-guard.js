@@ -43,7 +43,7 @@
     "team": ["admin"],
     "teacher-stats": ["admin"],
     "revenue": ["admin"],
-    "packages": ["admin"],
+    "packages": ["teacher", "admin"],   // a teacher manages the subscription cards of their own subjects
     "wrong-questions": ["admin"]
   };
   var SESSION_KEY = "teaching_session";   // same key auth.js uses

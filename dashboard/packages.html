@@ -39,10 +39,13 @@
   .pk-acts .fu-btn{width:auto;flex:1 1 100px}
   .pk-form label.pk-l{display:block;font-weight:700;font-size:15px;margin:14px 0 0}
   .pk-form select.fu-field{direction:inherit;text-align:start;font:inherit}
+  #pk-card-opens{margin-top:14px} #pk-card-form .fu-btns{margin-top:14px}
   .pk-h2{font-size:19px;margin:26px 0 2px}
   #pk-builtin .fu-card{margin-top:12px}
-  .pk-row{display:flex;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--fu-line,rgba(128,128,128,.25))}
-  .pk-row span:first-child{flex:1}
+  .pk-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--fu-line,rgba(128,128,128,.25))}
+  .pk-what{flex:1 1 180px;min-width:0;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;overflow-wrap:anywhere}
+  .pk-row .pk-acts{flex:1 1 220px}
+  .pk-row .pk-acts .fu-btn{flex:1 1 60px}
   .pk-hint{color:var(--fu-dim);font-size:13.5px;line-height:1.7;margin:4px 0 0;white-space:pre-line;overflow-wrap:anywhere}
   .pk-pick{border:1px solid var(--fu-line);border-radius:14px;margin-top:8px;max-height:420px;overflow-y:auto;background:var(--fu-bg)}
   .pk-pick fieldset{border:0;border-top:1px solid var(--fu-line);margin:0;padding:6px 12px 8px;min-width:0}
@@ -90,11 +93,11 @@
 <script>
 (function () {
   "use strict";
-  // Owner only (StaffGuard, and the server on every call). Each package on sale is a card in the subscription banner of
-  // its grade page. Editing or removing one never takes lessons away from the students who bought it (Packages.gs).
+  // The owner, or a teacher for their own subjects (the server decides on every call). Every card of the subscription
+  // banner is managed here: the built-in ones and the new ones. Nothing here takes lessons away from a buyer (Packages.gs).
   var MOCK = /[?&]mock=1\b/.test(location.search);
   var root = document.getElementById("pk-root"), msg = document.getElementById("pk-msg");
-  var S = { session: null, packages: [], grades: [], titles: {}, form: null, builtin: {} };   // form: the package being written, or null
+  var S = { session: null, packages: [], grades: [], titles: {}, form: null, edit: null, builtin: [], role: "owner" };   // form: the package being written; edit: the built-in card
   var I = window.I18n || { t: function (s, v) { return String(s).replace(/\{(\w+)\}/g, function (m, k) { return v && v[k] != null ? v[k] : m; }); }, onChange: function () {} };
   var t = I.t;
 
@@ -126,7 +129,7 @@
   }
   function friendly(m) {
     m = String(m || "");
-    if (m === "Not authorized.") return "الصفحة دي لصاحب الموقع بس.";
+    if (m === "Not authorized.") return "مش مسموح لك بالتعديل ده.";
     if (/Unknown action|Not implemented yet/.test(m)) return "السيرفر لسه ما اتحدّثش بالباقات. محتاج تنزّل نسخة جديدة من السكريبت.";
     if (/Enter the package name/.test(m)) return "اكتب اسم الباقة.";
     if (/cannot start with/.test(m)) return "اسم الباقة ما ينفعش يبدأ بعلامة = أو + أو - أو @.";
@@ -162,13 +165,14 @@
       el("div", { class: "fu-chips" }, [
         el("span", { class: "fu-chip " + (p.on ? "green" : "grey"), text: p.on ? "معروضة للطلاب" : "متوقفة" }),
         el("span", { class: "fu-chip grey", text: t("اشتراها {0}", [p.sold || 0]) }),
+        S.role === "owner" && /^teacher/.test(p.by) ? el("span", { class: "fu-chip amber", text: "عدّله مدرس" }) : null,
         p.waiting ? el("a", { class: "fu-chip amber", href: "access.html", text: t("مستني موافقتك: {0}", [p.waiting]) }) : null
       ]),
       el("ul", { class: "pk-opens" }, opens),
       el("div", { class: "pk-acts" }, [
         el("button", { class: "fu-btn", type: "button", "data-act": "edit", text: "تعديل", on: { click: function () { openForm(p); } } }),
         el("button", { class: "fu-btn", type: "button", "data-act": "toggle", text: p.on ? "وقّف البيع" : "اعرضها تاني", on: { click: function (e) {
-          send(e.currentTarget, { action: "admin_package_save", id: p.id, name: p.name, grade: p.grade, price: p.price, lessons: p.lessons, pay_info: p.pay_info, on: !p.on },
+          send(e.currentTarget, { action: "admin_package_save", section: p.section, id: p.id, name: p.name, grade: p.grade, price: p.price, lessons: p.lessons, pay_info: p.pay_info, on: !p.on },
             p.on ? "البيع اتوقف. اللي اشتروها لسه معاهم دروسهم." : "الباقة معروضة للطلاب.");
         } } }),
         el("button", { class: "fu-btn warn", type: "button", "data-act": "remove", text: "حذف", on: { click: function (e) {
@@ -182,6 +186,8 @@
   function render() {
     clear(root);
     if (S.form) { root.appendChild(formCard()); return; }
+    if (S.edit) { root.appendChild(builtinForm()); return; }
+    if (!S.grades.length) { root.appendChild(el("div", { class: "fu-empty", text: "مفيش اشتراكات لمادتك على الموقع لسه." })); return; }
     root.appendChild(el("button", { class: "fu-btn primary", id: "pk-new", type: "button", text: "باقة جديدة", on: { click: function () { openForm(null); } } }));
     if (!S.packages.length) {
       root.appendChild(el("div", { class: "fu-empty", text: "لسه مفيش باقات. الباقة بتظهر كارت في بانر الاشتراكات في صفحة الصف، والطالب بياخد دروسها لما توافق على الدفع." }));
@@ -191,42 +197,91 @@
     renderBuiltin();
   }
 
-  // ---------- the subscriptions built into the site (read only): what each grade page already sells ----------
-  function builtinRows(r) {
-    var rows = [], ch = r.chapters || [];
-    if (r.term) rows.push([t("الترم {0} كامل", [r.term.term]), r.term]);
-    if (r.half) rows.push(["مراجعة نصف السنة", r.half]);
-    if (r.year) rows.push(["السنة كاملة", r.year]);
-    if (ch.length) rows.push([t("كل فصل لوحده (عددهم {0})", [ch.length]), ch[0]]);
-    return rows;
+  // ---------- the built-in cards (chapter, term, half year, full year): show, hide, remove, rename, reprice ----------
+  function isSci(g) { return /^science\//.test(g); }
+  function cardLabel(c) {
+    if (c.key === "ch*") return "كل الفصول (الأساس لأي فصل)";
+    if (/^ch/.test(c.key)) return t("الفصل {0}", [c.key.slice(2)]);
+    if (c.key === "y1") return "السنة كاملة";
+    return isSci(c.grade) ? "مراجعة نصف السنة" : t("الترم {0} كامل", [c.key.slice(1)]);
+  }
+  function cardSave(btn, c, fields, done) {
+    btn.disabled = true; say("");
+    var p = { action: "admin_subcard_save", grade: c.grade, key: c.key };
+    Object.keys(fields).forEach(function (k) { p[k] = fields[k]; });
+    api(p).then(function () { S.edit = null; return load(); }).then(function () { say(done, "ok"); }, function (e) { btn.disabled = false; say(e.message, "err"); });
+  }
+  function act(name, text, fn, cls) { return el("button", { class: "fu-btn" + (cls ? " " + cls : ""), type: "button", "data-act": name, text: text, on: { click: fn } }); }
+  function builtinRow(c) {
+    var acts = c.state === "removed" ? [act("restore", "رجّعه", function (e) { cardSave(e.currentTarget, c, { state: "on" }, "الكارت رجع للطلاب."); })] : [
+      act("edit", "تعديل", function () { say(""); S.edit = { grade: c.grade, key: c.key, name: c.name, price: c.price, pay_info: c.pay_info, was: c }; render(); window.scrollTo(0, 0); }),
+      act("toggle", c.state === "on" ? "اخفيه" : "اعرضه", function (e) {
+        cardSave(e.currentTarget, c, { state: c.state === "on" ? "off" : "on" }, c.state === "on" ? "الكارت اتخفى. اللي اشتروه لسه معاهم دروسهم." : "الكارت معروض للطلاب.");
+      }),
+      act("remove", "حذف", function (e) {
+        if (!window.confirm("تحذف الكارت ده؟ مش هيظهر للطلاب، واللي اشتروه هيفضل معاهم دروسهم. تقدر ترجّعه بعدين.")) return;
+        cardSave(e.currentTarget, c, { state: "removed" }, "الكارت اتحذف. اللي اشتروه لسه معاهم دروسهم.");
+      }, "warn")];
+    return el("div", { class: "pk-row", "data-card": c.key }, [
+      el("div", { class: "pk-what" }, [
+        el("span", { text: cardLabel(c) }),
+        c.name ? el("bdi", { class: "pk-sub", translate: "no", text: c.name }) : null,
+        el("b", { text: money(c.price) }),
+        c.state !== "on" ? el("span", { class: "fu-chip grey", text: c.state === "removed" ? "محذوف" : "مخفي" }) : null,
+        S.role === "owner" && /^teacher/.test(c.by) ? el("span", { class: "fu-chip amber", text: "عدّله مدرس" }) : null
+      ]),
+      el("div", { class: "pk-acts" }, acts)
+    ]);
   }
   function renderBuiltin() {
     var box = document.getElementById("pk-builtin");
-    if (!box) return;
     clear(box).appendChild(el("h2", { class: "pk-h2", text: "الاشتراكات الأساسية" }));
-    box.appendChild(el("p", { class: "pk-hint", text: "دي بتظهر للطلاب لوحدها. أسعارها ودروسها ثابتة في الموقع، ومش بتتعدل من هنا." }));
+    box.appendChild(el("p", { class: "pk-hint", text: "دي بتظهر للطلاب لوحدها. تقدر تخفيها أو تحذفها أو تغيّر اسمها وسعرها." }));
     S.grades.forEach(function (g) {
-      var r = S.builtin[g.grade];
       box.appendChild(el("section", { class: "fu-card", "data-builtin": g.grade }, [el("h3", { translate: "no", text: g.name })].concat(
-        !r ? [el("p", { class: "pk-sub", text: "جاري التحميل…" })]
-        : r.error ? [el("p", { class: "pk-sub", text: "ما قدرناش نحمّل الاشتراكات. اعمل تحديث." })]
-        : builtinRows(r).map(function (x) {
-          return el("div", { class: "pk-row" }, [el("span", { text: x[0] }), x[1].state === "soon" ? el("span", { class: "fu-chip grey", text: "قريبًا" }) : null, el("b", { text: money(x[1].price) })]);
-        }))));
-    });
-  }
-  function loadBuiltin() {
-    S.grades.forEach(function (g) {
-      if (S.builtin[g.grade] && !S.builtin[g.grade].error) return;
-      api({ action: "get_subscription_options", grade: g.grade }).then(function (r) { S.builtin[g.grade] = r; }, function () { S.builtin[g.grade] = { error: true }; }).then(renderBuiltin);
+        S.builtin.filter(function (c) { return c.grade === g.grade; }).map(builtinRow))));
     });
   }
 
+  // What a built-in card opens, as the start of a new package that replaces it.
+  function opensOf(c) {
+    if (c.key === "y1") return [c.grade + "/*"];
+    var m = /^ch(\d+)$/.exec(c.key);
+    return m ? [c.grade + "#ch" + m[1]] : [];
+  }
+  function builtinForm() {
+    var E = S.edit, c = E.was;
+    var bind = function (k) { return { input: function (e) { E[k] = e.target.value; } }; };
+    var save = el("button", { class: "fu-btn primary", id: "pk-card-save", type: "submit", text: "حفظ" });
+    return el("form", { class: "fu-card pk-form", id: "pk-card-form", novalidate: "", on: { submit: function (e) {
+      e.preventDefault();
+      var f = {};       // only what changed, so an untouched field keeps following its default
+      if (E.name !== c.name) f.name = E.name;
+      if (String(E.price) !== String(c.price)) f.price = E.price;
+      if (S.role === "owner" && E.pay_info !== c.pay_info) f.pay_info = E.pay_info;
+      cardSave(save, c, f, "اتحفظ، والطلاب شايفين التعديل.");
+    } } }, [
+      el("h3", { text: cardLabel(c) }),
+      el("p", { class: "pk-sub", translate: "no", text: gradeOf(c.grade).name }),
+      field("الاسم على الكارت (سيبه فاضي للاسم الأصلي)", el("input", { class: "fu-field", id: "pk-card-name", type: "text", dir: "auto", maxlength: "80", value: E.name, on: bind("name") })),
+      field("السعر بالجنيه (سيبه فاضي للسعر الأصلي)", el("input", { class: "fu-field", id: "pk-card-price", type: "text", inputmode: "numeric", maxlength: "6", value: E.price, on: bind("price") })),
+      S.role === "owner" ? field("طريقة الدفع (سيبها فاضية للنص المحفوظ للمادة)", el("textarea", { class: "fu-field", id: "pk-card-pay", dir: "auto", maxlength: "1000", rows: "3", value: E.pay_info, on: bind("pay_info") })) : null,
+      c.key === "ch*" ? null : el("button", { class: "fu-btn", id: "pk-card-opens", type: "button", text: "غيّر اللي بيفتحه", on: { click: function () {
+        S.edit = null;
+        openForm(null, { replaces: c.key, grade: c.grade, name: E.name || (/^ch/.test(c.key) ? "Chapter " + c.key.slice(2) : cardLabel(c)), price: E.price,
+                         lessons: opensOf(c), section: /^ch/.test(c.key) ? "chapters" : "featured" });
+      } } }),
+      c.key === "ch*" ? null : el("p", { class: "pk-hint", text: "ده بيعمل كارت جديد بنفس البيانات ويخفي الأصلي. اللي اشتروا الأصلي مش هيتغير عليهم حاجة." }),
+      el("div", { class: "fu-btns two" }, [save, el("button", { class: "fu-btn", type: "button", id: "pk-card-cancel", text: "إلغاء", on: { click: function () { S.edit = null; say(""); render(); } } })])
+    ]);
+  }
+
   // ---------- the form ----------
-  function openForm(p) {
+  function openForm(p, from) {
     say("");
-    S.form = p ? { id: p.id, name: p.name, grade: p.grade, price: p.price, lessons: p.lessons.slice(), pay_info: p.pay_info, on: p.on, share: true, had: p.lessons, buyers: (p.sold || 0) + (p.waiting || 0) }
-               : { id: null, name: "", grade: (S.grades[0] || {}).grade || "", price: "", lessons: [], pay_info: "", on: true, share: true, had: [], buyers: 0 };
+    S.form = p ? { id: p.id, name: p.name, grade: p.grade, price: p.price, lessons: p.lessons.slice(), pay_info: p.pay_info, section: p.section, on: p.on, share: true, had: p.lessons, buyers: (p.sold || 0) + (p.waiting || 0) }
+               : { id: null, name: "", grade: (S.grades[0] || {}).grade || "", price: "", lessons: [], pay_info: "", section: "featured", on: true, share: true, had: [], buyers: 0 };
+    Object.keys(from || {}).forEach(function (k) { S.form[k] = from[k]; });
     render();
     window.scrollTo(0, 0);
   }
@@ -301,7 +356,7 @@
     var form = el("form", { class: "fu-card pk-form", id: "pk-form", novalidate: "", on: { submit: function (e) {
       e.preventDefault();
       save.disabled = true; say("جاري الحفظ…");
-      api({ action: "admin_package_save", id: F.id || undefined, name: F.name, grade: F.grade, price: F.price, lessons: chosen(), pay_info: F.pay_info, on: F.on, share_new: F.share })
+      api({ action: "admin_package_save", id: F.id || undefined, name: F.name, grade: F.grade, price: F.price, lessons: chosen(), pay_info: F.pay_info, on: F.on, share_new: F.share, section: F.section, replaces: F.replaces })
         .then(function () { S.form = null; return load(); })
         .then(function () { say(F.on ? "اتحفظت، ومعروضة للطلاب في صفحة الصف." : "اتحفظت، ومش معروضة للطلاب.", "ok"); window.scrollTo(0, 0); },
               function (err) { save.disabled = false; say(err.message, "err"); msg.scrollIntoView({ block: "center" }); });
@@ -315,8 +370,11 @@
       el("label", { class: "fu-check", id: "pk-share-row" }, [
         el("input", { type: "checkbox", id: "pk-share", checked: F.share, on: { change: function (e) { F.share = e.target.checked; } } }),
         el("span", { text: "الدروس اللي ضفتها تتفتح كمان للي اشتروا الباقة قبل كده" })]),
-      field("طريقة الدفع", el("textarea", { class: "fu-field", id: "pk-pay", dir: "auto", maxlength: "1000", rows: "3", value: F.pay_info, on: bind("pay_info") })),
-      el("p", { class: "pk-hint", text: g.pay_info ? "سيبها فاضية عشان الطالب يشوف النص ده، وفوقه سعر الباقة:" : "مفيش نص دفع محفوظ للمادة دي. اكتب هنا رقم التحويل، وإلا الباقة مش هتتباع." }),
+      field("مكانه في صفحة الصف", el("select", { class: "fu-field", id: "pk-section", on: { change: function (e) { F.section = e.target.value; } } }, [
+        el("option", { value: "featured", text: "الباقات المميزة", selected: F.section !== "chapters" }),
+        el("option", { value: "chapters", text: "اشتراك الفصول", selected: F.section === "chapters" })])),
+      S.role === "owner" ? field("طريقة الدفع", el("textarea", { class: "fu-field", id: "pk-pay", dir: "auto", maxlength: "1000", rows: "3", value: F.pay_info, on: bind("pay_info") })) : null,
+      el("p", { class: "pk-hint", text: S.role !== "owner" ? "طريقة الدفع بيحددها صاحب الموقع." : g.pay_info ? "سيبها فاضية عشان الطالب يشوف النص ده، وفوقه سعر الباقة:" : "مفيش نص دفع محفوظ للمادة دي. اكتب هنا رقم التحويل، وإلا الباقة مش هتتباع." }),
       g.pay_info ? el("p", { class: "pk-hint", id: "pk-pay-default", translate: "no", dir: "auto", text: g.pay_info }) : null,
       el("label", { class: "fu-check" }, [
         el("input", { type: "checkbox", id: "pk-on", checked: F.on, on: { change: function (e) { F.on = e.target.checked; } } }),
@@ -329,7 +387,7 @@
 
   function fail(e) { clear(root).appendChild(el("div", { class: "pk-state err", id: "pk-error", text: e && e.message ? e.message : "حصلت مشكلة." })); }
   function load() {
-    return api({ action: "admin_package_list" }).then(function (r) { S.packages = r.packages || []; S.grades = r.grades || []; render(); loadBuiltin(); });
+    return api({ action: "admin_package_list" }).then(function (r) { S.role = r.role || "owner"; S.packages = r.packages || []; S.builtin = r.builtin || []; S.grades = r.grades || []; render(); });
   }
 
   // ---------- mock (?mock=1): invented packages, kept in memory ----------
@@ -337,18 +395,31 @@
   var M = { next: 3, list: [
     { id: 1, name: "مراجعة ليلة الامتحان", grade: SCI, price: 150, lessons: [SCI + "/chapter-1-lesson-1", SCI + "/chapter-2-lesson-1", SCI + "#ch3"], pay_info: "", on: true, sold: 4, waiting: 1 },
     { id: 2, name: "Chapter 5 + 6", grade: PROG, price: 400, lessons: [PROG + "#ch5", PROG + "#ch6"], pay_info: "", on: false, sold: 0, waiting: 0 }] };
+  var TEACHER = MOCK && /[?&]role=teacher\b/.test(location.search);
+  function mockCards() {
+    var out = [];
+    [[PROG, ["ch*", "ch1", "ch2", "t1"], 250, 1000], ["programming/baccalaureate/grade-2-secondary", ["ch*", "ch1", "t1"], 250, 1000],
+     ["science/preparatory/grade-3-preparatory", ["ch*", "ch1", "t1", "y1"], 100, 300], [SCI, ["ch*", "ch1", "t1", "y1"], 100, 300]].forEach(function (g) {
+      g[1].forEach(function (k) { out.push({ grade: g[0], key: k, name: "", price: /^ch/.test(k) ? g[2] : k === "y1" ? 500 : g[3], state: "on", pay_info: "", by: "" }); });
+    });
+    return out;
+  }
+  M.cards = mockCards();
   function mockApi(p) {
     if (p.action === "admin_package_list") {
-      return { ok: true, packages: JSON.parse(JSON.stringify(M.list)), grades: [
+      var mine = function (x) { return !TEACHER || /^science/.test(x.grade); };
+      return { ok: true, role: TEACHER ? "teacher" : "owner", builtin: JSON.parse(JSON.stringify(M.cards.filter(mine))), packages: JSON.parse(JSON.stringify(M.list.filter(mine))), grades: [
         { grade: PROG, name: "Senior 1 Programming", pay_info: "فودافون كاش: 0100 000 0000", chapters: [1, 2, 3, 4, 5, 6] },
         { grade: "programming/baccalaureate/grade-2-secondary", name: "Senior 2 Programming", pay_info: "فودافون كاش: 0100 000 0000", chapters: [1, 2] },
         { grade: "science/preparatory/grade-3-preparatory", name: "Prep 3 Science", pay_info: "", chapters: null },
-        { grade: SCI, name: "Senior 1 Science", pay_info: "", chapters: null }] };
+        { grade: SCI, name: "Senior 1 Science", pay_info: "", chapters: null }].filter(mine) };
     }
-    if (p.action === "get_subscription_options") {
-      return p.grade.indexOf("science") === 0
-        ? { ok: true, chapters: [{ chapter: 1, price: 100, state: "available" }, { chapter: 2, price: 100, state: "available" }], half: { price: 300, state: "available" }, year: { price: 500, state: "available" } }
-        : { ok: true, chapters: [{ chapter: 1, price: 250, state: "available" }], term: { term: 1, price: 1000, state: "available" } };
+    if (p.action === "admin_subcard_save") {
+      M.cards.forEach(function (c) {
+        if (c.grade === p.grade && c.key === p.key) ["name", "price", "pay_info", "state"].forEach(function (k) { if (p[k] !== undefined) c[k] = k === "price" ? +p[k] : p[k]; });
+      });
+      window.__CARD_LAST = p;
+      return { ok: true };
     }
     if (p.action === "admin_package_remove") { M.list = M.list.filter(function (x) { return x.id !== p.id; }); return { ok: true, id: p.id }; }
     if (!String(p.name || "").trim()) return { ok: false, error: "Enter the package name." };
@@ -356,14 +427,14 @@
     if (!p.lessons.length) return { ok: false, error: "Choose what the package opens." };
     var old = M.list.filter(function (x) { return x.id === p.id; })[0] || { id: M.next++, sold: 0, waiting: 0 };
     if (M.list.indexOf(old) === -1) M.list.push(old);
-    ["name", "grade", "lessons", "pay_info", "on"].forEach(function (k) { old[k] = p[k]; });
+    ["name", "grade", "lessons", "pay_info", "section", "on"].forEach(function (k) { old[k] = p[k]; });
     old.price = +p.price;
     window.__PKG_LAST = p;
     return { ok: true, "package": old };
   }
 
   // ---------- boot ----------
-  document.getElementById("pk-refresh").addEventListener("click", function () { if (!S.form) { say(""); S.builtin = {}; load().catch(fail); } });
+  document.getElementById("pk-refresh").addEventListener("click", function () { if (!S.form && !S.edit) { say(""); load().catch(fail); } });
   function start(session) {
     S.session = session;
     I.onChange(function () { if (S.grades.length) render(); });
@@ -377,7 +448,7 @@
       window.AuthEngine.mount("#authgate", function (session) {
         var gate = document.getElementById("authgate"); if (gate) gate.remove();
         if (!session.session_token) { fail(new Error("تسجيل الدخول المحفوظ ناقصه رمز الجلسة. اخرج وادخل تاني.")); return; }
-        window.StaffGuard.require(["admin"], session).then(function (role) { if (role) start(session); });
+        window.StaffGuard.require(["admin", "teacher"], session).then(function (role) { if (role) start(session); });
       });
     }, fail);
   }

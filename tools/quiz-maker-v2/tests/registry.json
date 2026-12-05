@@ -169,7 +169,7 @@
     },
     {
       "id": "R-PKG-1",
-      "title": "Packages the owner makes (Packages.gs): owner only, price and lessons from the server, opens exactly its lessons after approval, editing or removing never takes access away, the payment note shows subject and grade, subscription and amount due (Telegram, access dashboard), revenue reads the amounts",
+      "title": "Subscription cards (Packages.gs): owner for every grade, a teacher for their own subjects only and never the payment text; built-in cards hidden, removed, renamed, repriced and replaced; untouched cards stay as before; packages: price and lessons from the server, opens exactly its lessons after approval, editing or removing never takes access away, the payment note shows subject and grade, subscription and amount due (Telegram, access dashboard), revenue reads the amounts",
       "status": "active",
       "owner": "S1",
       "cmd": [
@@ -179,7 +179,7 @@
     },
     {
       "id": "R-PKG-2",
-      "title": "Packages page (dashboard/packages.html?mock=1: list, make, edit, stop selling, remove) and the package card in the subscription banner of a grade page (amount shown, buying sends the package id and the reference only), desktop and phone, light and dark, no sideways scroll",
+      "title": "Packages page (dashboard/packages.html?mock=1: list, make, edit, stop selling, remove; built-in card hide, edit, remove, restore, change what it opens; teacher view) and the package card in the subscription banner of a grade page (amount shown, buying sends the package id and the reference only), desktop and phone, light and dark, no sideways scroll",
       "status": "active",
       "needs": "playwright",
       "owner": "S1",
