@@ -372,11 +372,9 @@
           item_type: item.item_type,
           reference: ref,
         };
+        payload.seen_price = item.price; // only so the server can say "the price changed"; the real price is its own
         if (item.item_type === "chapter") payload.chapter = item.chapter;
-        else if (item.item_type === "package") {
-          payload.package = item.package;
-          payload.seen_price = item.price; // only so the server can say "the price changed"; the real price is its own
-        }
+        else if (item.item_type === "package") payload.package = item.package;
         else if (item.item_type === "term") payload.term = item.term;
         call(payload).then(
           function () {
@@ -443,7 +441,7 @@
     function showOptions(data, session, preview, titles) {
       clear();
       var chapters = data.chapters || [];
-      var science = !!(data.half && data.year); // a Science page: chapter / half-year revision / full year
+      var science = /^science\//.test(data.grade || "") || !!(data.half && data.year); // chapter / half-year revision / full year (a hidden card is null)
       var packages = data.packages || [];
       if (!chapters.length && !data.term && !science && !packages.length) {
         head("لا توجد اشتراكات متاحة لهذا الصف حتى الآن.");
@@ -464,15 +462,16 @@
       var prices = [];
       if (chapters.length) prices.push("الفصل " + chapters[0].price + " جنيه");
       if (data.term) prices.push("الترم " + data.term.price + " جنيه");
-      if (science) prices.push("مراجعة نصف السنة " + data.half.price + " جنيه", "السنة كاملة " + data.year.price + " جنيه");
+      if (data.half) prices.push((data.half.name || "مراجعة نصف السنة") + " " + data.half.price + " جنيه");
+      if (data.year) prices.push((data.year.name || "السنة كاملة") + " " + data.year.price + " جنيه");
       if (packages.length) prices.push(packages.length === 1 ? packages[0].name + " " + packages[0].price + " جنيه" : "باقات أخرى");
-      var owned = data.term && data.term.state === "owned" ? "اشتراك الترم" : science && data.year.state === "owned" ? "اشتراك السنة" : "";
+      var owned = data.term && data.term.state === "owned" ? "اشتراك الترم" : data.year && data.year.state === "owned" ? "اشتراك السنة" : "";
       head(
         owned
           ? owned + " مفعّل حتى " + data.year_end + "."
           : !science
             ? "افتح دروس الفيديو باشتراك في فصل أو في الترم كاملاً."
-            : data.year.state === "soon"
+            : data.year && data.year.state === "soon"
               ? "الاشتراكات ستفتح قريبًا."
               : "افتح دروس الفيديو باشتراك في فصل أو مراجعة نصف السنة أو السنة كاملة.",
         toggle,
@@ -499,10 +498,10 @@
             {
               item_type: "chapter",
               chapter: c.chapter,
-              title: c.title || "Chapter " + c.chapter,
+              title: c.name || c.title || "Chapter " + c.chapter,
               price: c.price,
               state: c.state,
-              pay_info: science ? data.pay_info : data.pay_info_chapter,
+              pay_info: c.pay_info || (science ? data.pay_info : data.pay_info_chapter),
               details: science ? SCI_CHAPTER_DETAILS : CHAPTER_DETAILS,
             },
             session,
@@ -517,10 +516,10 @@
             {
               item_type: "term",
               term: data.term.term,
-              title: "اشتراك ترم كامل",
+              title: data.term.name || "اشتراك ترم كامل",
               price: data.term.price,
               state: data.term.state,
-              pay_info: data.pay_info_term,
+              pay_info: data.term.pay_info || data.pay_info_term,
               details: TERM_DETAILS,
             },
             session,
@@ -532,9 +531,10 @@
       if (science) {
         [["half", "مراجعة نصف السنة", SCI_HALF_DETAILS], ["year", "اشتراك السنة كاملة", SCI_YEAR_DETAILS]].forEach(function (x) {
           var p = data[x[0]];
+          if (!p) return; // hidden or removed on the packages page
           featured.appendChild(
             buildCard(
-              { item_type: x[0], title: x[1], price: p.price, state: p.state, pay_info: data.pay_info, details: x[2] },
+              { item_type: x[0], title: p.name || x[1], price: p.price, state: p.state, pay_info: p.pay_info || data.pay_info, details: x[2] },
               session,
               data.year_end,
               preview,
@@ -543,7 +543,7 @@
         });
       }
       packages.forEach(function (p) {
-        featured.appendChild(
+        (p.section === "chapters" ? byChapter : featured).appendChild(
           buildCard(
             {
               item_type: "package",
