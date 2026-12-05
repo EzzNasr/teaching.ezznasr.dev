@@ -24,7 +24,7 @@ const ch = (o, k) => (o.chapters.find(c => c.chapter === k) || {}).state;
 
 // on sale as soon as there is a payment text, with or without videos
 let o = opts(A);
-t('no payment text: prices show, everything is "soon"', o.ok && o.half.price === 300 && o.year.price === 500 && o.chapters.length === 3 && o.chapters.every(c => c.price === 100 && c.state === 'soon') && o.half.state === 'soon' && o.year.state === 'soon', o);
+t('no payment text: prices show, everything is "soon"', o.ok && o.half.price === 300 && o.year.price === 500 && o.chapters.length === 2 && o.chapters.every(c => c.price === 100 && c.state === 'soon') && o.half.state === 'soon' && o.year.state === 'soon', o);
 t('Prep 3 has its own four chapters', opts(A, P3).chapters.length === 4);
 t('and a request is refused', !ask(A, 'half').ok);
 props.PAY_INSTRUCTIONS_SCIENCE = 'Pay to 0100';
@@ -33,9 +33,9 @@ t('every package is on sale with no video at all', o.chapters.every(c => c.state
 t('Prep 3 too', opts(A, P3).half.state === 'available');
 t('a chapter that does not exist cannot be bought', !ask(A, 'chapter', { chapter: 9 }).ok);
 const D = reg('01000000005', 'Dina');
-approve(ask(D, 'chapter', { chapter: 3 }));
-video(S1 + '/chapter-3-lesson-1');
-t('bought while empty: the video added later opens', watch(D, S1 + '/chapter-3-lesson-1') && !watch(A, S1 + '/chapter-3-lesson-1'));
+approve(ask(D, 'chapter', { chapter: 2 }));
+video(S1 + '/chapter-2-lesson-4');
+t('bought while empty: the video added later opens', watch(D, S1 + '/chapter-2-lesson-4') && !watch(A, S1 + '/chapter-2-lesson-4'));
 [S1 + '/chapter-1-lesson-1', S1 + '/chapter-1-lesson-2', S1 + '/chapter-2-lesson-1'].forEach(video);
 t('a guest gets no prices', (g => g.signed_in === false && !g.half && !g.chapters)(opts({})));
 t('"term" is not a Science item', !ask(A, 'term', { term: 1 }).ok);
@@ -48,12 +48,14 @@ t('waiting: not open yet', opts(A).half.state === 'pending' && !watch(A, S1 + '/
 let d = approve(r);
 t('approved to the year end', d.ok && d.expires_at === '2027-08-01', d);
 t('opens the current lessons', watch(A, S1 + '/chapter-1-lesson-1') && watch(A, S1 + '/chapter-2-lesson-1'));
+video(S1 + '/ko-exams');
+t('and the K.O exams, part 2 too', watch(A, S1 + '/ko-exams') && (video(S1 + '/chapter-1-lesson-8'), watch(A, S1 + '/chapter-1-lesson-8')));
 o = opts(A);
 t('its chapters are covered, the full year can still be bought', o.half.state === 'owned' && ch(o, 1) === 'covered' && o.year.state === 'available', o);
 t('a covered chapter cannot be bought again', !ask(A, 'chapter', { chapter: 1 }).ok);
 
 // lessons added later
-const NEW1 = S1 + '/chapter-1-lesson-4', NEW4 = S1 + '/chapter-4-lesson-1', EXAM = S1 + '/final-exam';
+const NEW1 = S1 + '/chapter-1-lesson-9', NEW4 = S1 + '/chapter-4-lesson-1', EXAM = S1 + '/final-exam';
 [NEW1, NEW4, EXAM].forEach(video);
 t('half-year revision does not open lessons added later', !watch(A, NEW1) && !watch(A, NEW4) && !watch(A, EXAM));
 o = opts(A);

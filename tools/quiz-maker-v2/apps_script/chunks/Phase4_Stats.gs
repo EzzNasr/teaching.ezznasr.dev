@@ -13,9 +13,8 @@
 var P4S_SUBJECTS = ["programming", "english", "math"];
 var P4S_CACHE_KEY = "p4stats:v1";
 var P4S_CACHE_SECONDS = 300;
-// Only the exact label Code.gs writes into Payments.note for chapter / term subscriptions
-// ("Grade 1 · Chapter 3 · 250 EGP") counts as a price. Free text typed by a student never does.
-var P4S_PRICE_RE = /^Grade \d+ · (?:Chapter|Term) \d+ · (\d+(?:\.\d+)?) ([A-Z]{3})$/;
+// Only the label Code.gs writes into Payments.note for a subscription ("Senior 1 Programming · Chapter 3 · 250 EGP")
+// counts as a price (_subscriptionNotePrice in Code.gs). Free text typed by a student never does.
 
 // ---------------------------------------------------------------- helpers
 
@@ -145,8 +144,8 @@ function p4s_compute_() {
     var P = S.payments.col;
     for (var i = 0; i < S.payments.n; i++) {
       var subj = p4s_subject_(P.scope[i]), b = acc[subj], st = String(P.status[i]).trim().toLowerCase();
-      var m = P4S_PRICE_RE.exec(String(P.note[i] || "").trim());
-      var amount = m ? parseFloat(m[1]) : null, cur = m ? m[2] : "";
+      var m = _subscriptionNotePrice(P.scope[i], P.note[i]);
+      var amount = m ? m.amount : null, cur = m ? m.currency : "";
       if (st === "approved") {
         b.payments.approved++;
         if (amount === null) b.payments.unpriced++;

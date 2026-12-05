@@ -11,6 +11,7 @@
     { "repo": "FollowupLogic.gs", "live": "Followuplogic" },
     { "repo": "FollowupWhatsApp.gs", "live": "FollowupWhatsApp" },
     { "repo": "Revenue.gs", "live": "Revenue.gs" },
+    { "repo": "Packages.gs", "live": "Packages" },
     { "generated": "version", "live": "Version" }
   ]
 }

@@ -427,6 +427,8 @@ html[data-theme] .dash-row-title {
   overflow-wrap: anywhere;
 }
 html[data-theme] .dash-row-sub { color: var(--mx-muted); font-size: 12.5px; line-height: 1.45; }
+html[data-theme] .rv-roster .dash-row { height: auto; min-height: 64px; flex-shrink: 0; }
+html[data-theme] .rv-roster .dash-row .dash-select { width: 168px; flex: none; height: 32px; font-size: 13px; }
 html[data-theme] .at-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
 
 html[data-theme] .at-trail {
@@ -647,6 +649,7 @@ html[data-theme] .dash-loadbar-fill {
       <a href="my-team.html" data-teacher-only lang="ar">فريقي</a>
       <a href="my-revenue.html" data-teacher-only lang="ar">إيراداتي</a>
       <a href="team.html" data-owner-only lang="ar">الفريق</a>
+      <a href="packages.html" lang="ar">الباقات</a>
       <a href="revenue.html" data-owner-only lang="ar">الإيرادات</a>
       <a href="/" lang="ar">الموقع</a>
     </nav>
@@ -1159,6 +1162,7 @@ html[data-theme] .dash-loadbar-fill {
         parent_phone: s.parent_phone || "",
         created_at: s.created_at,
         year: s.year || "",
+        status: statusOf(s),
         quizzes: sq.length,
         avgPct: totalMax ? Math.round((totalScore / totalMax) * 100) + "%" : "\u2014",
         submissions: ss.length,
@@ -1366,6 +1370,26 @@ html[data-theme] .dash-loadbar-fill {
   // student whose QuizResults student_id digits don't exactly match
   // their current Students-sheet phone digits, which is exactly the
   // mismatch phonesMatch exists to tolerate.
+  // A status (set in the roster below) moves an account out of the year tabs into
+  // its own tab, so every account is counted exactly once. Unknown values = other.
+  var STATUS_TABS = [["archived", "Archived"], ["managerial", "Managerial"], ["other", "Other accounts"]];
+  function statusOf(s) {
+    var v = String((s && s.status) || "").trim().toLowerCase();
+    if (!v || v === "active") return "";
+    return (v === "archived" || v === "managerial") ? v : "other";
+  }
+  function studentInScope(s) {
+    var tab = STATE.filterYear;
+    if (tab.indexOf("st:") === 0) return statusOf(s) === tab.slice(3);
+    return !statusOf(s) && yearMatches((s && s.year) || "");
+  }
+  function digitsInScope(digits) {
+    for (var i = 0; i < STATE.students.length; i++) {
+      if (phonesMatch(STATE.students[i].phone, digits)) return studentInScope(STATE.students[i]);
+    }
+    return studentInScope(null);
+  }
+
   function studentYearByDigits(digits) {
     for (var i = 0; i < STATE.students.length; i++) {
       if (phonesMatch(STATE.students[i].phone, digits)) return STATE.students[i].year || "";
@@ -1376,16 +1400,16 @@ html[data-theme] .dash-loadbar-fill {
   // The year tabs at the top scope EVERYTHING below them — roster, stats and
   // every list — so these three are the base the other filters narrow further.
   function yearScopedStudents() {
-    return STATE.students.filter(function (s) { return yearMatches(s.year || ""); });
+    return STATE.students.filter(studentInScope);
   }
   function yearScopedQuiz() {
-    return STATE.quizRows.filter(function (r) { return yearMatches(studentYearByDigits(normalizePhone(r.student_id))); });
+    return STATE.quizRows.filter(function (r) { return digitsInScope(normalizePhone(r.student_id)); });
   }
   function yearScopedSubs() {
-    return STATE.subRows.filter(function (r) { return yearMatches(studentYearByDigits(normalizePhone(r.student_id))); });
+    return STATE.subRows.filter(function (r) { return digitsInScope(normalizePhone(r.student_id)); });
   }
   function lessonInYearScope(c) {
-    if (!STATE.filterYear || !c.year) return true;   // year-agnostic lessons apply to everyone
+    if (!STATE.filterYear || STATE.filterYear.indexOf("st:") === 0 || !c.year) return true;   // year-agnostic lessons apply to everyone
     return c.year === STATE.filterYear;
   }
 
@@ -1393,7 +1417,7 @@ html[data-theme] .dash-loadbar-fill {
     return STATE.quizRows.filter(function (r) {
       if (STATE.filterPhone && !phonesMatch(r.student_id, STATE.filterPhone)) return false;
       if (STATE.filterSubject && r.subject !== STATE.filterSubject) return false;
-      if (!yearMatches(studentYearByDigits(normalizePhone(r.student_id)))) return false;
+      if (!digitsInScope(normalizePhone(r.student_id))) return false;
       if (STATE.filterTrack && trackForLesson(r.subject, r.lesson) !== STATE.filterTrack) return false;
       if (STATE.search && !(matchesSearch(r.quiz_title) || matchesSearch(r.lesson) || matchesSearch(r.name))) return false;
       return true;
@@ -1404,7 +1428,7 @@ html[data-theme] .dash-loadbar-fill {
     return STATE.subRows.filter(function (r) {
       if (STATE.filterPhone && !phonesMatch(r.student_id, STATE.filterPhone)) return false;
       if (STATE.filterSubject && r.subject !== STATE.filterSubject) return false;
-      if (!yearMatches(studentYearByDigits(normalizePhone(r.student_id)))) return false;
+      if (!digitsInScope(normalizePhone(r.student_id))) return false;
       if (STATE.filterTrack && trackForLesson(r.subject, r.lesson) !== STATE.filterTrack) return false;
       if (STATE.search && !(matchesSearch(r.lesson) || matchesSearch(r.name) || matchesSearch(r.text))) return false;
       return true;
@@ -1430,15 +1454,21 @@ html[data-theme] .dash-loadbar-fill {
   }
 
   function renderYearTabs(onChange) {
-    var counts = { "": STATE.students.length }, used = [];
+    var counts = { "": 0 }, used = [];
     counts[NO_YEAR] = 0;
     STATE.students.forEach(function (s) {
+      var st = statusOf(s);
+      if (st) { counts["st:" + st] = (counts["st:" + st] || 0) + 1; return; }
+      counts[""]++;
       var y = s.year || NO_YEAR;
       counts[y] = (counts[y] || 0) + 1;
       if (s.year) used.push(s.year);
     });
     var tabs = [["", "All years"]].concat(window.Grades.tabs(STATE.lessonPaths, window.StaffGuard.STATE.scope, used).map(function (y) { return [y, y]; }));
     if (counts[NO_YEAR]) tabs.push([NO_YEAR, "No year on file"]);
+    STATUS_TABS.forEach(function (t) {
+      if (counts["st:" + t[0]] || STATE.filterYear === "st:" + t[0]) tabs.push(["st:" + t[0], t[1]]);
+    });
     return el("div", { class: "dash-tabs", role: "tablist" }, tabs.map(function (t) {
       var btn = el("button", { class: "dash-tab" + (STATE.filterYear === t[0] ? " is-active" : ""), type: "button", role: "tab" }, [
         t[1], el("small", {}, [String(counts[t[0]] || 0)]),
@@ -1446,7 +1476,7 @@ html[data-theme] .dash-loadbar-fill {
       btn.addEventListener("click", function () {
         STATE.filterYear = t[0];
         // A student picked before switching year may not belong to the new one.
-        if (STATE.filterPhone && !yearMatches(studentYearByDigits(STATE.filterPhone))) STATE.filterPhone = "";
+        if (STATE.filterPhone && !digitsInScope(STATE.filterPhone)) STATE.filterPhone = "";
         onChange();
       });
       return btn;
@@ -1517,6 +1547,29 @@ html[data-theme] .dash-loadbar-fill {
     ]);
   }
 
+  function statusPicker(r, onChange) {
+    var select = el("select", { class: "dash-select", "aria-label": "Status of " + r.display_name },
+      [["", "Active"]].concat(STATUS_TABS).map(function (t) { return el("option", { value: t[0] }, [t[1]]); }));
+    select.value = r.status;
+    ["click", "keydown"].forEach(function (type) { select.addEventListener(type, function (e) { e.stopPropagation(); }); });
+    select.addEventListener("change", function () {
+      select.disabled = true;
+      window.AuthEngine.adminSetStudentStatus(STATE.session, r.phone, select.value)
+        .then(function (res) {
+          if (!res || !res.ok) throw new Error((res && res.error) || "Not saved.");
+          STATE.students.forEach(function (s) { if (s.phone === r.phone) s.status = res.status; });
+          STATE.filterPhone = "";
+          onChange();
+        })
+        .catch(function (err) {
+          select.disabled = false;
+          select.value = r.status;
+          window.alert("Couldn't change the status: " + ((err && err.message) || "network error"));
+        });
+    });
+    return select;
+  }
+
   function renderRoster(onChange) {
     var roster = buildRoster(yearScopedStudents(), STATE.quizRows, STATE.subRows);
     var section = el("details", { class: "dash-section rv-roster" }, [
@@ -1545,6 +1598,7 @@ html[data-theme] .dash-loadbar-fill {
         STATE.filterPhone = (STATE.filterPhone === r.digits) ? "" : r.digits;
         onChange();
       }
+      if (window.StaffGuard.isOwner()) row.appendChild(statusPicker(r, onChange));
       row.addEventListener("click", pick);
       row.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
       list.appendChild(row);
@@ -1790,6 +1844,7 @@ html[data-theme] .dash-loadbar-fill {
   }
 
   function renderDashboard(session) {
+    STATE.session = session;
     var root = document.getElementById("dashboard");
     root.innerHTML = "";
     root.hidden = false;

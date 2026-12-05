@@ -45,7 +45,7 @@ try:
             pg.on("pageerror", lambda e: errs.append(str(e)))
             pg.goto("%s/attend/index.html?s=%s&t=%s" % (BASE, T["sid"], qr_token(T["key"], T["sid"]))); pg.errs = errs; return pg
         def register(pg, sid, name):
-            pg.wait_for_selector("#form:not([hidden])"); pg.fill("#sid", sid); pg.fill("#name", name); pg.click("#signup")
+            pg.wait_for_selector("#form:not([hidden])"); pg.fill("#sid", sid); pg.fill("#name", name); pg.click("#save")
             pg.wait_for_selector("#done:not([hidden])", timeout=15000)
 
         # A1: location allowed, in the hall
@@ -99,7 +99,7 @@ try:
         c5 = student_ctx(HALL); pg5 = open_page(c5, TB); pg5.wait_for_selector("#form:not([hidden])")
         pg5.fill("#sid", "30005"); pg5.fill("#name", "Flaky Net")
         c5.route("https://script.google.com/**", lambda route, req: route.abort("internetdisconnected"))
-        pg5.click("#signup"); pg5.wait_for_selector("#busyRetry:not([hidden])", timeout=60000)
+        pg5.click("#save"); pg5.wait_for_selector("#busyRetry:not([hidden])", timeout=60000)
         ok(pg5.is_hidden("#done") and "not saved" in pg5.inner_text("#busy").lower(), "B2 network down at the tap: 'Not saved yet' + Retry, no false success")
         ok(len(api("att_session_detail", token=TB["token"], session_id=TB["sid"])["checkins"]) == 1, "...nothing was written by the failed attempt")
         c5.unroute("https://script.google.com/**"); c5.route("https://script.google.com/**", fwd)

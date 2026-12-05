@@ -11,7 +11,7 @@
    1. the "amount" column of the Payments row (EGP). New lesson payments get it written when the student
       presses "I paid" (rev_stampLessonPrice_, called from handleRequestAccess in Code.gs). The owner may
       also type an amount there by hand.
-   2. the price inside a subscription note that Code.gs writes ("Grade 1 · Chapter 3 · 250 EGP").
+   2. the price inside a subscription note that Code.gs writes ("Senior 1 Programming · Chapter 3 · 250 EGP").
    3. otherwise the row has no amount ("unpriced"). Old lesson payments can be filled in ONCE at today's
       lesson price with admin_revenue_fill_old (option C, agreed with the owner 2026-11-13).
 
@@ -36,7 +36,6 @@
 
 var REV_PRICE_PROP = "REV_LESSON_PRICE_EGP";
 var REV_AMOUNT_COL = "amount";
-var REV_SUB_PRICE_RE = /^(?:Grade \d+|Prep 3 Science|Senior 1 Science) · (?:Chapter \d+|Term \d+|Half-year revision|Full year) · (\d+(?:\.\d+)?) EGP$/;
 var REV_MAX_PRICE = 100000;
 
 function rev_denied_() { return { ok: false, error: "Not authorized." }; }
@@ -68,7 +67,7 @@ function rev_num_(v) {
   return m && +m[1] > 0 ? +m[1] : null;
 }
 
-// What was bought: {kind: "lesson"|"chapter"|"term"|"year", item: key the page can label}.
+// What was bought: {kind: "lesson"|"chapter"|"term"|"year"|"package", item: key the page can label}.
 // Subscription scopes look like "programming/baccalaureate/grade-1-secondary#ch3" / "#t1".
 function rev_item_(scope) {
   var s = String(scope == null ? "" : scope).trim().toLowerCase();
@@ -78,6 +77,7 @@ function rev_item_(scope) {
     return { kind: "lesson", item: s };
   }
   var tag = s.slice(h + 1), g = /grade-(\d+)/.exec(s.slice(0, h));
+  if (/^p\d+$/.test(tag)) return { kind: "package", item: GRADE_COURSES[s.slice(0, h)] + " · " + _subscriptionName(s) };
   var m = /^(ch|t|y)(\d+)$/.exec(tag);
   if (!m) return { kind: "other", item: s };
   return { kind: m[1] === "ch" ? "chapter" : m[1] === "t" ? "term" : "year", item: (/^science\//.test(s) ? "sci-" : "") + "g" + (g ? g[1] : "?") + "-" + m[1] + m[2] };
@@ -121,8 +121,8 @@ function rev_cell_(P, r, name) { return name in P.col ? P.values[r][P.col[name]]
 function rev_amountOf_(P, r) {
   var a = rev_num_(rev_cell_(P, r, REV_AMOUNT_COL));
   if (a !== null) return a;
-  var m = REV_SUB_PRICE_RE.exec(String(rev_cell_(P, r, "note") || "").trim());
-  return m ? +m[1] : null;
+  var m = _subscriptionNotePrice(rev_cell_(P, r, "scope"), rev_cell_(P, r, "note"));
+  return m && m.currency === "EGP" ? m.amount : null;
 }
 
 // Called by handleRequestAccess (Code.gs) right after it appends a lesson payment row: writes today's
@@ -336,7 +336,7 @@ function teacher_revenue_report(payload) {
     else { C.subscriptions.count++; C.subscriptions.amount += amount || 0; }
     out.purchases.push({ date: rev_day_(rev_cell_(P, r, "decided_at")) || rev_day_(rev_cell_(P, r, "created_at")),
                          student: String(rev_cell_(P, r, "name") == null ? "" : rev_cell_(P, r, "name")).trim().slice(0, 80),
-                         item: scope, kind: it.kind, course: rev_courseOf_(scope), amount: amount, method: "website" });
+                         item: scope, name: it.kind === "package" ? it.item : undefined, kind: it.kind, course: rev_courseOf_(scope), amount: amount, method: "website" });
   }
   Object.keys(lessons).sort().forEach(function (k) {
     var L = lessons[k], C = courseOf(L.course);

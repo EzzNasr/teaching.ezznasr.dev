@@ -168,6 +168,27 @@
       ]
     },
     {
+      "id": "R-PKG-1",
+      "title": "Subscription cards (Packages.gs): owner for every grade, a teacher for their own subjects only and never the payment text; built-in cards hidden, removed, renamed, repriced and replaced; untouched cards stay as before; packages: price and lessons from the server, opens exactly its lessons after approval, editing or removing never takes access away, the payment note shows subject and grade, subscription and amount due (Telegram, access dashboard), revenue reads the amounts",
+      "status": "active",
+      "owner": "S1",
+      "cmd": [
+        "node",
+        "tests/test_packages.js"
+      ]
+    },
+    {
+      "id": "R-PKG-2",
+      "title": "Packages page (dashboard/packages.html?mock=1: list, make, edit, stop selling, remove; built-in card hide, edit, remove, restore, change what it opens; teacher view) and the package card in the subscription banner of a grade page (amount shown, buying sends the package id and the reference only), desktop and phone, light and dark, no sideways scroll",
+      "status": "active",
+      "needs": "playwright",
+      "owner": "S1",
+      "cmd": [
+        "python",
+        "tests/e2e_packages.py"
+      ]
+    },
+    {
       "id": "R-SUB-ADMIN",
       "title": "Subscriptions card for a signed-in admin: get_subscription_options says signed_in + viewer admin (student / guest / stale too; guests get no cards or prices), and the real subscribe.js in a fake page shows the options as a preview (no buy buttons) instead of the sign-in prompt, also against the old Version 74 reply; students keep their buy buttons; assets copy = template copy",
       "status": "active",
@@ -835,6 +856,16 @@
       "cmd": [
         "node",
         "../../tests/attendance/device_rules.test.js"
+      ],
+      "status": "active",
+      "owner": "att-prod"
+    },
+    {
+      "id": "R-A19",
+      "title": "Attendance first registration (D29): a student the phone remembers but the server does not know gets an editable, pre-filled form with no greeting; one SAVE tap registers; nothing registers without it",
+      "cmd": [
+        "node",
+        "../../tests/attendance/student_page.test.js"
       ],
       "status": "active",
       "owner": "att-prod"
@@ -1772,6 +1803,17 @@
       "cmd": [
         "python",
         "tests/e2e_team_page.py"
+      ]
+    },
+    {
+      "id": "R-STATUS-1",
+      "title": "Student status: owner only, returned by admin_get_all, never blocks the account",
+      "status": "active",
+      "owner": "roster-status",
+      "cmd": [
+        "node",
+        "tests/test_student_status.js",
+        "apps_script/Code.gs"
       ]
     },
     {

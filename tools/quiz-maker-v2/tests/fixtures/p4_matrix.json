@@ -763,6 +763,54 @@
       "fields": {}
     },
     {
+      "action": "admin_set_student_status",
+      "rule": "O",
+      "needs": [],
+      "via": [],
+      "filter": null,
+      "fields": {}
+    },
+    {
+      "action": "admin_package_list",
+      "rule": "T",
+      "needs": [],
+      "via": [
+        "ses"
+      ],
+      "filter": null,
+      "fields": {}
+    },
+    {
+      "action": "admin_package_save",
+      "rule": "T",
+      "needs": [],
+      "via": [
+        "ses"
+      ],
+      "filter": null,
+      "fields": {}
+    },
+    {
+      "action": "admin_package_remove",
+      "rule": "T",
+      "needs": [],
+      "via": [
+        "ses"
+      ],
+      "filter": null,
+      "fields": {}
+    },
+    {
+      "action": "admin_subcard_save",
+      "rule": "T",
+      "needs": [],
+      "via": [
+        "ses"
+      ],
+      "filter": null,
+      "fields": {}
+    },
+    {
       "action": "ping",
       "rule": "PUB",
       "needs": [],

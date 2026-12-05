@@ -86,6 +86,8 @@ PAGES = [
      [("#fu-root", "Choose the student:")], "اختار الطالب", ("#ss-q", "sa")),
     ("my-revenue.html?mock=1", "#mr-cards", "إيراداتي", "My revenue",
      [("#mr-download", "Download report"), ("#mr-cards", "Total sales"), ("#mr-courses", "Science"), ("nav a[aria-current=page]", "My revenue")], "كل الكورسات", None),
+    ("packages.html?mock=1", "[data-package]", "الباقات", "Packages",
+     [("#pk-new", "New package"), ("[data-package='1']", "150 EGP"), ("[data-package='1']", "All of chapter 3"), ("nav a[aria-current=page]", "Packages")], "وقّف البيع", None),
     ("my-team.html?mock=1", "#mt-root h2", "فريقي", "My team",
      [("#mt-root", "Your assistants"), ("#mt-root", "Link Telegram"), ("nav", "RESULTS")], "مساعدينك", ("#mt-root input[type=tel]", "0123")),
 ]

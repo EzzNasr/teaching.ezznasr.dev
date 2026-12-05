@@ -11,7 +11,7 @@ about 28,000 lines of site code, built and run by one person. It has five parts:
 | Part | What it is | Runs on | Source |
 |---|---|---|---|
 | **Site** | Static HTML / CSS / JS, no framework, no build step | GitHub Pages (`main`, custom domain in `CNAME`) | repo root: `index.html`, `programming/`, `math/`, `english/`, `dashboard/`, `attend/`, `assets/`, `contract/` |
-| **Backend** | One Google Apps Script web app, one `/exec` URL, Google Sheets as the database, Drive for files | script.google.com (runs as the owner's Google account) | `tools/quiz-maker-v2/apps_script/*.gs` (8 files) |
+| **Backend** | One Google Apps Script web app, one `/exec` URL, Google Sheets as the database, Drive for files | script.google.com (runs as the owner's Google account) | `tools/quiz-maker-v2/apps_script/*.gs` (9 files) |
 | **Quiz Maker** | Python desktop app that generates lesson pages and uploads content | the owner's PC only | `tools/quiz-maker-v2/` |
 | **WhatsApp sender** | Node + Baileys loop that sends queued parent messages | a spare Android phone (Termux) at home | `tools/wa-sender/` |
 | **Telegram bots** | Notifications and Approve / Reject buttons (payments, attendance devices, follow-up) | Telegram, webhooks into the backend | inside the `.gs` files |

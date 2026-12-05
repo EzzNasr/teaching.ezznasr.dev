@@ -1,5 +1,5 @@
 {
-  "_readme": "The owner's Science lessons (refactor Phase 2.5 step G). Run: python tools/quiz-maker-v2/seed_lessons.py tools/quiz-maker-v2/seeds/science.json (add --rewrite <group> to write a grade's existing lessons again, for example after changing titles). A lesson is a title or {title, quiz, assignment}; existing lessons are kept unless rewritten. The teacher fills them in on «دروسي»; he cannot rename, add or delete them. 3rd Prep: the teacher's list of 2026-11-23 (4 units, the same 4 parts each; only the exams have a quiz; no assignments). 1st Secondary: numbered placeholders until its list comes.",
+  "_readme": "The owner's Science lessons (refactor Phase 2.5 step G). Run: python tools/quiz-maker-v2/seed_lessons.py tools/quiz-maker-v2/seeds/science.json (add --rewrite <group> to write a grade's existing lessons again, for example after changing titles). A lesson is a title or {title, quiz, assignment}; existing lessons are kept unless rewritten. The teacher fills them in on «دروسي»; he cannot rename, add or delete them. 3rd Prep: the teacher's list of 2026-11-23 (4 units, the same 4 parts each; only the exams have a quiz; no assignments). Senior 1: the teacher's list of 2026-12-05 (Chapter 1 in two parts, Chapter 2, K.O exams; a quiz with each exams lesson; no assignments); headings on its grade page are hand-made.",
   "subject": "science",
   "subject_title": "Science",
   "groups": [
@@ -14,6 +14,13 @@
        {"lessons": ["شرح", "تجميعات Give reason & What happens", "حل أسئلة", {"title": "امتحانين شاملين", "quiz": true}]}
      ]},
     {"group": "secondary/grade-1-secondary",
-     "chapters": [{"lessons": ["", "", ""]}, {"lessons": ["", "", ""]}, {"lessons": ["", "", ""]}]}
+     "title_format": "{title}",
+     "quiz": false,
+     "assignment": false,
+     "chapters": [
+       {"lessons": ["Chapter 1 Part 1 | شرح", "Chapter 1 Part 1 | حل اختيارات", "Chapter 1 Part 1 | حل مقالي", {"title": "Chapter 1 Part 1 | امتحانين شاملين", "quiz": true}, "Chapter 1 Part 2 | شرح", "Chapter 1 Part 2 | حل اختيارات", "Chapter 1 Part 2 | حل مقالي", {"title": "Chapter 1 Part 2 | امتحانين شاملين", "quiz": true}]},
+       {"lessons": ["Chapter 2 | شرح", "Chapter 2 | حل اختيارات", "Chapter 2 | حل مقالي", {"title": "Chapter 2 | امتحانين شاملين", "quiz": true}]},
+       {"lessons": [{"title": "K.O | حل امتحانات", "slug": "ko-exams"}]}
+     ]}
   ]
 }

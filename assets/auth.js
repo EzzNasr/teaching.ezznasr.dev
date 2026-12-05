@@ -65,6 +65,15 @@
     ]);
   }
 
+  var CLOSE_ICON =
+    '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  function backIcon() {
+    return el("span", {
+      class: "aew-back-icon",
+      html: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+    });
+  }
+
   function el(tag, attrs, children) {
     var node = document.createElement(tag);
     attrs = attrs || {};
@@ -431,6 +440,12 @@
     });
   }
 
+  function adminSetStudentStatus(session, target, status) {
+    var missing = requireSession(session);
+    if (missing) return missing;
+    return postToDrive({ action: "admin_set_student_status", student_id: session.student_id, session_token: session.session_token, target: target, status: status });
+  }
+
   function adminGetAll(session) {
     var missing = requireSession(session);
     if (missing) return missing;
@@ -486,8 +501,8 @@
     WIDGET_ID +
     " .aew-logout{color:var(--status-fail,#c1443b);}" +
     ".aew-overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10000;display:flex;align-items:center;justify-content:center;padding:20px;}" +
-    ".aew-modal{background:var(--panel-soft,#fff);border:1px solid var(--line,#ddd);border-radius:16px;padding:28px 26px;max-width:340px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.28);font-family:var(--sans,sans-serif);position:relative;box-sizing:border-box;}" +
-    ".aew-brand{display:flex;align-items:center;gap:9px;margin:0 0 14px;font:800 15px/1 Manrope,Cairo,var(--sans,sans-serif);color:var(--ink,#0e2240);letter-spacing:-.01em;}" +
+    ".aew-modal{background:var(--panel-soft,#fff);border:1px solid var(--line,#ddd);border-radius:16px;padding:28px 26px;max-width:340px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.28);font-family:var(--sans,sans-serif);position:relative;box-sizing:border-box;text-align:left;}" +
+    ".aew-brand{display:flex;align-items:center;gap:9px;margin:0 0 18px;font:800 15px/1 Manrope,Cairo,var(--sans,sans-serif);color:var(--ink,#0e2240);letter-spacing:-.01em;}" +
     ".aew-brand img{width:26px;height:26px;border-radius:7px;display:block;}" +
     ".aew-brand .aew-brand-ar{font-family:Cairo,sans-serif;font-weight:700;opacity:.65;}" +
     ".aew-modal h3{margin:0 0 4px;font-size:16px;color:var(--ink,#111);font-family:var(--sans,sans-serif);}" +
@@ -499,9 +514,17 @@
     ".aew-modal .qz-pwfield input{padding-right:52px;}" +
     ".aew-modal .aew-error{color:var(--status-fail,#c1443b);font-size:12.5px;margin:2px 0 10px;min-height:1em;}" +
     ".aew-modal .aew-primary{width:100%;padding:11px;border:none;border-radius:9px;background:var(--accent,#7c5cff);color:#fff;font-size:13.5px;font-weight:600;cursor:pointer;font-family:inherit;position:relative;}" +
+    ".aew-modal .aew-error:empty{min-height:0;margin:0;}" +
+    "html[data-theme=dark] .aew-modal .aew-primary{color:#06152b;}" +
     ".aew-modal .aew-primary:disabled{opacity:.85;cursor:default;}" +
-    ".aew-modal .aew-link{display:block;background:none;border:none;padding:0;color:var(--ink-dim,#888);font-size:12.5px;cursor:pointer;text-decoration:underline;margin-top:12px;font-family:inherit;}" +
-    ".aew-modal .aew-close{position:absolute;top:10px;right:12px;background:none;border:none;font-size:20px;line-height:1;color:var(--ink-dim,#888);cursor:pointer;padding:4px;}" +
+    ".aew-modal .aew-link{display:flex;width:fit-content;align-items:center;gap:5px;margin:14px auto 0;background:none;border:none;border-radius:8px;padding:5px 10px;color:var(--ink-dim,#888);font-size:13px;font-weight:600;cursor:pointer;text-decoration:none;font-family:inherit;transition:color .15s ease,background .15s ease;}" +
+    ".aew-modal .aew-link+.aew-link{margin-top:4px;}" +
+    ".aew-modal .aew-link:hover{color:var(--ink,#111);background:var(--line,#eee);}" +
+    ".aew-back-icon{display:inline-flex;flex:none;}" +
+    ".qz-authswitch.aew-back{display:inline-flex;align-items:center;gap:5px;text-decoration:none;}" +
+    ".aew-modal .aew-close{position:absolute;top:25px;right:20px;width:32px;height:32px;display:grid;place-items:center;background:none;border:none;border-radius:50%;color:var(--ink-dim,#888);cursor:pointer;padding:0;transition:color .15s ease,background .15s ease;}" +
+    ".aew-modal .aew-close:hover{color:var(--ink,#111);background:var(--line,#eee);}" +
+    ".aew-modal button:focus-visible{outline:2px solid var(--accent,#7c5cff);outline-offset:2px;}" +
     ".aew-pwtoggle{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--ink-dim,#888);font-family:var(--mono,monospace);font-size:11px;cursor:pointer;padding:4px 6px;}" +
     ".aew-pwtoggle:hover{color:var(--accent,#7c5cff);}" +
     // Loading indicator: a real block-level bar inserted after the button
@@ -731,14 +754,15 @@
 
     var modal = el("div", {
       class: "aew-modal",
+      dir: "ltr", // English text, also on right-to-left pages
       role: "dialog",
       "aria-modal": "true",
       "aria-label": "Sign in",
     });
     var closeBtn = el(
       "button",
-      { class: "aew-close", type: "button", "aria-label": "Close" },
-      ["\u00d7"],
+      { class: "aew-close", type: "button", "aria-label": "Close", html: CLOSE_ICON },
+      [],
     );
     var overlay = el("div", { id: "aew-overlay", class: "aew-overlay" }, [
       modal,
@@ -786,7 +810,7 @@
       });
       var error = el("div", { class: "aew-error" });
       var btn = el("button", { class: "aew-primary", type: "button" }, [
-        "Continue \u2192",
+        "Continue",
       ]);
 
       function submit() {
@@ -845,10 +869,11 @@
       var pw = passwordField("Password", "", "aew-pwtoggle");
       var error = el("div", { class: "aew-error" });
       var btn = el("button", { class: "aew-primary", type: "button" }, [
-        "Log in \u2192",
+        "Log in",
       ]);
-      var back = el("button", { class: "aew-link", type: "button" }, [
-        knownName ? "\u2190 Not " + knownName + "?" : "\u2190 Wrong number?",
+      var back = el("button", { class: "aew-link aew-back", type: "button" }, [
+        backIcon(),
+        knownName ? "Not " + knownName + "?" : "Change number",
       ]);
 
       back.addEventListener("click", function () {
@@ -893,6 +918,7 @@
         if (e.key === "Enter") submit();
       });
 
+      modal.appendChild(brandHead());
       modal.appendChild(
         el("h3", {}, [
           knownName ? "Welcome back, " + knownName : "Welcome back",
@@ -930,10 +956,11 @@
       );
       var error = el("div", { class: "aew-error" });
       var btn = el("button", { class: "aew-primary", type: "button" }, [
-        "Reset password \u2192",
+        "Reset password",
       ]);
-      var back = el("button", { class: "aew-link", type: "button" }, [
-        "\u2190 Back to login",
+      var back = el("button", { class: "aew-link aew-back", type: "button" }, [
+        backIcon(),
+        "Back to login",
       ]);
 
       back.addEventListener("click", function () {
@@ -1001,11 +1028,11 @@
         placeholder: "Your name",
         autocomplete: "name",
       });
-      var yearSelect = el("select", { class: "qz-select" }, [
+      var yearSelect = el("select", { class: "qz-select", required: "required", "aria-label": "Grade" }, [
         el(
           "option",
           { value: "", disabled: "disabled", selected: "selected" },
-          ["Which best describes you?"],
+          ["Grade"],
         ),
       ].concat(yearOptions()));
       var parentPhoneInput = el("input", {
@@ -1017,10 +1044,11 @@
       var pw = passwordField("Set a password", "", "aew-pwtoggle");
       var error = el("div", { class: "aew-error" });
       var btn = el("button", { class: "aew-primary", type: "button" }, [
-        "Create account \u2192",
+        "Create account",
       ]);
-      var back = el("button", { class: "aew-link", type: "button" }, [
-        "\u2190 Wrong number?",
+      var back = el("button", { class: "aew-link aew-back", type: "button" }, [
+        backIcon(),
+        "Change number",
       ]);
 
       back.addEventListener("click", function () {
@@ -1040,7 +1068,7 @@
           return;
         }
         if (!year) {
-          error.textContent = "Choose one from the list.";
+          error.textContent = "Choose your grade.";
           yearSelect.focus();
           return;
         }
@@ -1211,9 +1239,9 @@
     function renderCompleteProfileStep(session) {
       var yearSelect = el(
         "select",
-        { class: "qz-input qz-select", required: "required" },
+        { class: "qz-input qz-select", required: "required", "aria-label": "Grade" },
         [
-          el("option", { value: "" }, ["Which best describes you?"]),
+          el("option", { value: "" }, ["Grade"]),
         ].concat(yearOptions(session.year)),
       );
       if (session.year) yearSelect.value = session.year;
@@ -1229,7 +1257,7 @@
         parentPhoneInput.value = canonicalPhone(session.parent_phone);
       var errorMsg = el("div", { class: "qz-error" });
       var submitBtn = el("button", { class: "qz-next", type: "button" }, [
-        "Save & continue \u2192",
+        "Save & continue",
       ]);
 
       function submit() {
@@ -1237,7 +1265,7 @@
         var year = yearSelect.value;
         var parentPhone = parentPhoneInput.value.trim();
         if (!year) {
-          errorMsg.textContent = "Choose one from the list.";
+          errorMsg.textContent = "Choose your grade.";
           yearSelect.focus();
           return;
         }
@@ -1273,7 +1301,7 @@
 
       submitBtn.addEventListener("click", submit);
 
-      var card = el("div", { class: "qz-card frame" }, [
+      var card = el("div", { class: "qz-card frame", dir: "ltr" }, [
         el("span", { class: "tick-br" }),
         el("span", { class: "tick-bl" }),
         el("p", { class: "qz-question" }, [
@@ -1301,7 +1329,7 @@
       });
       var errorMsg = el("div", { class: "qz-error" });
       var nextBtn = el("button", { class: "qz-next", type: "button" }, [
-        "Continue \u2192",
+        "Continue",
       ]);
 
       function submit() {
@@ -1348,7 +1376,7 @@
         if (e.key === "Enter") submit();
       });
 
-      var card = el("div", { class: "qz-card frame" }, [
+      var card = el("div", { class: "qz-card frame", dir: "ltr" }, [
         el("span", { class: "tick-br" }),
         el("span", { class: "tick-bl" }),
         brandHead(),
@@ -1363,11 +1391,12 @@
     function renderLoginStep() {
       var pw = passwordField("Password", "qz-input", "qz-pwtoggle");
       var errorMsg = el("div", { class: "qz-error" });
-      var backBtn = el("button", { class: "qz-authswitch", type: "button" }, [
-        knownName ? "\u2190 Not " + knownName + "?" : "\u2190 Wrong number?",
+      var backBtn = el("button", { class: "qz-authswitch aew-back", type: "button" }, [
+        backIcon(),
+        knownName ? "Not " + knownName + "?" : "Change number",
       ]);
       var loginBtn = el("button", { class: "qz-next", type: "button" }, [
-        "Log in \u2192",
+        "Log in",
       ]);
 
       backBtn.addEventListener("click", function () {
@@ -1416,7 +1445,7 @@
         if (e.key === "Enter") submit();
       });
 
-      var card = el("div", { class: "qz-card frame" }, [
+      var card = el("div", { class: "qz-card frame", dir: "ltr" }, [
         el("span", { class: "tick-br" }),
         el("span", { class: "tick-bl" }),
         el("p", { class: "qz-question" }, [
@@ -1447,11 +1476,12 @@
         "new-password",
       );
       var errorMsg = el("div", { class: "qz-error" });
-      var backBtn = el("button", { class: "qz-authswitch", type: "button" }, [
-        "\u2190 Back to login",
+      var backBtn = el("button", { class: "qz-authswitch aew-back", type: "button" }, [
+        backIcon(),
+        "Back to login",
       ]);
       var resetBtn = el("button", { class: "qz-next", type: "button" }, [
-        "Reset password \u2192",
+        "Reset password",
       ]);
 
       backBtn.addEventListener("click", function () {
@@ -1494,7 +1524,7 @@
         if (e.key === "Enter") submit();
       });
 
-      var card = el("div", { class: "qz-card frame" }, [
+      var card = el("div", { class: "qz-card frame", dir: "ltr" }, [
         el("span", { class: "tick-br" }),
         el("span", { class: "tick-bl" }),
         el("p", { class: "qz-question" }, ["Reset your password"]),
@@ -1519,12 +1549,12 @@
       });
       var yearSelect = el(
         "select",
-        { class: "qz-input qz-select", required: "required" },
+        { class: "qz-input qz-select", required: "required", "aria-label": "Grade" },
         [
           el(
             "option",
             { value: "", disabled: "disabled", selected: "selected" },
-            ["Which best describes you?"],
+            ["Grade"],
           ),
         ].concat(yearOptions()),
       );
@@ -1538,11 +1568,12 @@
       });
       var pw = passwordField("Set a password", "qz-input", "qz-pwtoggle");
       var errorMsg = el("div", { class: "qz-error" });
-      var backBtn = el("button", { class: "qz-authswitch", type: "button" }, [
-        "\u2190 Wrong number?",
+      var backBtn = el("button", { class: "qz-authswitch aew-back", type: "button" }, [
+        backIcon(),
+        "Change number",
       ]);
       var registerBtn = el("button", { class: "qz-next", type: "button" }, [
-        "Create account \u2192",
+        "Create account",
       ]);
 
       backBtn.addEventListener("click", function () {
@@ -1562,7 +1593,7 @@
           return;
         }
         if (!year) {
-          errorMsg.textContent = "Choose one from the list.";
+          errorMsg.textContent = "Choose your grade.";
           yearSelect.focus();
           return;
         }
@@ -1607,7 +1638,7 @@
         if (e.key === "Enter") submit();
       });
 
-      var card = el("div", { class: "qz-card frame" }, [
+      var card = el("div", { class: "qz-card frame", dir: "ltr" }, [
         el("span", { class: "tick-br" }),
         el("span", { class: "tick-bl" }),
         el("p", { class: "qz-question" }, [
@@ -1646,6 +1677,7 @@
     siteVersion: SITE_VERSION,
     getMyResults: getMyResults,
     adminGetAll: adminGetAll,
+    adminSetStudentStatus: adminSetStudentStatus,
     // Phone helpers, exposed so other pages (and tests) use the same rules.
     normalizeDigits: normalizeDigits,
     canonicalPhone: canonicalPhone,

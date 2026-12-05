@@ -73,6 +73,18 @@
   var SCI_HALF_DETAILS = ["كل دروس مراجعة نصف السنة (بدون الدروس التي ستضاف لاحقًا)", "عدد مشاهدات غير محدود طوال العام"];
   var SCI_YEAR_DETAILS = ["كل دروس السنة: الموجودة حاليًا والتي ستضاف لاحقًا", "عدد مشاهدات غير محدود طوال العام"];
 
+  // A package the owner made (dashboard/packages.html): what it opens, as the server lists it. titles = lesson names.
+  function packageDetails(items, titles) {
+    var lines = items.map(function (item) {
+      if (item.slice(-2) === "/*") return "كل دروس الصف: الموجودة حاليًا والتي ستضاف لاحقًا";
+      var ch = /#ch(\d+)$/.exec(item);
+      if (ch) return "كل دروس Chapter " + ch[1];
+      return titles[item] || item.split("/").pop().replace(/-/g, " ");
+    });
+    if (lines.length > 8) lines = lines.slice(0, 7).concat("ودروس أخرى (" + (lines.length - 7) + ")");
+    return lines.concat("عدد مشاهدات غير محدود طوال العام");
+  }
+
   function el(tag, attrs, children) {
     var node = document.createElement(tag);
     attrs = attrs || {};
@@ -173,7 +185,11 @@
       ".sp-body{padding-top:20px}" +
       ".sp-body>.sp-box{margin-bottom:16px}" +
       ".sp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:17px;align-items:start}" +
+      ".sp-grid-wide{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}" +
       "@media(max-width:760px){.sp-grid{grid-template-columns:1fr}}" +
+      ".sp-sec h3{margin:0;font-size:20px}.sp-sec-note{margin:2px 0 14px;font-size:14px}" +
+      ".sp-sec+.sp-sec{margin-top:26px}" +
+      ".sp-featured{padding:18px;border:2px solid var(--accent,#2f6fed);border-radius:18px;background:var(--accent-soft,#dce9ff)}" +
       // The card is a flip card: .sp-card is just the 3D perspective + hover-lift shell;
       // .sp-flip is what actually rotates; .sp-face-front/.sp-face-back are the two faces,
       // stacked in the same grid cell so the card's height is the taller of the two — a
@@ -313,7 +329,8 @@
     // The back face: payment instructions, the reference field, and confirm/back buttons.
     function buildBackFace(item) {
       var back = el("div", { class: "sp-face sp-face-back" });
-      var pay = el("p", { class: "sp-pay-ar" }, [item.pay_info || ""]);
+      var due = item.item_type === "package" ? "المبلغ المطلوب: " + item.price + " جنيه\n" : "";
+      var pay = el("p", { class: "sp-pay-ar" }, [due + (item.pay_info || "")]);
       var input = el("input", {
         class: "sp-input",
         type: "text",
@@ -355,7 +372,9 @@
           item_type: item.item_type,
           reference: ref,
         };
+        payload.seen_price = item.price; // only so the server can say "the price changed"; the real price is its own
         if (item.item_type === "chapter") payload.chapter = item.chapter;
+        else if (item.item_type === "package") payload.package = item.package;
         else if (item.item_type === "term") payload.term = item.term;
         call(payload).then(
           function () {
@@ -419,11 +438,12 @@
       return card;
     }
 
-    function showOptions(data, session, preview) {
+    function showOptions(data, session, preview, titles) {
       clear();
       var chapters = data.chapters || [];
-      var science = !!(data.half && data.year); // a Science page: chapter / half-year revision / full year
-      if (!chapters.length && !data.term && !science) {
+      var science = /^science\//.test(data.grade || "") || !!(data.half && data.year); // chapter / half-year revision / full year (a hidden card is null)
+      var packages = data.packages || [];
+      if (!chapters.length && !data.term && !science && !packages.length) {
         head("لا توجد اشتراكات متاحة لهذا الصف حتى الآن.");
         return;
       }
@@ -442,14 +462,16 @@
       var prices = [];
       if (chapters.length) prices.push("الفصل " + chapters[0].price + " جنيه");
       if (data.term) prices.push("الترم " + data.term.price + " جنيه");
-      if (science) prices.push("مراجعة نصف السنة " + data.half.price + " جنيه", "السنة كاملة " + data.year.price + " جنيه");
-      var owned = data.term && data.term.state === "owned" ? "اشتراك الترم" : science && data.year.state === "owned" ? "اشتراك السنة" : "";
+      if (data.half) prices.push((data.half.name || "مراجعة نصف السنة") + " " + data.half.price + " جنيه");
+      if (data.year) prices.push((data.year.name || "السنة كاملة") + " " + data.year.price + " جنيه");
+      if (packages.length) prices.push(packages.length === 1 ? packages[0].name + " " + packages[0].price + " جنيه" : "باقات أخرى");
+      var owned = data.term && data.term.state === "owned" ? "اشتراك الترم" : data.year && data.year.state === "owned" ? "اشتراك السنة" : "";
       head(
         owned
           ? owned + " مفعّل حتى " + data.year_end + "."
           : !science
             ? "افتح دروس الفيديو باشتراك في فصل أو في الترم كاملاً."
-            : data.year.state === "soon"
+            : data.year && data.year.state === "soon"
               ? "الاشتراكات ستفتح قريبًا."
               : "افتح دروس الفيديو باشتراك في فصل أو مراجعة نصف السنة أو السنة كاملة.",
         toggle,
@@ -463,17 +485,23 @@
           ]),
         );
       }
-      var grid = el("div", { class: "sp-grid" });
+      // Two sections: the big subscriptions (term, half year, full year, the owner's packages), then chapter by chapter.
+      var featured = el("div", { class: "sp-grid sp-grid-wide" });
+      var byChapter = el("div", { class: "sp-grid" });
+      function section(cls, title, note, grid) {
+        if (!grid.children.length) return;
+        body.appendChild(el("section", { class: "sp-sec " + cls }, [el("h3", {}, [title]), el("p", { class: "sp-sec-note" }, [note]), grid]));
+      }
       chapters.forEach(function (c) {
-        grid.appendChild(
+        byChapter.appendChild(
           buildCard(
             {
               item_type: "chapter",
               chapter: c.chapter,
-              title: c.title || "Chapter " + c.chapter,
+              title: c.name || c.title || "Chapter " + c.chapter,
               price: c.price,
               state: c.state,
-              pay_info: science ? data.pay_info : data.pay_info_chapter,
+              pay_info: c.pay_info || (science ? data.pay_info : data.pay_info_chapter),
               details: science ? SCI_CHAPTER_DETAILS : CHAPTER_DETAILS,
             },
             session,
@@ -483,15 +511,15 @@
         );
       });
       if (data.term) {
-        grid.appendChild(
+        featured.appendChild(
           buildCard(
             {
               item_type: "term",
               term: data.term.term,
-              title: "اشتراك ترم كامل",
+              title: data.term.name || "اشتراك ترم كامل",
               price: data.term.price,
               state: data.term.state,
-              pay_info: data.pay_info_term,
+              pay_info: data.term.pay_info || data.pay_info_term,
               details: TERM_DETAILS,
             },
             session,
@@ -503,9 +531,10 @@
       if (science) {
         [["half", "مراجعة نصف السنة", SCI_HALF_DETAILS], ["year", "اشتراك السنة كاملة", SCI_YEAR_DETAILS]].forEach(function (x) {
           var p = data[x[0]];
-          grid.appendChild(
+          if (!p) return; // hidden or removed on the packages page
+          featured.appendChild(
             buildCard(
-              { item_type: x[0], title: x[1], price: p.price, state: p.state, pay_info: data.pay_info, details: x[2] },
+              { item_type: x[0], title: p.name || x[1], price: p.price, state: p.state, pay_info: p.pay_info || data.pay_info, details: x[2] },
               session,
               data.year_end,
               preview,
@@ -513,7 +542,26 @@
           );
         });
       }
-      body.appendChild(grid);
+      packages.forEach(function (p) {
+        (p.section === "chapters" ? byChapter : featured).appendChild(
+          buildCard(
+            {
+              item_type: "package",
+              package: p.id,
+              title: p.name,
+              price: p.price,
+              state: p.state,
+              pay_info: p.pay_info,
+              details: packageDetails(p.lessons || [], titles || {}),
+            },
+            session,
+            data.year_end,
+            preview,
+          ),
+        );
+      });
+      section("sp-featured", "الباقات المميزة", "اشتراك واحد يفتح لك عدة دروس.", featured);
+      section("sp-chapters", "اشتراك الفصول", "اشترك في الفصل الذي تحتاجه فقط.", byChapter);
       panel.appendChild(body);
     }
 
@@ -540,7 +588,13 @@
           var preview = data.viewer === "admin" || (!("viewer" in data) && isAdminSession(session));
           // Otherwise signed_in:false means a stale/expired session (no error) — treat it as signed out.
           if (data.signed_in === false && !preview) showSignedOut();
-          else showOptions(data, session, preview);
+          else if ((data.packages || []).some(function (p) { return p.lessons.some(function (l) { return !/\*$|#ch\d+$/.test(l); }); })) {
+            // Only a package of chosen lessons needs the lesson names.
+            fetch("/assets/lesson-titles.json")
+              .then(function (r) { return r.ok ? r.json() : {}; })
+              .catch(function () { return {}; })
+              .then(function (titles) { showOptions(data, session, preview, titles); });
+          } else showOptions(data, session, preview);
         },
         function (err) {
           showProblem(err.message);

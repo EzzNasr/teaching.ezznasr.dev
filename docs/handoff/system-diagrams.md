@@ -134,7 +134,8 @@ flowchart LR
 | `Requirements.gs` | 615 | Requirements catalogue, per-group overrides, month lessons |
 | `FollowupNotify.gs` | 456 | Hourly tick, Telegram reminders, snooze / done |
 | `FollowupWhatsApp.gs` | 366 | WhatsApp outbox: enqueue, claim, report, modes, watchdog |
-| `Revenue.gs` | 236 | Revenue report, lesson price |
+| `Revenue.gs` | 362 | Revenue report, lesson price, teacher revenue |
+| `Packages.gs` | 233 | Subscription packages the owner makes |
 | `FollowupRouter.gs` | 180 | Routes `admin_fu2_*` and `admin_req_*` |
 
 ## 4. One request through the backend

@@ -41,7 +41,7 @@ session or token, decided by `p4_gate` and the handler's own check; **own** = ow
 | `get_video` | pub / stu | Embed URL when the lesson is open or the student has access; otherwise why not |
 | `record_watch` | stu | Watch percentage (max-merged) |
 | `request_access` | stu | "I paid" for one lesson |
-| `get_subscription_options`, `request_subscription` | stu | Chapter / term subscriptions |
+| `get_subscription_options`, `request_subscription` | stu | Chapter, term and full-year subscriptions, and the packages made on the packages page (`item_type: "package"`); hidden cards are left out, edited name, price and payment text come from the server |
 
 ### Staff: results, access, payments, groups
 
@@ -90,6 +90,7 @@ session or token, decided by `p4_gate` and the handler's own check; **own** = ow
 | `p3_admin_set_role`, `p3_admin_list_staff`, `p3_admin_flag_status` | own | Assistants and switches |
 | `p3_admin_diagnose_submissions`, `p3_admin_restore_submissions`, `p3_admin_backfill_submission` | own | Recovery |
 | `admin_revenue_report`, `admin_revenue_set_price`, `admin_revenue_fill_old` | own | Revenue |
+| `admin_package_list`, `admin_package_save`, `admin_package_remove`, `admin_subcard_save` | own, or teacher (dashboard session, own subjects) | Every subscription card (`Packages.gs`). Built-in cards are overridden in the `SubCards` tab (keys `ch*`, `ch<N>`, `t<N>`, `y1`; blank = default in `Code.gs`). A teacher never changes a payment text |
 | `p4_teacher_update_student`, `p4_teacher_set_assistant`, `p4_teacher_list_assistants`, `p4_teacher_revoke_assistant` | tch / adm | A teacher's own students and assistants |
 | `p4_tg_link_start`, `p4_tg_status`, `p4_tg_unlink` | tch | Link the teacher's Telegram |
 
@@ -131,7 +132,7 @@ it, and tests for each role (the P4 matrix test covers the table).
 
 | Spreadsheet | Tabs |
 |---|---|
-| Students (`STUDENTS_SHEET_ID`) | `Students`, `Videos`, `Lessons`, `Entitlements`, `Payments`, `Groups`, `GroupGrants`, `GroupOwners`, `GroupSettings`, `GroupRequirements`, `Quizzes`, `QuizContent`, `QuizAccess`, `LessonTags`, `LessonRequirements`, `MonthLessons`, `RequirementChecks`, `Attendance`, `WatchProgress`, `FollowupTemplates`, `ParentNotifications`, `MonthlyReviews`, `StudentEditLog`, `TeacherTelegram`, `WaOutbox` |
+| Students (`STUDENTS_SHEET_ID`) | `Students`, `Videos`, `Lessons`, `Entitlements`, `Payments`, `Groups`, `GroupGrants`, `GroupOwners`, `GroupSettings`, `GroupRequirements`, `SubCards`, `Quizzes`, `QuizContent`, `QuizAccess`, `LessonTags`, `LessonRequirements`, `MonthLessons`, `RequirementChecks`, `Attendance`, `WatchProgress`, `FollowupTemplates`, `ParentNotifications`, `MonthlyReviews`, `Packages` (never delete rows: buyers' access reads them), `StudentEditLog`, `TeacherTelegram`, `WaOutbox` |
 | Data (`DATA_SHEET_ID`, falls back to the Students spreadsheet) | `QuizResults`, `Submissions`, `WrittenAnswers`, `WrittenModels`, `AuditLog` |
 | Attendance (`ATT_SHEET_ID`) | `AttStudents`, `AttDevices`, `AttRequests`, `AttRooms`, `AttSessions`, `AttCheckins`, `AttFlagLog`, `AttUsers` |
 

@@ -153,16 +153,16 @@ function p4tg_payment_(id) {
     if (String(rows[i].payment_id || "").trim() === String(id)) {
       var r = rows[i];
       return { payment_id: String(r.payment_id), phone: String(r.phone || ""), name: String(r.name || ""), scope: String(r.scope || ""),
-               reference: String(r.reference || ""), note: String(r.note || ""), status: String(r.status || "").trim().toLowerCase() };
+               reference: String(r.reference || ""), note: String(r.note || ""), status: String(r.status || "").trim().toLowerCase(), amount: r.amount };
     }
   }
   return null;
 }
 
 function p4tg_paymentText_(p) {
-  var label = typeof _prettyLesson === "function" ? _prettyLesson(p.scope) : p.scope;
+  var sub = p.scope.indexOf("#") !== -1, label = typeof _prettyLesson === "function" ? _prettyLesson(p.scope) : p.scope;
   return "💳 <b>Payment request</b>\n\n👤 " + p4tg_esc_(p.name) + "\n📱 " + p4tg_esc_(p.phone) +
-    "\n📘 " + p4tg_esc_(label) + (p.note ? "\n📦 " + p4tg_esc_(p.note) : "") + "\n🧾 Ref: " + p4tg_esc_(p.reference);
+    (sub ? "" : "\n📘 " + p4tg_esc_(label)) + _paymentInfoLines(p) + (p.note && !sub ? "\n📝 " + p4tg_esc_(p.note) : "") + "\n🧾 Ref: " + p4tg_esc_(p.reference);
 }
 
 /* ---------------------------------------------------------------- owner ping */
