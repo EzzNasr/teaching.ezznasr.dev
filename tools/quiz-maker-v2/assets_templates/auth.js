@@ -443,7 +443,7 @@
   function adminSetStudentStatus(session, target, status) {
     var missing = requireSession(session);
     if (missing) return missing;
-    return postToDrive({ action: "admin_set_student_status", student_id: session.phone, session_token: session.session_token, target: target, status: status });
+    return postToDrive({ action: "admin_set_student_status", student_id: session.student_id, session_token: session.session_token, target: target, status: status });
   }
 
   function adminGetAll(session) {
