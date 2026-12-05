@@ -66,7 +66,7 @@ PLAN = sl.planned(SEED)
 plan = [(x["group"], x["slug"], x["title"]) for x in PLAN]
 check("the science seed has lessons in both grades", SEED["subject"] == "science" and
       sorted({g for g, _s, _t in plan}) == sorted(GRADES), sorted({g for g, _s, _t in plan}))
-check("seeded folders are neutral (chapter-<n>-lesson-<m>)", all(re.fullmatch(r"chapter-\d+-lesson-\d+", s) for _g, s, _t in plan))
+check("seeded folders are neutral (chapter-<n>-lesson-<m>)", all(re.fullmatch(r"chapter-\d+-lesson-\d+|ko-exams", s) for _g, s, _t in plan))
 prep = [x for x in PLAN if x["group"] == GRADES[0]]
 check("3rd Prep is the teacher's list: 4 units x (شرح, تجميعات Give reason & What happens, حل أسئلة, امتحانين شاملين)",
       [x["title"] for x in prep[:4]] == ["Unit 1 | شرح", "Unit 1 | تجميعات Give reason & What happens", "Unit 1 | حل أسئلة", "Unit 1 | امتحانين شاملين"]

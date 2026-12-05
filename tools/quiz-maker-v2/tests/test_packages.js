@@ -137,11 +137,11 @@ const opts = (who, grade) => as3(who, { action: 'get_subscription_options', grad
 const buy = (who, p) => as3(who, Object.assign({ action: 'request_subscription', grade: SCI, reference: 'TX' }, p));
 const card = p => own3(Object.assign({ action: 'admin_subcard_save', grade: SCI }, p));
 let o = opts(W3.S1);
-t('untouched: the same cards and prices as before', o.chapters.map(c => c.price).join() === '100,100,100' && o.half.price === 300 && o.year.price === 500 && o.year.name === '' && !api3.env.getSS('STU').getSheetByName('SubCards'), o);
+t('untouched: the same cards and prices as before', o.chapters.map(c => c.price).join() === '100,100' && o.half.price === 300 && o.year.price === 500 && o.year.name === '' && !api3.env.getSS('STU').getSheetByName('SubCards'), o);
 const kept = buy(W3.S1, { item_type: 'chapter', chapter: 1 });
 card({ key: 'ch*', price: 120 }); card({ key: 'ch2', price: 80, name: 'Second' }); card({ key: 'y1', price: 700, name: 'All year', pay_info: 'Year pay' }); card({ key: 't1', state: 'off' });
 o = opts(W3.S1);
-t('price, name and payment text are the edited ones', o.chapters.map(c => c.price).join() === '120,80,120' && o.chapters[1].name === 'Second' && o.year.price === 700 && o.year.name === 'All year' && o.year.pay_info === 'Year pay', o);
+t('price, name and payment text are the edited ones', o.chapters.map(c => c.price).join() === '120,80' && o.chapters[1].name === 'Second' && o.year.price === 700 && o.year.name === 'All year' && o.year.pay_info === 'Year pay', o);
 t('a hidden card is not shown and cannot be bought', o.half === null && buy(W3.S1, { item_type: 'half' }).ok === false);
 t('a price that changed since the card was drawn is refused', buy(W3.S2, { item_type: 'year', seen_price: 500 }).ok === false);
 r = buy(W3.S2, { item_type: 'year', seen_price: 700, price: 1 });

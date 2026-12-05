@@ -2448,7 +2448,7 @@ var _subCardsCache = null;   // same, for the built-in cards' overrides (pkg_car
 // the half-year revision. Scopes: "#chN", "#t1" (half-year revision), "#y1" (full year).
 var SCIENCE_PACKAGES = {
   "science/preparatory/grade-3-preparatory": { half: { 1: 4, 2: 4, 3: 4, 4: 4 } },
-  "science/secondary/grade-1-secondary": { half: { 1: 3, 2: 3, 3: 3 } },
+  "science/secondary/grade-1-secondary": { half: { 1: 8, 2: 4 }, extra: ["ko-exams"] },
 };
 var SCIENCE_PRICE_EGP = { ch: 100, t: 300, y: 500 };
 
@@ -2458,7 +2458,9 @@ function _scienceTags(base, lesson) {
   var name = lesson.slice(base.length + 1);
   var ch = /^chapter-([0-9]+)(?:-|$)/.exec(name), l = /^chapter-[0-9]+-lesson-([0-9]+)(?:-|$)/.exec(name);
   var chapter = ch ? Number(ch[1]) : 0, n = l ? Number(l[1]) : 0;
-  return { chapter: chapter, term: n >= 1 && n <= (SCIENCE_PACKAGES[base].half[chapter] || 0) ? 1 : 2 };
+  var half = (n >= 1 && n <= (SCIENCE_PACKAGES[base].half[chapter] || 0)) ||
+    (SCIENCE_PACKAGES[base].extra || []).indexOf(name) >= 0;   // "extra": half-year lessons outside any chapter
+  return { chapter: chapter, term: half ? 1 : 2 };
 }
 var DEFAULT_YEAR_END = "2027-08-01";
 var DEFAULT_CURRENT_TERM = 1;

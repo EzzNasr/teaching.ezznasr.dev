@@ -19,7 +19,7 @@ The seed file:
                  "title_format": "Unit {chapter} | {title}",      (optional)
                  "quiz": true, "assignment": false,                (optional defaults for the grade)
                  "chapters": [{"lessons": ["Title 1", {"title": "Title 2", "quiz": false}]}, ...]}]}
-A lesson is a title, or {title, quiz, assignment}. quiz: false = no Quiz link on the lesson page (quiz.html is still
+A lesson is a title, or {title, quiz, assignment, slug} (slug: a folder outside the chapter numbering). quiz: false = no Quiz link on the lesson page (quiz.html is still
 written: it marks the folder as a lesson). assignment: false = no assignment page. Default title format:
 "Chapter {chapter} Lesson {lesson} | {title}"; an empty title drops the " | {title}" part.
 """
@@ -55,7 +55,7 @@ def planned(seed):
         for c, chap in enumerate(g["chapters"], 1):
             for l, entry in enumerate(chap["lessons"], 1):
                 e = entry if isinstance(entry, dict) else {"title": entry}
-                out.append({"group": g["group"], "slug": lesson_slug(c, l), "title": lesson_title(c, l, e.get("title"), fmt),
+                out.append({"group": g["group"], "slug": e.get("slug") or lesson_slug(c, l), "title": lesson_title(c, l, e.get("title"), fmt),
                             "quiz": bool(e.get("quiz", g.get("quiz", True))),
                             "assignment": bool(e.get("assignment", g.get("assignment", True)))})
     return out
