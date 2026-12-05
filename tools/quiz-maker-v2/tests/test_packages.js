@@ -2,7 +2,7 @@
 // server, edits that never take access away, and the payment note (subject and grade, which subscription, amount due).
 // Usage: node tests/test_packages.js        (run from tools/quiz-maker-v2)
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const { makeWorld, S1PHONE } = require('./test_p4_s4_support');
+const { makeWorld, setStudent, S1PHONE, TPHONE } = require('./test_p4_s4_support');
 let fails = 0;
 const J = o => JSON.stringify(o);
 const t = (n, ok, d) => { console.log((ok ? 'PASS ' : 'FAIL ') + n + (ok ? '' : '  ' + String(d === undefined ? '' : J(d)).slice(0, 700))); if (!ok) fails++; };
@@ -24,13 +24,19 @@ const approve = r => own({ action: 'admin_decide_payment', payment_id: r.payment
 const save = p => own(Object.assign({ action: 'admin_package_save', name: 'Final push', grade: SCI, price: 150, lessons: [L('1-lesson-1'), L('2-lesson-1')] }, p));
 const lastMessage = () => api.fetches.filter(f => f.body && f.body.text && /request/.test(f.body.text)).slice(-1)[0].body.text;
 
-// --- only the owner
-for (const [name, who] of [['teacher', W.T], ['teacher token', { token: W.token }], ['scoped assistant', W.A], ['owner assistant', W.L], ['student', W.S1], ['nobody', {}]]) {
-  for (const action of ['admin_package_list', 'admin_package_save', 'admin_package_remove']) {
-    t(`${name} cannot call ${action}`, as(who, { action, id: 1, name: 'x', grade: SCI, price: 1, lessons: [SCI + '/*'] }).ok === false);
+// --- only the owner and teachers (inside their subjects)
+const ACTS = ['admin_package_list', 'admin_package_save', 'admin_package_remove', 'admin_subcard_save'];
+for (const [name, who] of [['teacher token', { token: W.token }], ['scoped assistant', W.A], ['owner assistant', W.L], ['student', W.S1], ['nobody', {}]]) {
+  for (const action of ACTS) {
+    t(`${name} cannot call ${action}`, as(who, { action, id: 1, name: 'x', grade: SCI, key: 'y1', state: 'off', price: 1, lessons: [SCI + '/*'] }).ok === false);
   }
 }
-t('a refused call made no tab', !api.env.getSS('STU').getSheetByName('Packages'));
+const none = as(W.T, { action: 'admin_package_list' });
+t('a math teacher has no grade, card or package here', none.ok && !none.grades.length && !none.builtin.length && !none.packages.length, none);
+for (const action of ACTS.slice(1)) {
+  t(`a math teacher cannot ${action} on Science`, as(W.T, { action, id: 1, name: 'x', grade: SCI, key: 'y1', state: 'off', price: 1, lessons: [SCI + '/*'] }).ok === false);
+}
+t('a refused call made no tab', !api.env.getSS('STU').getSheetByName('Packages') && !api.env.getSS('STU').getSheetByName('SubCards'));
 
 // --- making one
 t('no name / bad price / no lessons / lesson of another grade: refused', [{ name: ' ' }, { price: 0 }, { price: '12.5' }, { lessons: [] }, { lessons: [PROG + '/chapter-1'] },
@@ -120,6 +126,63 @@ const rev = own({ action: 'admin_revenue_report' });
 t('revenue reads package, new and old amounts, never the student-typed one', rev.totals.all_time.amount === 150 + 200 + 900 && rev.totals.pending.amount === 1000 + 250, rev.totals);
 t('revenue names the package', rev.rows.some(x => x.kind === 'package' && x.item === 'Senior 1 Science · Everything'), rev.rows);
 
+// --- the built-in cards
+const W3 = makeWorld(), api3 = W3.api;
+['Revenue.gs', 'Packages.gs'].forEach(f => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'apps_script', f), 'utf8'), api3.env.ctx, { filename: f }));
+api3.env.setNow('2026-12-04T10:00:00Z');
+api3.env.props.PAY_INSTRUCTIONS_SCIENCE = 'Pay to 0100';
+const as3 = (who, p) => W3.post(Object.assign({}, p, who)), own3 = p => as3(W3.owner, p);
+[L('1-lesson-1'), L('2-lesson-1')].forEach((l, i) => own3({ action: 'admin_set_video', lesson: l, slot: 'lesson', video_url: 'https://www.youtube.com/embed/BBBBBBBBB1' + i }));
+const opts = (who, grade) => as3(who, { action: 'get_subscription_options', grade: grade || SCI });
+const buy = (who, p) => as3(who, Object.assign({ action: 'request_subscription', grade: SCI, reference: 'TX' }, p));
+const card = p => own3(Object.assign({ action: 'admin_subcard_save', grade: SCI }, p));
+let o = opts(W3.S1);
+t('untouched: the same cards and prices as before', o.chapters.map(c => c.price).join() === '100,100,100' && o.half.price === 300 && o.year.price === 500 && o.year.name === '' && !api3.env.getSS('STU').getSheetByName('SubCards'), o);
+const kept = buy(W3.S1, { item_type: 'chapter', chapter: 1 });
+card({ key: 'ch*', price: 120 }); card({ key: 'ch2', price: 80, name: 'Second' }); card({ key: 'y1', price: 700, name: 'All year', pay_info: 'Year pay' }); card({ key: 't1', state: 'off' });
+o = opts(W3.S1);
+t('price, name and payment text are the edited ones', o.chapters.map(c => c.price).join() === '120,80,120' && o.chapters[1].name === 'Second' && o.year.price === 700 && o.year.name === 'All year' && o.year.pay_info === 'Year pay', o);
+t('a hidden card is not shown and cannot be bought', o.half === null && buy(W3.S1, { item_type: 'half' }).ok === false);
+t('a price that changed since the card was drawn is refused', buy(W3.S2, { item_type: 'year', seen_price: 500 }).ok === false);
+r = buy(W3.S2, { item_type: 'year', seen_price: 700, price: 1 });
+t('the server price goes into the note', r.ok && r.price === 700 && r.note === 'Senior 1 Science · Full year · 700 EGP', r);
+t('a request sent before an edit keeps its amount and still opens', own3({ action: 'admin_decide_payment', payment_id: kept.payment_id, decision: 'approve' }).ok && /100 EGP$/.test(kept.note) && !!as3(W3.S1, { action: 'get_video', lesson: L('1-lesson-1'), slot: 'lesson' }).embed_url, kept);
+card({ key: 'ch1', state: 'removed' });
+t('removing a card takes nothing from its buyers', opts(W3.S1).chapters.every(c => c.chapter !== 1) && !!as3(W3.S1, { action: 'get_video', lesson: L('1-lesson-1'), slot: 'lesson' }).embed_url);
+card({ key: 'ch2', price: '', name: '' });
+t('an emptied field goes back to the inherited value', opts(W3.S1).chapters.filter(c => c.chapter === 2)[0].price === 120);
+t('bad key, price, state or name: refused', [{ key: 'p1' }, { key: 'y1', price: -1 }, { key: 'y1', state: 'x' }, { key: 'y1', name: '=1' }, { key: 'y1', grade: PROG, price: 5 }].every(x => card(x).ok === false));
+let l = own3({ action: 'admin_package_list' });
+const row = (k, g) => l.builtin.filter(x => x.grade === (g || SCI) && x.key === k)[0];
+t('the page lists every built-in card with its state', l.role === 'owner' && row('t1').state === 'off' && row('y1').price === 700 && row('ch1').state === 'removed' && row('ch*').price === 120 && row('ch*', PROG).price === 250, l.builtin);
+
+// Programming
+[1, 2].forEach(n => own3({ action: 'admin_set_lesson_tags', lesson: PROG + '/c' + n, chapter: n, term: 1 }));
+const pcard = p => own3(Object.assign({ action: 'admin_subcard_save', grade: PROG }, p));
+pcard({ key: 'ch1', price: 60 }); pcard({ key: 't1', state: 'off' });
+o = opts(W3.S1, PROG);
+t('Programming: chapter price edited, term hidden', o.chapters.map(c => c.price).join() === '60,250' && o.term === null && buy(W3.S1, { grade: PROG, item_type: 'term', term: 1 }).ok === false, o);
+
+// --- a teacher of the subject
+setStudent(api3, TPHONE, { teacher_scope: 'science' });
+l = as3(W3.T, { action: 'admin_package_list' });
+t('a Science teacher sees the Science grades only', l.ok && l.role === 'teacher' && l.grades.map(g => g.grade).every(g => /^science/.test(g)) && l.grades.length === 2 && l.builtin.every(x => /^science/.test(x.grade)), l);
+const tc = p => as3(W3.T, Object.assign({ action: 'admin_subcard_save', grade: SCI }, p));
+t('...edits a built-in card of the subject, on sale at once, without touching the payment text', tc({ key: 'y1', price: 650, pay_info: 'Teacher number' }).ok && opts(W3.S1).year.price === 650 && opts(W3.S1).year.pay_info === 'Year pay');
+t('...but no Programming card', as3(W3.T, { action: 'admin_subcard_save', grade: PROG, key: 'ch1', price: 1 }).ok === false);
+const tsave = p => as3(W3.T, Object.assign({ action: 'admin_package_save', name: 'Mine', grade: SCI, price: 50, lessons: [L('1-lesson-1')], pay_info: 'Teacher number' }, p));
+r = tsave();
+t('...makes a card, with the owner payment text', r.ok && r.package.pay_info === '' && opts(W3.S2).packages[0].pay_info === 'Pay to 0100', r);
+own3({ action: 'admin_package_save', id: r.package.id, name: 'Mine', grade: SCI, price: 50, lessons: [L('1-lesson-1')], pay_info: 'Owner text' });
+t('...and cannot change what the owner set there', tsave({ id: r.package.id }).package.pay_info === 'Owner text');
+const progPkg = own3({ action: 'admin_package_save', name: 'P', grade: PROG, price: 10, lessons: [PROG + '/*'] }).package.id;
+t('...cannot see, edit or remove a Programming package', !as3(W3.T, { action: 'admin_package_list' }).packages.some(p => p.id === progPkg) && tsave({ id: progPkg }).ok === false && as3(W3.T, { action: 'admin_package_remove', id: progPkg }).ok === false && tsave({ grade: PROG, lessons: [PROG + '/*'] }).ok === false);
+t('the owner can remove what a teacher made', own3({ action: 'admin_package_remove', id: r.package.id }).ok);
+
+// --- changing what a built-in card opens
+r = tsave({ name: 'Year, changed', replaces: 'y1', section: 'featured', lessons: [L('2-lesson-1')] });
+o = opts(W3.S2);
+t('a card that replaces a built-in one hides it and keeps its payment text', r.ok && o.year === null && o.packages.some(p => p.name === 'Year, changed' && p.pay_info === 'Year pay' && p.section === 'featured'), o);
 // --- without Packages.gs
 const W2 = makeWorld();
 t('without Packages.gs: no packages and no crash', W2.post(Object.assign({ action: 'get_subscription_options', grade: SCI }, W2.S1)).packages.length === 0 && W2.post(Object.assign({ action: 'admin_package_list' }, W2.owner)).ok === false);

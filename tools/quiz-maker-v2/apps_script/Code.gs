@@ -1369,6 +1369,7 @@ function doPost(e) {
 
   _lessonTagsCache = null;   // per-request cache — see _lessonTagsMap
   _packagesCache = null;     // same, for the owner's packages (Packages.gs)
+  _subCardsCache = null;
 
   var attOut = att_route_(e, payload);   // AttendanceAll.gs: att_* actions + the attendance bot webhook (?att_tg=); null for everything else
   if (attOut) return attOut;
@@ -1427,13 +1428,15 @@ function doPost(e) {
         return _json(payload.action === "admin_revenue_report" ? admin_revenue_report(payload)
           : payload.action === "admin_revenue_set_price" ? admin_revenue_set_price(payload) : admin_revenue_fill_old(payload));
 
-      // Packages the owner makes (Packages.gs, owner only).
+      // Subscription cards (Packages.gs: the owner, or a teacher inside their subjects).
       case "admin_package_list":
       case "admin_package_save":
       case "admin_package_remove":
+      case "admin_subcard_save":
         if (typeof admin_package_list !== "function") throw new Error("Not implemented yet: " + payload.action);
         return _json(payload.action === "admin_package_list" ? admin_package_list(payload)
-          : payload.action === "admin_package_save" ? admin_package_save(payload) : admin_package_remove(payload));
+          : payload.action === "admin_package_save" ? admin_package_save(payload)
+          : payload.action === "admin_subcard_save" ? admin_subcard_save(payload) : admin_package_remove(payload));
 
       // Phase 2.5 F: a teacher's own read-only revenue page (dashboard/my-revenue.html), filtered to his subjects.
       case "teacher_revenue_report":
@@ -2436,6 +2439,7 @@ var GRADE_COURSES = {
   "science/secondary/grade-1-secondary": "Senior 1 Science",
 };
 var _packagesCache = null;   // reset at the top of every doPost; filled by pkg_rows_ (Packages.gs)
+var _subCardsCache = null;   // same, for the built-in cards' overrides (pkg_cardRows_)
 
 // -- Science packages (owner, 2026-12-04): a chapter, the half-year revision, or the full year.
 // No LessonTags rows here: the chapter comes from the folder name ("chapter-2-lesson-3"), and
@@ -2909,13 +2913,18 @@ function _paymentInfoLines(row) {
          "\n\ud83d\udcb0 Should have paid: " + _esc(i.due || "no price set");
 }
 
+// A built-in card as it is sold now (Packages.gs keeps the edits); without that file, the default.
+function _builtinCard(ss, base, key, price) {
+  return typeof pkg_builtin_ === "function" ? pkg_builtin_(ss, base, key, price) : { name: "", price: price, pay_info: "", state: "on" };
+}
+
 // Every science package of this grade with this student's state, keyed by tag ("ch1", "t1", "y1").
 // A package can be bought whether or not its lessons have videos yet (owner, 2026-12-04).
 // "soon" = no payment text is set (Script Property PAY_INSTRUCTIONS_SCIENCE), so there is nowhere to pay.
 function _sciencePackages(ss, base, phone) {
   var held = phone ? _heldSubscriptionScopes(ss, phone) : {};
   var pending = phone ? _pendingSubscriptionScopes(ss, phone) : {};
-  var payable = !!_payInfoProp("PAY_INSTRUCTIONS_SCIENCE");
+  var payText = _payInfoProp("PAY_INSTRUCTIONS_SCIENCE");
   var tags = {}, chapters = {};
   var sheet = ss.getSheetByName("Videos");
   if (sheet && sheet.getLastRow() >= 2) {
@@ -2934,9 +2943,11 @@ function _sciencePackages(ss, base, phone) {
     // A chapter counts as covered by the half-year revision only while it has no newer lesson.
     var covered = kind !== "y" && (held[base + "#y1"] || (kind === "ch" && held[base + "#t1"] &&
       SCIENCE_PACKAGES[base].half[n] && inside.every(function (l) { return tags[l].term === 1; })));
-    out[tag] = { kind: kind, n: n, lessons: inside.length, price: SCIENCE_PRICE_EGP[kind],
+    var sold = _builtinCard(ss, base, tag, SCIENCE_PRICE_EGP[kind]);
+    out[tag] = { kind: kind, n: n, lessons: inside.length, price: sold.price, name: sold.name, pay_info: sold.pay_info,
+                 on: sold.state === "on",
                  state: held[scope] ? "owned" : covered ? "covered" : pending[scope] ? "pending" :
-                        payable ? "available" : "soon" };
+                        sold.pay_info || payText ? "available" : "soon" };
   };
   Object.keys(chapters).map(Number).sort(function (a, b) { return a - b; }).forEach(function (n) { add("ch", n); });
   add("t", 1);
@@ -3022,10 +3033,13 @@ function handleGetSubscriptionOptions(payload) {
   var phone = _subscriberPhone(payload, session);
   if (SCIENCE_PACKAGES.hasOwnProperty(base)) {
     var packs = _sciencePackages(ss, base, phone);
-    var card = function (k) { return { lessons: packs[k].lessons, price: packs[k].price, state: packs[k].state }; };
+    var card = function (k) {         // null = hidden or removed on the packages page
+      var p = packs[k];
+      return p.on ? { lessons: p.lessons, price: p.price, state: p.state, name: p.name, pay_info: p.pay_info } : null;
+    };
     return { ok: true, grade: base, signed_in: true, viewer: session, year_end: _gradeYearEnd(suffix),
              pay_info: _payInfoProp("PAY_INSTRUCTIONS_SCIENCE"),
-             chapters: Object.keys(packs).filter(function (k) { return packs[k].kind === "ch"; })
+             chapters: Object.keys(packs).filter(function (k) { return packs[k].kind === "ch" && packs[k].on; })
                .map(function (k) { var c = card(k); c.chapter = packs[k].n; return c; }),
              half: card("t1"), year: card("y1"), packages: _packageCards(ss, base, phone) };
   }
@@ -3041,12 +3055,14 @@ function handleGetSubscriptionOptions(payload) {
     else if (held[base + "#t" + ch.term]) state = "covered_by_term";
     else if (pending[base + "#ch" + ch.chapter]) state = "pending";
     if (ch.term === current) termLessons += ch.lessons;
-    return { chapter: ch.chapter, term: ch.term, lessons: ch.lessons, price: CHAPTER_PRICE_EGP, state: state };
-  });
-  var term = null;
-  if (termLessons > 0) {
+    var sold = _builtinCard(ss, base, "ch" + ch.chapter, CHAPTER_PRICE_EGP);
+    return sold.state !== "on" ? null
+      : { chapter: ch.chapter, term: ch.term, lessons: ch.lessons, price: sold.price, state: state, name: sold.name, pay_info: sold.pay_info };
+  }).filter(Boolean);
+  var term = null, termCard = _builtinCard(ss, base, "t" + current, TERM_PRICE_EGP);
+  if (termLessons > 0 && termCard.state === "on") {
     var tState = held[base + "#t" + current] ? "owned" : (pending[base + "#t" + current] ? "pending" : "available");
-    term = { term: current, lessons: termLessons, price: TERM_PRICE_EGP, state: tState };
+    term = { term: current, lessons: termLessons, price: termCard.price, state: tState, name: termCard.name, pay_info: termCard.pay_info };
   }
   return { ok: true, grade: base.split("/").pop(), signed_in: session === "student" || session === "admin",
            viewer: session === "admin" ? "admin" : (session === "student" ? "student" : "guest"),
@@ -3082,6 +3098,16 @@ function handleRequestSubscription(payload) {
     var chapters = science ? [] : _gradeChapters(ss, base);
     var held = science ? {} : _heldSubscriptionScopes(ss, phone);
     var price = science ? SCIENCE_PRICE_EGP[kind] : kind === "ch" ? CHAPTER_PRICE_EGP : TERM_PRICE_EGP;
+    if (kind !== "p") {
+      var sold = _builtinCard(ss, base, kind + n, price);
+      if (sold.state !== "on") throw new Error("الاشتراك ده اتقفل. حدّث الصفحة، ولو حوّلت بالفعل كلّم المعلم.");
+      // `seen_price` (the price on the student's card) is only compared, never used.
+      var seen = payload.seen_price;
+      if (seen !== undefined && seen !== null && seen !== "" && Number(seen) !== sold.price) {
+        throw new Error("سعر الاشتراك بقى " + sold.price + " جنيه. حدّث الصفحة، ولو حوّلت بالفعل كلّم المعلم.");
+      }
+      price = sold.price;
+    }
     if (kind === "p") {
       if (typeof pkg_forSale_ !== "function") throw new Error("That package isn't available yet.");
       price = pkg_forSale_(ss, base, n, phone, payload.seen_price).price;
@@ -8373,8 +8399,9 @@ var P4_ACTIONS = (function () {
   add("p4_admin_set_teacher p4_admin_list_teachers p4_admin_set_group_owner p4_admin_tg_unlink p4_admin_list_edit_log p4_admin_teacher_stats", { rule: "O", needs: [] });
   // Revenue page (Revenue.gs, Nov 2026): owner only
   add("admin_revenue_report admin_revenue_set_price admin_revenue_fill_old", { rule: "O", needs: [] });
-  // Packages (Packages.gs, Dec 2026): owner only
-  add("admin_package_list admin_package_save admin_package_remove", { rule: "O", needs: [] });
+  // Subscription cards (Packages.gs, Dec 2026): the owner, or a teacher (never an assistant); the handlers keep a
+  // teacher to the grades of their own subjects and never let one change a payment text
+  add("admin_package_list admin_package_save admin_package_remove admin_subcard_save", { rule: "T", needs: [], ses: true });
   // Phase 2.5 F: the teacher's own revenue page, read only; the handler keeps only his subjects (assistants: never)
   add("teacher_revenue_report", { rule: "T", needs: [], ses: true });
   // New teacher-side actions

@@ -764,25 +764,41 @@
     },
     {
       "action": "admin_package_list",
-      "rule": "O",
+      "rule": "T",
       "needs": [],
-      "via": [],
+      "via": [
+        "ses"
+      ],
       "filter": null,
       "fields": {}
     },
     {
       "action": "admin_package_save",
-      "rule": "O",
+      "rule": "T",
       "needs": [],
-      "via": [],
+      "via": [
+        "ses"
+      ],
       "filter": null,
       "fields": {}
     },
     {
       "action": "admin_package_remove",
-      "rule": "O",
+      "rule": "T",
       "needs": [],
-      "via": [],
+      "via": [
+        "ses"
+      ],
+      "filter": null,
+      "fields": {}
+    },
+    {
+      "action": "admin_subcard_save",
+      "rule": "T",
+      "needs": [],
+      "via": [
+        "ses"
+      ],
       "filter": null,
       "fields": {}
     },
