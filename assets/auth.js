@@ -440,6 +440,12 @@
     });
   }
 
+  function adminSetStudentStatus(session, target, status) {
+    var missing = requireSession(session);
+    if (missing) return missing;
+    return postToDrive({ action: "admin_set_student_status", student_id: session.phone, session_token: session.session_token, target: target, status: status });
+  }
+
   function adminGetAll(session) {
     var missing = requireSession(session);
     if (missing) return missing;
@@ -1671,6 +1677,7 @@
     siteVersion: SITE_VERSION,
     getMyResults: getMyResults,
     adminGetAll: adminGetAll,
+    adminSetStudentStatus: adminSetStudentStatus,
     // Phone helpers, exposed so other pages (and tests) use the same rules.
     normalizeDigits: normalizeDigits,
     canonicalPhone: canonicalPhone,
