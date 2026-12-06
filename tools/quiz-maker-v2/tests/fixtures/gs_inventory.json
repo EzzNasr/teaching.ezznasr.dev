@@ -10,7 +10,7 @@
   "tools/quiz-maker-v2/apps_script/Requirements.gs",
   "tools/quiz-maker-v2/apps_script/Revenue.gs"
  ],
- "count": 1142,
+ "count": 1145,
  "items": {
   "ATTACH_LIST_HEADERS": {
    "kind": "var",
@@ -927,6 +927,11 @@
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
    "hash": "f18f61a24339d2f4"
   },
+  "TG_SUBJECT_BOTS": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "bbfe3a1892fa35f0"
+  },
   "TIME_COLS": {
    "kind": "var",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
@@ -1540,7 +1545,7 @@
   "_notifyAdmin": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "313e8fff351653a7"
+   "hash": "2c938dcfb94e0767"
   },
   "_notifyQuiz": {
    "kind": "function",
@@ -2250,12 +2255,17 @@
   "_tgAdminIds": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "517186113f6cd538"
+   "hash": "dc7b04a3155c8f7a"
+  },
+  "_tgBotKeyFor_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "ed3b6a5b972daa48"
   },
   "_tgCall": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "bb275fe367025e85"
+   "hash": "af78411183c36018"
   },
   "_tidyOne": {
    "kind": "function",
@@ -4065,7 +4075,7 @@
   "handleTelegramUpdate": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "90d985fe3d6165a8"
+   "hash": "c02e5901fad45544"
   },
   "handleUpdateProfile": {
    "kind": "function",
@@ -5711,6 +5721,11 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
    "hash": "12f9c90c4df5ea04"
+  },
+  "tg_setSubjectWebhooks": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "65430bf893c045df"
   },
   "tidySheets": {
    "kind": "function",
