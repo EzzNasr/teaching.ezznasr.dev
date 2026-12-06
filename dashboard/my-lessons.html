@@ -30,6 +30,13 @@
   .l-crumbs .sep{ color:var(--ink-dim); }
   .l-card{ border:1px solid var(--line); border-radius:14px; background:var(--panel); box-shadow:var(--shadow); padding:16px 18px; margin:0 0 16px; min-width:0; }
   .l-card h2{ margin:0 0 4px; font-size:17px; }
+  .l-fold{ all:unset; box-sizing:border-box; display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; cursor:pointer; }
+  .l-fold:focus-visible{ outline:2px solid var(--accent,#14b8a6); outline-offset:4px; border-radius:6px; }
+  .l-fold::after{ content:"BE"; font-size:14px; opacity:.6; transition:transform .15s; }
+  .l-folded .l-fold::after{ transform:rotate(90deg); }
+  [dir=rtl] .l-folded .l-fold::after, html[lang=ar] .l-folded .l-fold::after{ transform:rotate(-90deg); }
+  .l-card.l-folded > :not(h2){ display:none; }
+  .l-card.l-folded h2{ margin:0; }
   .l-card .sub{ margin:0 0 12px; font-size:13px; color:var(--ink-dim); line-height:1.7; }
   .l-list{ list-style:none; margin:0; padding:0; }
   .l-row{ display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; padding:11px 0; border-bottom:1px dashed var(--line); }
@@ -228,6 +235,23 @@
   }
   function videoOf(lesson, slot) { return S.videos.filter(function (v) { return v.lesson === lesson && v.slot === slot; })[0] || null; }
 
+  // Any card folds from its title. Which cards are folded is remembered on this device (localStorage "ml-folded").
+  function folded() { try { return JSON.parse(localStorage.getItem("ml-folded") || "{}") || {}; } catch (e) { return {}; } }
+  function fold(card, id) {
+    var h = card.querySelector("h2"); if (!h) return card;
+    var b = el("button", { type: "button", class: "l-fold" });
+    while (h.firstChild) b.appendChild(h.firstChild);
+    h.appendChild(b);
+    function set(f) { card.classList.toggle("l-folded", f); b.setAttribute("aria-expanded", f ? "false" : "true"); }
+    set(!!folded()[id]);
+    b.addEventListener("click", function () {
+      var f = !card.classList.contains("l-folded"), all = folded(); set(f);
+      if (f) all[id] = 1; else delete all[id];
+      try { localStorage.setItem("ml-folded", JSON.stringify(all)); } catch (e) {}
+    });
+    return card;
+  }
+
   // ---------- the list of lessons (#/) ----------
   function crumbs(list) {
     var nav = el("nav", { class: "l-crumbs", "aria-label": "مكانك" });
@@ -250,7 +274,7 @@
           el("span", { class: "l-chip" + (n ? " ok" : ""), text: tr("{0} من 3 فيديو", [n]) })
         ]);
       });
-      out.push(el("section", { class: "l-card ml-course" }, [el("h2", {}, [data(courseName(c))]), el("ul", { class: "l-list" }, rows)]));
+      out.push(fold(el("section", { class: "l-card ml-course" }, [el("h2", {}, [data(courseName(c))]), el("ul", { class: "l-list" }, rows)]), "course:" + c));
     });
     out.push(el("p", { class: "l-note", text: "أسامي الدروس وترتيبها ثابتة؛ لو محتاج درس جديد أو اسم مختلف كلّم صاحب الموقع." }));
     return out;
@@ -267,11 +291,11 @@
     partsOf(key).then(function (parts) {
       if (!holder.isConnected) return;
       clear(holder);
-      holder.appendChild(videosCard(key, parts));
-      if (parts.quiz) holder.appendChild(quizCard(key));
+      holder.appendChild(fold(videosCard(key, parts), "videos"));
+      if (parts.quiz) holder.appendChild(fold(quizCard(key), "quiz"));
       else holder.appendChild(el("section", { class: "l-card", id: "ml-noquiz" }, [el("h2", { text: "أسئلة الكويز" }),
         el("p", { class: "sub", text: "الدرس ده من غير كويز (صاحب الموقع حدد كده). لو محتاج كويز هنا كلّمه." })]));
-      holder.appendChild(filesCard(key, parts));
+      holder.appendChild(fold(filesCard(key, parts), "files"));
     });
     return out;
   }
