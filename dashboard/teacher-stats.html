@@ -83,6 +83,7 @@
 <footer><div class="wrap"><p class="footer-note"><span class="brand-foot" translate="no">Handasa · هندسة · by Eng. EzzNasr ·</span> teaching.ezznasr.dev/dashboard/teacher-stats</p></div></footer>
 
 <script src="/assets/staff-guard.js"></script>
+<script src="/assets/biz-nav.js" defer></script>
 <script>
 (function () {
   "use strict";
@@ -224,7 +225,8 @@
     if ((d.teachers || []).length) tCard.appendChild(table("s-teachers", T_COLS, d.teachers, function (b) { return b.shared_subject ? "shared subject" : ""; }));
     else tCard.appendChild(el("div", { class: "s-state", text: "No teachers yet." }));
     root.appendChild(tCard);
-    var sCard = el("section", { class: "s-card" }, [el("h2", { text: "Subjects" })]);
+    var sCard = el("section", { class: "s-card", id: "subjects" }, [el("h2", { text: "Subjects" })]);
+    if (location.hash === "#subjects") setTimeout(function () { sCard.scrollIntoView({ block: "start" }); }, 0);
     sCard.appendChild(table("s-subjects", S_COLS, d.subjects || [], function (b) { return b.shared_subject ? "shared subject" : ""; }));
     root.appendChild(sCard);
     if (d.currency_note) root.appendChild(el("p", { class: "s-foot", id: "s-note", text: String(d.currency_note) }));
