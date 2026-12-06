@@ -332,8 +332,9 @@ function _json(obj) {
 function _notifyAdmin(text, paymentId) {
   try {
     var p = _props();
-    var token = p.getProperty("TELEGRAM_BOT_TOKEN");
-    var chat = p.getProperty("TELEGRAM_ADMIN_CHAT_ID");
+    var botKey = _tgBotKeyFor_(paymentId);   // "" = main bot (unchanged); else the subject's own payments bot
+    var token = botKey ? p.getProperty("TELEGRAM_BOT_TOKEN_" + botKey.toUpperCase()) : p.getProperty("TELEGRAM_BOT_TOKEN");
+    var chat = _tgAdminIds(botKey).join(",");
     if (!token || !chat) return;
     var body = { text: String(text).slice(0, 3500), parse_mode: "HTML", disable_web_page_preview: true };
     if (paymentId) {
@@ -343,10 +344,10 @@ function _notifyAdmin(text, paymentId) {
         { text: "\ud83c\udf81 Free access", callback_data: "fr:" + paymentId },
       ]] };
     }
-    _tgAdminIds().forEach(function (id) {
+    _tgAdminIds(botKey).forEach(function (id) {
       try {
         body.chat_id = id;
-        _tgCall("sendMessage", body);
+        _tgCall("sendMessage", body, botKey);
       } catch (err) {
         console.error("notifyAdmin failed for " + id + ": " + err);
       }
@@ -487,17 +488,50 @@ function handleCheckSession(payload) {
   return { ok: true, valid: st === "student" || st === "admin", state: st };
 }
 
-function _tgAdminIds() {
-  return String(_props().getProperty("TELEGRAM_ADMIN_CHAT_ID") || "")
+// Per-subject payment bots. Script Properties (all optional; missing = the main bot is used, as before):
+//   TELEGRAM_BOT_TOKEN_PROGRAMMING / _MATH / _SCIENCE   token of that subject's payments bot
+//   TELEGRAM_ADMIN_CHAT_ID_<SUBJECT>                    who gets that bot's messages (default: TELEGRAM_ADMIN_CHAT_ID)
+// Each bot's webhook URL is the main one plus &bot=programming|math|science.
+var TG_SUBJECT_BOTS = ["programming", "math", "science"];
+
+function _tgBotKeyFor_(paymentId) {
+  try {
+    if (!paymentId || typeof p4tg_payment_ !== "function") return "";
+    var pay = p4tg_payment_(String(paymentId));
+    var s = pay && typeof p4_subjectOf === "function" ? p4_subjectOf(pay.scope) : "";
+    return s && TG_SUBJECT_BOTS.indexOf(s) !== -1 && _props().getProperty("TELEGRAM_BOT_TOKEN_" + s.toUpperCase()) ? s : "";
+  } catch (e) { return ""; }
+}
+
+function _tgAdminIds(botKey) {
+  var v = botKey ? _props().getProperty("TELEGRAM_ADMIN_CHAT_ID_" + String(botKey).toUpperCase()) : "";
+  return String(v || _props().getProperty("TELEGRAM_ADMIN_CHAT_ID") || "")
     .split(",").map(function (x) { return x.trim(); }).filter(Boolean);
 }
 
-function _tgCall(method, body) {
-  var token = _props().getProperty("TELEGRAM_BOT_TOKEN");
+function _tgCall(method, body, botKey) {
+  var token = botKey && TG_SUBJECT_BOTS.indexOf(botKey) !== -1
+    ? _props().getProperty("TELEGRAM_BOT_TOKEN_" + botKey.toUpperCase())
+    : _props().getProperty("TELEGRAM_BOT_TOKEN");
   return UrlFetchApp.fetch("https://api.telegram.org/bot" + token + "/" + method, {
     method: "post", contentType: "application/json",
     payload: JSON.stringify(body), muteHttpExceptions: true,
   });
+}
+
+/** Run once from the Apps Script editor after adding the TELEGRAM_BOT_TOKEN_* properties: points every subject bot
+ *  at this web app (&bot=<subject>). Tokens never leave the script. Returns/logs one line per bot. */
+function tg_setSubjectWebhooks() {
+  var secret = _props().getProperty("TELEGRAM_WEBHOOK_SECRET");
+  if (!secret) throw new Error("TELEGRAM_WEBHOOK_SECRET is not set");
+  var base = _props().getProperty("ATT_WEBAPP_URL") || ScriptApp.getService().getUrl();
+  var out = TG_SUBJECT_BOTS.map(function (k) {
+    if (!_props().getProperty("TELEGRAM_BOT_TOKEN_" + k.toUpperCase())) return k + ": token missing";
+    var r = _tgCall("setWebhook", { url: base + "?tg=" + encodeURIComponent(secret) + "&bot=" + k, allowed_updates: ["callback_query"], drop_pending_updates: true }, k);
+    return k + ": " + r.getContentText();
+  });
+  Logger.log(out.join("\n"));
+  return out;
 }
 
 // Telegram webhook entry: a tap on Approve / Reject. Two checks before anything
@@ -508,7 +542,8 @@ function handleTelegramUpdate(e, update) {
   try {
     var secret = _props().getProperty("TELEGRAM_WEBHOOK_SECRET");
     if (!secret || !e || !e.parameter || e.parameter.tg !== secret) return _json({ ok: true });
-    if (typeof p4_tg_handleUpdate === "function" && p4_tg_handleUpdate(update)) return _json({ ok: true });   // P4/S6: teacher /start links and teacher-chat taps
+    var botKey = e.parameter.bot && TG_SUBJECT_BOTS.indexOf(String(e.parameter.bot)) !== -1 ? String(e.parameter.bot) : "";   // which subject bot this webhook belongs to
+    if (!botKey && typeof p4_tg_handleUpdate === "function" && p4_tg_handleUpdate(update)) return _json({ ok: true });   // P4/S6: teacher /start links and teacher-chat taps (main bot only)
     var cq = update && update.callback_query;
     if (!cq || !cq.from || !cq.data) return _json({ ok: true });
 
@@ -518,13 +553,14 @@ function handleTelegramUpdate(e, update) {
     if (!m) return _json({ ok: true });
     var isAtt = m[1] === "ad" || m[1] === "dd";
     var isFu = m[1] === "fu";   // FU2:
-    var adminIds = isAtt ? attt_adminIds_() : _tgAdminIds();
-    var call = isAtt ? attt_call_ : _tgCall;
+    if (botKey && (isAtt || isFu)) return _json({ ok: true });   // subject bots only carry payment buttons
+    var adminIds = isAtt ? attt_adminIds_() : _tgAdminIds(botKey);
+    var call = isAtt ? attt_call_ : function (method, body) { return _tgCall(method, body, botKey); };
     if (adminIds.indexOf(String(cq.from.id)) === -1) return _json({ ok: true });
 
     // Apps Script answers a POST with a redirect, which Telegram counts as a failure and
     // RETRIES. Each update_id is handled once; retries are ignored.
-    var seenKey = "tgu:" + update.update_id, cache = CacheService.getScriptCache();
+    var seenKey = "tgu:" + botKey + ":" + update.update_id, cache = CacheService.getScriptCache();
     if (cache.get(seenKey)) return _json({ ok: true });
     cache.put(seenKey, "1", 21600);
     var approve = m[1] === "ap" || m[1] === "ad" || m[1] === "fr";
