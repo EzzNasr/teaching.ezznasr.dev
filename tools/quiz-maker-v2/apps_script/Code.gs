@@ -10637,7 +10637,7 @@ function p4s_compute_() {
 
   // ---- one bulk read per sheet (null = unreadable)
   var S = {
-    payments: p4s_read_(ss, "Payments", ["status", "scope"], ["note", "created_at", "decided_at", "phone"]),
+    payments: p4s_read_(ss, "Payments", ["status", "scope"], ["note", "created_at", "decided_at", "phone", "amount"]),
     videos: p4s_read_(ss, "Videos", ["lesson", "embed_url"]),
     lessons: p4s_read_(ss, "Lessons", ["lesson", "locked"]),
     quizzes: p4s_read_(ss, "Quizzes", ["lesson", "locked"]),
@@ -10667,6 +10667,9 @@ function p4s_compute_() {
       var subj = p4s_subject_(P.scope[i]), b = acc[subj], st = String(P.status[i]).trim().toLowerCase();
       var m = _subscriptionNotePrice(P.scope[i], P.note[i]);
       var amount = m ? m.amount : null, cur = m ? m.currency : "";
+      // A per-lesson payment keeps its price in the Payments "amount" column (Revenue.gs stamps it); same rule as the revenue page.
+      var typed = P.amount ? Number(String(P.amount[i] == null ? "" : P.amount[i]).replace(/[^0-9.]/g, "")) : NaN;
+      if (isFinite(typed) && typed > 0) { amount = typed; cur = "EGP"; }
       if (st === "approved") {
         b.payments.approved++;
         if (amount === null) b.payments.unpriced++;
