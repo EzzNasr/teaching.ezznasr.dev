@@ -30,6 +30,19 @@
   .l-crumbs .sep{ color:var(--ink-dim); }
   .l-card{ border:1px solid var(--line); border-radius:14px; background:var(--panel); box-shadow:var(--shadow); padding:16px 18px; margin:0 0 16px; min-width:0; }
   .l-card h2{ margin:0 0 4px; font-size:17px; }
+  .l-fold{ all:unset; box-sizing:border-box; display:flex; align-items:center; gap:8px 12px; flex-wrap:wrap; width:100%; cursor:pointer; padding:6px 8px; margin:-6px -8px; border-radius:10px; }
+  .l-fold:hover{ background:color-mix(in srgb, var(--ink) 6%, transparent); }
+  .l-fold:focus-visible{ outline:2px solid var(--accent,#14b8a6); outline-offset:2px; }
+  .l-fold-n{ font:600 12px var(--mono); padding:2px 9px; border-radius:999px; background:color-mix(in srgb, var(--ink) 10%, transparent); color:var(--ink-dim); white-space:nowrap; }
+  .l-fold-hint{ margin-inline-start:auto; font:600 12px var(--mono); color:var(--ink-dim); white-space:nowrap; }
+  .l-chev{ width:9px; height:9px; border-inline-end:2px solid var(--ink-dim); border-bottom:2px solid var(--ink-dim); transform:rotate(45deg); margin:-3px 4px 0; transition:transform .15s; }
+  .l-folded > h2 .l-chev, .l-folded > h3 .l-chev{ transform:rotate(-45deg); margin:0 4px; }
+  [dir=rtl] .l-folded > h2 .l-chev, [dir=rtl] .l-folded > h3 .l-chev{ transform:rotate(135deg); }
+  .l-card.l-folded > :not(h2), .l-sec.l-folded > :not(h3){ display:none; }
+  .l-card.l-folded h2, .l-sec.l-folded h3{ margin:0; }
+  .l-sec{ margin:10px 0 4px; padding:8px 10px 2px; border:1px solid var(--line); border-radius:12px; }
+  .l-sec h3{ margin:0 0 4px; font-size:14.5px; }
+  .l-sec.l-folded{ padding-bottom:8px; }
   .l-card .sub{ margin:0 0 12px; font-size:13px; color:var(--ink-dim); line-height:1.7; }
   .l-list{ list-style:none; margin:0; padding:0; }
   .l-row{ display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; padding:11px 0; border-bottom:1px dashed var(--line); }
@@ -68,6 +81,9 @@
   .l-bulk[hidden]{ display:none; }
   .l-bulk details{ margin:0 0 10px; }
   .l-bulk summary{ cursor:pointer; font-weight:800; }
+  .l-qfold{ margin-top:14px; }
+  .l-qfold > summary{ cursor:pointer; font-weight:800; padding:10px 12px; border:1px solid var(--line); border-radius:10px; margin-bottom:10px; }
+  .l-qfold[open] > summary{ margin-bottom:12px; }
   .l-bulk pre{ direction:ltr; text-align:left; white-space:pre-wrap; overflow-wrap:anywhere; font:12.5px/1.6 var(--mono); background:var(--panel-soft,var(--bg)); border:1px solid var(--line); border-radius:10px; padding:10px 12px; max-height:340px; overflow:auto; margin:8px 0; }
   .l-bulk textarea{ width:100%; min-height:180px; box-sizing:border-box; direction:ltr; text-align:left; font:13.5px/1.6 var(--mono); padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--bg); color:var(--ink); resize:vertical; }
   .l-sec{ border-top:1px dashed var(--line); padding:12px 0 4px; margin-top:6px; }
@@ -115,6 +131,7 @@
 <footer><div class="wrap"><p class="footer-note"><span class="brand-foot" translate="no">Handasa · هندسة · by Eng. EzzNasr ·</span> teaching.ezznasr.dev/dashboard/my-lessons</p></div></footer>
 
 <script src="/assets/staff-guard.js"></script>
+<script src="/assets/biz-nav.js?v=6" defer></script>
 <script>
 (function () {
   "use strict";
@@ -224,6 +241,36 @@
   }
   function videoOf(lesson, slot) { return S.videos.filter(function (v) { return v.lesson === lesson && v.slot === slot; })[0] || null; }
 
+  // Anything with a title folds when the title is pressed. The title row shows a chevron, "press to fold / unfold"
+  // and how many things sit inside. Which ones are folded is remembered on this device (localStorage "ml-folded").
+  function folded() { try { return JSON.parse(localStorage.getItem("ml-folded") || "{}") || {}; } catch (e) { return {}; } }
+  function foldBar(head, box, id, countFn) {
+    var b = el("button", { type: "button", class: "l-fold" });
+    while (head.firstChild) b.appendChild(head.firstChild);
+    var n = el("span", { class: "l-fold-n" }), hint = el("span", { class: "l-fold-hint" });
+    b.appendChild(n); b.appendChild(hint); b.appendChild(el("span", { class: "l-chev", "aria-hidden": "true" }));
+    head.appendChild(b);
+    function set(f) {
+      box.classList.toggle("l-folded", f); b.setAttribute("aria-expanded", f ? "false" : "true");
+      var c = countFn ? countFn() : null;
+      n.textContent = c ? c : ""; n.hidden = !c;
+      hint.textContent = f ? tr("اضغط للفتح") : tr("اضغط للطي");
+    }
+    set(!!folded()[id]);
+    b.addEventListener("click", function () {
+      var f = !box.classList.contains("l-folded"), all = folded(); set(f);
+      if (f) all[id] = 1; else delete all[id];
+      try { localStorage.setItem("ml-folded", JSON.stringify(all)); } catch (e) {}
+    });
+    return b;
+  }
+  function fold(card, id, countFn) {
+    var h = card.querySelector("h2"); if (h) foldBar(h, card, id, countFn);
+    return card;
+  }
+  // chapter number from a lesson key: "…/chapter-3-lesson-2-…" -> 3, or 0 when the key has none
+  function chapterNo(key) { var m = /chapter-(\d+)/.exec(String(key).split("/").pop()); return m ? +m[1] : 0; }
+
   // ---------- the list of lessons (#/) ----------
   function crumbs(list) {
     var nav = el("nav", { class: "l-crumbs", "aria-label": "مكانك" });
@@ -239,14 +286,26 @@
     var courses = [];
     lessons.forEach(function (k) { var c = courseOf(k); if (courses.indexOf(c) === -1) courses.push(c); });
     courses.forEach(function (c) {
-      var rows = lessons.filter(function (k) { return courseOf(k) === c; }).map(function (k) {
+      var mine = lessons.filter(function (k) { return courseOf(k) === c; });
+      var row = function (k) {
         var n = SLOTS.filter(function (s) { return videoOf(k, s[0]); }).length;
         return el("li", { class: "l-row" }, [
           el("a", { class: "name", href: "#/lesson/" + encodeURIComponent(k) }, [data(lessonName(k))]),
           el("span", { class: "l-chip" + (n ? " ok" : ""), text: tr("{0} من 3 فيديو", [n]) })
         ]);
+      };
+      var nLessons = function (x) { return tr("{0} درس", [x]); };
+      var groups = {}, order = [];
+      mine.forEach(function (k) { var ch = chapterNo(k); if (!groups[ch]) { groups[ch] = []; order.push(ch); } groups[ch].push(k); });
+      order.sort(function (a, b) { return (a || 999) - (b || 999); });
+      var card = el("section", { class: "l-card ml-course" }, [el("h2", {}, [data(courseName(c))])]);
+      if (order.length === 1 && order[0] === 0) card.appendChild(el("ul", { class: "l-list" }, mine.map(row)));
+      else order.forEach(function (ch) {
+        var sec = el("div", { class: "l-sec" }, [el("h3", { text: ch ? tr("الفصل {0}", [ch]) : tr("دروس تانية") }), el("ul", { class: "l-list" }, groups[ch].map(row))]);
+        foldBar(sec.querySelector("h3"), sec, "sec:" + c + ":" + ch, function () { return nLessons(groups[ch].length); });
+        card.appendChild(sec);
       });
-      out.push(el("section", { class: "l-card ml-course" }, [el("h2", {}, [data(courseName(c))]), el("ul", { class: "l-list" }, rows)]));
+      out.push(fold(card, "course:" + c, function () { return nLessons(mine.length); }));
     });
     out.push(el("p", { class: "l-note", text: "أسامي الدروس وترتيبها ثابتة؛ لو محتاج درس جديد أو اسم مختلف كلّم صاحب الموقع." }));
     return out;
@@ -263,11 +322,11 @@
     partsOf(key).then(function (parts) {
       if (!holder.isConnected) return;
       clear(holder);
-      holder.appendChild(videosCard(key, parts));
-      if (parts.quiz) holder.appendChild(quizCard(key));
+      holder.appendChild(fold(videosCard(key, parts), "videos", function () { return tr("{0} من 3 فيديو", [SLOTS.filter(function (x) { return videoOf(key, x[0]); }).length]); }));
+      if (parts.quiz) holder.appendChild(fold(quizCard(key), "quiz", function () { return tr("{0} سؤال", [document.querySelectorAll("#ml-qlist .l-q").length]); }));
       else holder.appendChild(el("section", { class: "l-card", id: "ml-noquiz" }, [el("h2", { text: "أسئلة الكويز" }),
         el("p", { class: "sub", text: "الدرس ده من غير كويز (صاحب الموقع حدد كده). لو محتاج كويز هنا كلّمه." })]));
-      holder.appendChild(filesCard(key, parts));
+      holder.appendChild(fold(filesCard(key, parts), "files", function () { return tr("{0} ملف", [document.querySelectorAll("#ml-files .l-file").length]); }));
     });
     return out;
   }
@@ -319,16 +378,20 @@
     var bulkBtn = el("button", { class: "l-btn ghost", type: "button", id: "ml-bulk-open", "aria-expanded": "false", text: "+ لصق مجموعة أسئلة" });
     var save = el("button", { class: "l-btn", type: "button", id: "ml-save-quiz", text: "احفظ الأسئلة" });
     [addMcq, addTf, bulkBtn, save].forEach(function (b) { b.disabled = true; });
-    card.appendChild(list);
+    // the add and save buttons come first, the questions after them in a list that folds up
     card.appendChild(el("div", { class: "l-actions" }, [addMcq, addTf, bulkBtn, save, msg]));
-    var bulk = bulkPanel(key, function (items) { quiz.questions = quiz.questions.concat(items); draw(); });
+    var bulk = bulkPanel(key, function (items) { quiz.questions = quiz.questions.concat(items); fold.open = true; draw(); });
     card.appendChild(bulk);
+    var foldTitle = el("span", { text: "الأسئلة" });
+    var fold = el("details", { class: "l-qfold", id: "ml-qfold", open: "" }, [el("summary", {}, [foldTitle]), list]);
+    card.appendChild(fold);
     bulkBtn.addEventListener("click", function () {
       bulk.hidden = !bulk.hidden; bulkBtn.setAttribute("aria-expanded", bulk.hidden ? "false" : "true");
       if (!bulk.hidden) bulk.querySelector("textarea").focus();
     });
 
     function draw() {
+      foldTitle.textContent = tr("الأسئلة ({0})", [quiz.questions.length]);
       clear(list);
       if (!quiz.questions.length) list.appendChild(el("p", { class: "l-state", text: "لسه مفيش أسئلة." }));
       quiz.questions.forEach(function (q, i) { list.appendChild(questionBox(q, i)); });
@@ -405,8 +468,13 @@
       }
       return "";
     }
-    addMcq.addEventListener("click", function () { quiz.questions.push({ type: "mcq", prompt: "", options: ["", ""], correct: [], explain: "" }); draw(); });
-    addTf.addEventListener("click", function () { quiz.questions.push({ type: "truefalse", prompt: "", correct: null, explain: "" }); draw(); });
+    function added() {   // open the list and bring the new question into view
+      fold.open = true; draw();
+      var last = list.lastElementChild; if (!last) return;
+      last.scrollIntoView({ block: "center" }); var t = last.querySelector("textarea"); if (t) t.focus({ preventScroll: true });
+    }
+    addMcq.addEventListener("click", function () { quiz.questions.push({ type: "mcq", prompt: "", options: ["", ""], correct: [], explain: "" }); added(); });
+    addTf.addEventListener("click", function () { quiz.questions.push({ type: "truefalse", prompt: "", correct: null, explain: "" }); added(); });
     save.addEventListener("click", function () {
       var p = problems();
       if (p) { say(msg, p, "err"); return; }
@@ -427,6 +495,7 @@
     });
     api({ action: "admin_get_quiz_content", lesson: key }).then(function (r) {
       quiz = r.quiz && Array.isArray(r.quiz.questions) ? r.quiz : { title: lessonName(key), subject: key.split("/")[0], lesson: key.split("/").pop(), questions: [] };
+      fold.open = quiz.questions.length <= 3;   // a long list starts folded
       draw(); [addMcq, addTf, bulkBtn, save].forEach(function (b) { b.disabled = false; });
     }, function (e) { clear(list).appendChild(el("p", { class: "l-state err", text: e.message })); });
     return card;

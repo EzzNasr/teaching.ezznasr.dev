@@ -107,7 +107,7 @@ const tch = (r, p) => r.teachers.find(x => x.phone === p);
   const m = sub(r, 'math'), e = sub(r, 'english'), p = sub(r, 'programming');
   t('math revenue all_time (250+1000+250, free-text 999 ignored)', eq(m.revenue.all_time, { EGP: 1500 }), JSON.stringify(m.revenue));
   t('math revenue this month / last month / pending', eq(m.revenue.this_month, { EGP: 250 }) && eq(m.revenue.last_month, { EGP: 1000 }) && eq(m.revenue.pending, { EGP: 250 }), JSON.stringify(m.revenue));
-  t('math payments approved 4 / pending 1 / rejected 1 / unpriced 1', eq(m.payments, { approved: 4, pending: 1, rejected: 1, unpriced: 1 }), JSON.stringify(m.payments));
+  t('math payments approved 4 / pending 1 / rejected 1 / unpriced 1', eq(m.payments, { approved: 4, pending: 1, rejected: 1, unpriced: 1, free: 0 }), JSON.stringify(m.payments));
   t('english revenue per currency, never converted', eq(e.revenue.all_time, { EGP: 300, USD: 40 }) && eq(e.revenue.this_month, { EGP: 300 }) && eq(e.revenue.last_month, { USD: 40 }), JSON.stringify(e.revenue));
   t('programming revenue', eq(p.revenue.all_time, { EGP: 250 }) && eq(p.revenue.this_month, { EGP: 250 }) && eq(p.revenue.last_month, {}));
   t('videos count only rows with a link', m.videos === 1 && e.videos === 1 && p.videos === 3, [m.videos, e.videos, p.videos].join());

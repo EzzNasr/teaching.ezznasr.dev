@@ -20,3 +20,6 @@ Older, hand-pasted deploys are recorded in `docs/attendance/decisions.md`.*
 | 2026-12-05 12:04 | 81 | `9389f9d` | 80 | Code, Packages | smoke green |
 | 2026-12-05 12:33 | 82 | `102a6ea` | 81 | Code | smoke green |
 | 2026-12-05 13:14 | 83 | `0a2ac39` | 82 | Code | smoke green |
+| 2026-12-06 16:04 | 84 | `4975737` | 83 | Code | smoke green |
+| 2026-12-06 16:40 | 85 | `a4a7978` | 84 | Revenue.gs | smoke green |
+| 2026-12-06 19:00 | 86 | `d9d66fd` | 85 | Code, Revenue.gs | smoke green |

@@ -10,7 +10,7 @@
   "tools/quiz-maker-v2/apps_script/Requirements.gs",
   "tools/quiz-maker-v2/apps_script/Revenue.gs"
  ],
- "count": 1134,
+ "count": 1142,
  "items": {
   "ATTACH_LIST_HEADERS": {
    "kind": "var",
@@ -585,7 +585,7 @@
   "P4S_CACHE_KEY": {
    "kind": "var",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "692442850265e384"
+   "hash": "992e6e4974958dea"
   },
   "P4S_CACHE_SECONDS": {
    "kind": "var",
@@ -1540,7 +1540,7 @@
   "_notifyAdmin": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "7caa11b255068ce2"
+   "hash": "313e8fff351653a7"
   },
   "_notifyQuiz": {
    "kind": "function",
@@ -1880,7 +1880,7 @@
   "_p3bMarkPaymentsRevoked": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "94cd2ee6129c9e0f"
+   "hash": "7fe0d9f98635c583"
   },
   "_p3bRevokeOne": {
    "kind": "function",
@@ -1955,7 +1955,7 @@
   "_paymentStatuses": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "a51ba12aa5f226ec"
+   "hash": "a39be7c29e764c30"
   },
   "_peekSheet": {
    "kind": "function",
@@ -2327,6 +2327,11 @@
    "file": "tools/quiz-maker-v2/apps_script/Packages.gs",
    "hash": "16086a5b610e03ed"
   },
+  "admin_revenue_by_teacher": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
+   "hash": "54d46f5ceffe9f1a"
+  },
   "admin_revenue_fill_old": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
@@ -2336,6 +2341,11 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
    "hash": "92812e64b12707b7"
+  },
+  "admin_revenue_set_fee": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
+   "hash": "f683fecc045c28f1"
   },
   "admin_revenue_set_price": {
    "kind": "function",
@@ -3315,7 +3325,7 @@
   "doPost": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "c6aa9bcac63140af"
+   "hash": "6cb16e92222f9e68"
   },
   "findPhoneCollisions": {
    "kind": "function",
@@ -3795,12 +3805,12 @@
   "handleAdminAccessOverview": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "0616e0bca8cb4af8"
+   "hash": "5e5a8a4b8b4847e8"
   },
   "handleAdminDecidePayment": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "1e858d94e61c04ca"
+   "hash": "58a51f2f10974c14"
   },
   "handleAdminFollowupOverview": {
    "kind": "function",
@@ -3880,7 +3890,7 @@
   "handleAdminGroupRevokeAccess": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "d262023ace3a9838"
+   "hash": "8b2e91dad3a37a9d"
   },
   "handleAdminGroupRevokeQuizAccess": {
    "kind": "function",
@@ -3920,7 +3930,7 @@
   "handleAdminRevokeAccess": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "09f62144f28add61"
+   "hash": "8569320e83ac2255"
   },
   "handleAdminRevokeQuizAccess": {
    "kind": "function",
@@ -4055,7 +4065,7 @@
   "handleTelegramUpdate": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "e3c2a262dd72a2d5"
+   "hash": "90d985fe3d6165a8"
   },
   "handleUpdateProfile": {
    "kind": "function",
@@ -4740,7 +4750,7 @@
   "p4_tg_notifyPayment": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "7812202c6b6d90a5"
+   "hash": "666de89e14816226"
   },
   "p4_tg_status": {
    "kind": "function",
@@ -4850,7 +4860,7 @@
   "p4s_block_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "d56a4947ee7ae26a"
+   "hash": "48efa6dcca29a58c"
   },
   "p4s_clone_": {
    "kind": "function",
@@ -4860,7 +4870,7 @@
   "p4s_compute_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "076a047d4d68600f"
+   "hash": "36badd24917ab6fd"
   },
   "p4s_date_": {
    "kind": "function",
@@ -4876,6 +4886,11 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
    "hash": "6bf31a88664eaaf7"
+  },
+  "p4s_itemName_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "10cd42aaf73549e2"
   },
   "p4s_merge_": {
    "kind": "function",
@@ -4901,6 +4916,11 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
    "hash": "43157cf1cf515df1"
+  },
+  "p4s_top_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "9b98cf0209140ce5"
   },
   "p4t_appendText_": {
    "kind": "function",
@@ -5130,7 +5150,7 @@
   "p4tg_onCallback_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "6f8b55798cc9619d"
+   "hash": "12fe429533d229ba"
   },
   "p4tg_onMessage_": {
    "kind": "function",
@@ -5592,6 +5612,16 @@
    "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
    "hash": "d7244d5c6e8d2c74"
   },
+  "rev_feeOf_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
+   "hash": "e4a43032c2e076ea"
+  },
+  "rev_fee_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
+   "hash": "1b0dc6038b52a8cc"
+  },
   "rev_flag_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
@@ -5627,6 +5657,11 @@
    "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
    "hash": "00341cfa3fc37b75"
   },
+  "rev_ownerSubjects_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
+   "hash": "6a28ab4e0193f491"
+  },
   "rev_payments_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
@@ -5636,6 +5671,11 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
    "hash": "ce7b19da25d94fdc"
+  },
+  "rev_r2_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
+   "hash": "e3a45beb1b94e3a0"
   },
   "rev_stampLessonPrice_": {
    "kind": "function",
@@ -5670,7 +5710,7 @@
   "teacher_revenue_report": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
-   "hash": "63a9183fd093a942"
+   "hash": "12f9c90c4df5ea04"
   },
   "tidySheets": {
    "kind": "function",

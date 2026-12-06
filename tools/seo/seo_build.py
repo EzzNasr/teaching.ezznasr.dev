@@ -293,6 +293,12 @@ def page_meta(cfg, root, rel, kind, content, prev_src=""):
         meta["title"] = make_title(cfg, name)
         meta["description"] = lesson_description(cfg, root, rel, existing_meta)
         meta["schema"] = "lesson"
+        # Empty shell lessons (no video, no files yet) were reported by Google as Soft 404: keep them out
+        # of the index until real content is added (then they switch back to indexable by themselves).
+        thin = path in cfg.get("noindex_pages", []) or (
+            any(path.startswith(x) for x in cfg.get("thin_lesson_prefixes", [])) and "Video coming soon" in content)
+        if thin:
+            meta["robots"] = "noindex, follow"
     elif kind in ("quiz", "assignment"):
         name = lesson_name(cfg, root, rel)
         word = "Quiz" if kind == "quiz" else "Assignment"

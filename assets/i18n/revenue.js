@@ -41,5 +41,17 @@ window.I18n && window.I18n.add([
   ["و{0} تانية من غير مبلغ مفهوم. لو عايز تحسبهم، اكتب المبلغ بإيدك في عمود amount في شيت Payments.",
    "And {0} more with no clear amount. To count them, type the amount by hand in the amount column of the Payments sheet."],
   ["أرقام كل مدرّس ومادة ←", "Numbers per teacher and subject →"],
-  ["آخر تحديث الساعة {0}", "Last updated at {0}"]
+  ["آخر تحديث الساعة {0}", "Last updated at {0}"],
+  // reports + platform fee
+  ["التقارير ونسبة المنصة", "Reports and platform fee"], ["بنجيب أرقام المدرّسين…", "Loading the teachers' numbers…"],
+  ["نسبة المنصة بتتخصم من مبيعات المدرّسين بس. مواد صاحب الموقع من غير نسبة.", "The platform fee is taken from teachers' sales only. Your own subjects carry no fee."],
+  ["نسبة مئوية %", "Percentage %"], ["مبلغ ثابت على كل بيعة (جنيه)", "Fixed amount per sale (EGP)"], ["نوع النسبة", "Type of fee"], ["قيمة النسبة", "Fee value"], ["مثلاً 10", "e.g. 10"],
+  ["احفظ النسبة", "Save the fee"], ["اكتب قيمة النسبة (ممكن 0 لو مفيش).", "Type the fee (0 if there is none)."], ["اتحفظت نسبة المنصة.", "The platform fee is saved."],
+  ["الأرقام مش متطابقة، متعتمدش على التقرير:", "The numbers do not add up, do not rely on the report:"],
+  ["تقرير الموقع كله (PDF)", "Whole-site report (PDF)"], ["تقرير الموقع كله (CSV)", "Whole-site report (CSV)"],
+  ["مشتريات كل المدرّسين (PDF)", "All teachers' purchases (PDF)"], ["مشتريات كل المدرّسين (CSV)", "All teachers' purchases (CSV)"],
+  ["المتصفح منع فتح تبويب جديد، فنزّلنا التقرير ملف: افتحه واطبعه PDF.", "The browser blocked the new tab, so the report was downloaded as a file: open it and print it as PDF."],
+  ["الإيراد لكل مدرّس", "Revenue by teacher"], ["إنت (صاحب الموقع)", "You (owner)"], ["مادة مشتركة", "Shared subject"],
+  ["من غير نسبة، الصافي", "No fee, net"], ["نسبة المنصة", "Platform fee"], ["صافي المدرّس", "Teacher's net"],
+  ["الإجمالي · نسبة المنصة", "Total · platform fee"], ["{0} طلب دفع (بقيمة {1}) مستني موافقة ومش محسوب.", "{0} payment request(s) (worth {1}) waiting for approval, not counted."]
 ]);

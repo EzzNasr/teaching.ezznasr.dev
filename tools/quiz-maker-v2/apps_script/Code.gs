@@ -340,6 +340,7 @@ function _notifyAdmin(text, paymentId) {
       body.reply_markup = { inline_keyboard: [[
         { text: "\u2705 Approve", callback_data: "ap:" + paymentId },
         { text: "\u274c Reject", callback_data: "rj:" + paymentId },
+        { text: "\ud83c\udf81 Free access", callback_data: "fr:" + paymentId },
       ]] };
     }
     _tgAdminIds().forEach(function (id) {
@@ -513,7 +514,7 @@ function handleTelegramUpdate(e, update) {
 
     // ap:/rj: = payment approve/reject (payments bot); ad:/dd: = attendance device approve/deny (attendance bot, AttTelegram.gs).
     // FU2: fu: = follow-up notification buttons (snooze / done), handled by fu2_notify_telegramCallback_ (FollowupNotify.gs).
-    var m = /^(ap|rj|ad|dd|fu):(\S+)$/.exec(String(cq.data));
+    var m = /^(ap|rj|fr|ad|dd|fu):(\S+)$/.exec(String(cq.data));
     if (!m) return _json({ ok: true });
     var isAtt = m[1] === "ad" || m[1] === "dd";
     var isFu = m[1] === "fu";   // FU2:
@@ -526,7 +527,7 @@ function handleTelegramUpdate(e, update) {
     var seenKey = "tgu:" + update.update_id, cache = CacheService.getScriptCache();
     if (cache.get(seenKey)) return _json({ ok: true });
     cache.put(seenKey, "1", 21600);
-    var approve = m[1] === "ap" || m[1] === "ad";
+    var approve = m[1] === "ap" || m[1] === "ad" || m[1] === "fr";
     console.log("telegram tap: " + m[1] + " " + m[2] + " from " + cq.from.id);
     // Clear the button spinner FIRST — the sheet work below can take several seconds
     // and Telegram drops the spinner-clearing call if it comes too late.
@@ -542,9 +543,9 @@ function handleTelegramUpdate(e, update) {
         handleAdminDecidePayment({
           token: _props().getProperty("ADMIN_TOKEN"),
           payment_id: m[2],
-          decision: approve ? "approve" : "reject",
+          decision: m[1] === "fr" ? "free" : approve ? "approve" : "reject",
         });
-        verdict = approve ? "\u2705 Approved" : "\u274c Rejected";
+        verdict = m[1] === "fr" ? "\ud83c\udf81 Free access (not a sale)" : approve ? "\u2705 Approved" : "\u274c Rejected";
       }
       if (cq.message) {
         call("editMessageText", {
@@ -558,7 +559,7 @@ function handleTelegramUpdate(e, update) {
     } catch (err) {
       console.error("telegram decision failed: " + err);
       var msg = String(err.message || err);
-      if (!/already (approved|rejected|revoked)/i.test(msg)) {   // a stale tap is not worth a message
+      if (!/already (approved|rejected|revoked|free)/i.test(msg)) {   // a stale tap is not worth a message
         call("sendMessage", { chat_id: chatId, text: "\u26a0\ufe0f " + msg.slice(0, 300) });
       }
     }
@@ -1424,9 +1425,13 @@ function doPost(e) {
       case "admin_revenue_report":
       case "admin_revenue_set_price":
       case "admin_revenue_fill_old":
+      case "admin_revenue_set_fee":
+      case "admin_revenue_by_teacher":
         if (typeof admin_revenue_report !== "function") throw new Error("Not implemented yet: " + payload.action);
         return _json(payload.action === "admin_revenue_report" ? admin_revenue_report(payload)
-          : payload.action === "admin_revenue_set_price" ? admin_revenue_set_price(payload) : admin_revenue_fill_old(payload));
+          : payload.action === "admin_revenue_set_price" ? admin_revenue_set_price(payload)
+          : payload.action === "admin_revenue_set_fee" ? admin_revenue_set_fee(payload)
+          : payload.action === "admin_revenue_by_teacher" ? admin_revenue_by_teacher(payload) : admin_revenue_fill_old(payload));
 
       // Subscription cards (Packages.gs: the owner, or a teacher inside their subjects).
       case "admin_package_list":
@@ -2717,7 +2722,8 @@ function _paymentStatuses(ss) {
   var c = _needCols(sheet, "Payments", ["payment_id", "status"]);
   sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues().forEach(function (r) {
     var id = String(r[c.payment_id - 1]).trim();
-    if (id) map[id] = String(r[c.status - 1]).trim().toLowerCase();
+    // "free" (access given without a sale) grants exactly like "approved"; only revenue tells them apart.
+    if (id) { var st = String(r[c.status - 1]).trim().toLowerCase(); map[id] = st === "free" ? "approved" : st; }
   });
   return map;
 }
@@ -3209,10 +3215,11 @@ function handleAdminDecidePayment(payload) {
   var id = String(payload.payment_id == null ? "" : payload.payment_id).trim();
   var decision = String(payload.decision == null ? "" : payload.decision).trim().toLowerCase();
   if (!id) throw new Error("Missing payment_id.");
-  if (decision !== "approve" && decision !== "reject") throw new Error('decision must be "approve" or "reject".');
+  // "free": the student gets the same access as approve, but the row is stored as "free" so it is never counted as a sale.
+  if (decision !== "approve" && decision !== "reject" && decision !== "free") throw new Error('decision must be "approve", "free" or "reject".');
   var scopeOverride = payload.scope ? _normalizeScope(payload.scope) : "";
   var explicit = payload.expires_at ? _cleanYmd(payload.expires_at) : "";
-  var days = decision === "approve" && !explicit && payload.never !== true ? _accessDays(payload) : 0;
+  var days = decision !== "reject" && !explicit && payload.never !== true ? _accessDays(payload) : 0;
 
   return _withLock(function () {
     var ss = _ss();
@@ -3228,7 +3235,7 @@ function handleAdminDecidePayment(payload) {
     if (status !== "pending") throw new Error("This request was already " + status + ".");
 
     var out = { ok: true, payment_id: id, phone: String(r[c.phone - 1]), name: String(r[c.name - 1]) };
-    if (decision === "approve") {
+    if (decision !== "reject") {
       var scope = scopeOverride || _normalizeScope(r[c.scope - 1]);
       var g;
       var subSuffix = _subscriptionGradeSuffix(scope);
@@ -3245,7 +3252,7 @@ function handleAdminDecidePayment(payload) {
       }
       out.scope = g.scope; out.expires_at = g.expires_at; out.extended = g.extended;
     }
-    out.status = decision === "approve" ? "approved" : "rejected";
+    out.status = decision === "approve" ? "approved" : decision === "free" ? "free" : "rejected";
     sheet.getRange(row, c.status).setNumberFormat("@").setValue(out.status);
     sheet.getRange(row, c.decided_at).setNumberFormat("@").setValue(_fmt(new Date(), TZ, true));
     return out;
@@ -3308,7 +3315,7 @@ function handleAdminRevokeAccess(payload) {
       var now = _fmt(new Date(), TZ, true);
       for (var k = 0; k < pv.length; k++) {
         var id = String(pv[k][pc.payment_id - 1]).trim();
-        if (pays.indexOf(id) === -1 || String(pv[k][pc.status - 1]).trim().toLowerCase() !== "approved") continue;
+        if (pays.indexOf(id) === -1 || String(pv[k][pc.status - 1]).trim().toLowerCase().replace(/^free$/, "approved") !== "approved") continue;
         pSheet.getRange(k + 2, pc.status).setNumberFormat("@").setValue("revoked");
         pSheet.getRange(k + 2, pc.decided_at).setNumberFormat("@").setValue(now);
         marked.push(id);
@@ -3456,6 +3463,7 @@ function handleAdminAccessOverview(payload) {
     var ymd = _ymdOf(r.expires_at, tz);
     var pid = _sourcePayment(r.source);
     var pst = pid && statusById.hasOwnProperty(pid) ? statusById[pid] : "";
+    if (String(pst).toLowerCase() === "free") pst = "approved";   // free access grants like a sale
     var state, left = null;
     if (pid && pst && pst !== "approved") state = "cancelled";
     else if (ymd === null) state = "invalid";
@@ -5135,7 +5143,7 @@ function handleAdminGroupRevokeAccess(payload) {
       var now = _fmt(new Date(), TZ, true);
       for (var k = 0; k < pv.length; k++) {
         var id = String(pv[k][pIdx.payment_id - 1]).trim();
-        if (pays.indexOf(id) === -1 || String(pv[k][pIdx.status - 1]).trim().toLowerCase() !== "approved") continue;
+        if (pays.indexOf(id) === -1 || String(pv[k][pIdx.status - 1]).trim().toLowerCase().replace(/^free$/, "approved") !== "approved") continue;
         pSheet.getRange(k + 2, pIdx.status).setNumberFormat("@").setValue("revoked");
         pSheet.getRange(k + 2, pIdx.decided_at).setNumberFormat("@").setValue(now);
         paymentsRevoked.push(id);
@@ -8086,7 +8094,7 @@ function _p3bMarkPaymentsRevoked(ss, pays) {
   var now = _fmt(new Date(), TZ, true);
   for (var k = 0; k < pv.length; k++) {
     var id = String(pv[k][pc.payment_id - 1]).trim();
-    if (pays.indexOf(id) === -1 || String(pv[k][pc.status - 1]).trim().toLowerCase() !== "approved") continue;
+    if (pays.indexOf(id) === -1 || String(pv[k][pc.status - 1]).trim().toLowerCase().replace(/^free$/, "approved") !== "approved") continue;
     pSheet.getRange(k + 2, pc.status).setNumberFormat("@").setValue("revoked");
     pSheet.getRange(k + 2, pc.decided_at).setNumberFormat("@").setValue(now);
     marked.push(id);
@@ -8422,7 +8430,7 @@ var P4_ACTIONS = (function () {
   add("p3_admin_list_staff p3_admin_diagnose_submissions p3_admin_restore_submissions p3_admin_flag_status", { rule: "O", needs: [] });
   add("p4_admin_set_teacher p4_admin_list_teachers p4_admin_set_group_owner p4_admin_tg_unlink p4_admin_list_edit_log p4_admin_teacher_stats", { rule: "O", needs: [] });
   // Revenue page (Revenue.gs, Nov 2026): owner only
-  add("admin_revenue_report admin_revenue_set_price admin_revenue_fill_old", { rule: "O", needs: [] });
+  add("admin_revenue_report admin_revenue_set_price admin_revenue_fill_old admin_revenue_set_fee admin_revenue_by_teacher", { rule: "O", needs: [] });
   add("admin_set_student_status", { rule: "O", needs: [] });
   // Subscription cards (Packages.gs, Dec 2026): the owner, or a teacher (never an assistant); the handlers keep a
   // teacher to the grades of their own subjects and never let one change a payment text
@@ -10367,7 +10375,7 @@ function p4_tg_notifyPayment(arg) {
     var pay = p4tg_payment_(pid);
     if (!pay || pay.status !== "pending" || typeof p4_teacherCovers !== "function") return;
     var admin = p4tg_adminIds_(), seen = {}, sent = [];
-    var kb = { inline_keyboard: [[{ text: "✅ Approve", callback_data: "ap:" + pid }, { text: "❌ Reject", callback_data: "rj:" + pid }]] };
+    var kb = { inline_keyboard: [[{ text: "✅ Approve", callback_data: "ap:" + pid }, { text: "❌ Reject", callback_data: "rj:" + pid }, { text: "🎁 Free access", callback_data: "fr:" + pid }]] };
     var text = p4tg_paymentText_(pay);
     rows.forEach(function (r) {
       try {
@@ -10454,7 +10462,7 @@ function p4tg_stripOthers_(pid, exceptChat, exceptMsg) {
 
 function p4tg_onCallback_(update) {
   var cq = update.callback_query;
-  var m = /^(ap|rj):(\S+)$/.exec(String(cq && cq.data || ""));
+  var m = /^(ap|rj|fr):(\S+)$/.exec(String(cq && cq.data || ""));
   if (!m) return false;
   var chat = cq.message && cq.message.chat;
   if (!chat || chat.type !== "private" || !cq.from || String(chat.id) !== String(cq.from.id)) return false;
@@ -10463,7 +10471,7 @@ function p4tg_onCallback_(update) {
   if (!teacherId) return false;                                           // not a registered teacher chat
   if (p4tg_seen_(update)) return true;                                    // Telegram retries; each update is handled once
   p4tg_call_("answerCallbackQuery", { callback_query_id: cq.id });         // clear the spinner first
-  var pid = m[2], approve = m[1] === "ap";
+  var pid = m[2], approve = m[1] === "ap", free = m[1] === "fr";
 
   var ctx = p4tg_ctxFor_(teacherId);                                      // FRESH role + scope
   if (!ctx) { p4tg_log_("refused: not a teacher any more"); return true; }
@@ -10473,10 +10481,10 @@ function p4tg_onCallback_(update) {
 
   var out;
   try {
-    out = handleAdminDecidePayment({ token: _props().getProperty("ADMIN_TOKEN"), payment_id: pid, decision: approve ? "approve" : "reject" });
+    out = handleAdminDecidePayment({ token: _props().getProperty("ADMIN_TOKEN"), payment_id: pid, decision: free ? "free" : approve ? "approve" : "reject" });
   } catch (err) {
     var emsg = String(err && err.message || err);
-    if (/already (approved|rejected|revoked)/i.test(emsg)) {
+    if (/already (approved|rejected|revoked|free)/i.test(emsg)) {
       p4tg_log_("already decided");
       p4tg_edit_(chat.id, cq.message.message_id, String(cq.message.text || "") + "\n\nAlready decided", cq.message.entities);
       p4tg_stripOthers_(pid, chat.id, cq.message.message_id);
@@ -10485,8 +10493,8 @@ function p4tg_onCallback_(update) {
     }
     return true;
   }
-  var verdict = approve ? "✅ Approved" : "❌ Rejected";
-  p4tg_log_("decided " + (approve ? "approve" : "reject") + " by teacher");
+  var verdict = free ? "🎁 Free access (not a sale)" : approve ? "✅ Approved" : "❌ Rejected";
+  p4tg_log_("decided " + (free ? "free" : approve ? "approve" : "reject") + " by teacher");
   p4tg_edit_(chat.id, cq.message.message_id, String(cq.message.text || "") + "\n\n" + verdict, cq.message.entities);
   p4tg_stripOthers_(pid, chat.id, cq.message.message_id);
   p4_ownerPing_(verdict + " by teacher " + teacherId + ": " + String(out && out.name || "") + " (payment " + pid + ")");
@@ -10532,7 +10540,7 @@ function p4_selfTest_tg() {
 // ============================================================================
 
 var P4S_SUBJECTS = ["programming", "english", "math", "science"];
-var P4S_CACHE_KEY = "p4stats:v1";
+var P4S_CACHE_KEY = "p4stats:v2";
 var P4S_CACHE_SECONDS = 300;
 // Only the label Code.gs writes into Payments.note for a subscription ("Senior 1 Programming · Chapter 3 · 250 EGP")
 // counts as a price (_subscriptionNotePrice in Code.gs). Free text typed by a student never does.
@@ -10554,7 +10562,7 @@ function p4s_subject_(key) {
 function p4s_block_() {
   return {
     revenue: { all_time: {}, this_month: {}, last_month: {}, pending: {} },
-    payments: { approved: 0, pending: 0, rejected: 0, unpriced: 0 },
+    payments: { approved: 0, pending: 0, rejected: 0, unpriced: 0, free: 0 },
     videos: 0,
     lessons: { total: 0, locked: 0 },
     quizzes: { locked: 0 },
@@ -10606,6 +10614,28 @@ function p4s_read_(book, tab, required, optional) {
   }
 }
 
+// What a Payments row sold, by name: "Chapter 3" style for a subscription, the lesson's title for one lesson.
+function p4s_itemName_(scope) {
+  var sc = String(scope == null ? "" : scope).trim().toLowerCase();
+  try {
+    if (sc.indexOf("#") !== -1 && typeof _subscriptionName === "function") {
+      var base = sc.slice(0, sc.indexOf("#")), course = typeof GRADE_COURSES === "object" && GRADE_COURSES[base] ? GRADE_COURSES[base] + " \u00b7 " : "";
+      return course + _subscriptionName(sc);
+    }
+    if (typeof _prettyLesson === "function") return String(_prettyLesson(sc));
+  } catch (e) { /* fall through */ }
+  return sc;
+}
+
+// The best seller of these subjects: most sales, then most money. null when nothing was sold.
+function p4s_top_(items, subs) {
+  var all = {};
+  subs.forEach(function (s) { Object.keys(items[s] || {}).forEach(function (k) { var a = all[k] || (all[k] = { name: k, count: 0, amount: 0 }); a.count += items[s][k].count; a.amount = Math.round((a.amount + items[s][k].amount) * 100) / 100; }); });
+  var best = null;
+  Object.keys(all).forEach(function (k) { var a = all[k]; if (!best || a.count > best.count || (a.count === best.count && a.amount > best.amount)) best = a; });
+  return best;
+}
+
 function p4s_date_(v) { try { return String(_cairoDate(v) || ""); } catch (e) { return ""; } }
 function p4s_pk_(v) { try { return _phoneKey(v); } catch (e) { return ""; } }
 
@@ -10637,7 +10667,7 @@ function p4s_compute_() {
 
   // ---- one bulk read per sheet (null = unreadable)
   var S = {
-    payments: p4s_read_(ss, "Payments", ["status", "scope"], ["note", "created_at", "decided_at", "phone"]),
+    payments: p4s_read_(ss, "Payments", ["status", "scope"], ["note", "created_at", "decided_at", "phone", "amount"]),
     videos: p4s_read_(ss, "Videos", ["lesson", "embed_url"]),
     lessons: p4s_read_(ss, "Lessons", ["lesson", "locked"]),
     quizzes: p4s_read_(ss, "Quizzes", ["lesson", "locked"]),
@@ -10658,6 +10688,8 @@ function p4s_compute_() {
   var subjects = P4S_SUBJECTS.concat([""]);          // "" = rows whose subject is unknown (owner block only)
   var acc = {}; subjects.forEach(function (s) { acc[s] = p4s_block_(); });
   var people = {}, active = {};                      // subject -> {phoneKey: true}
+  var items = {};                                    // subject -> {item name: {count, amount}} of approved sales (never "free")
+  subjects.forEach(function (s) { items[s] = {}; });
   subjects.forEach(function (s) { people[s] = {}; active[s] = {}; });
 
   // ---- payments (subject = the payment row's own scope; amount = the system price label only)
@@ -10667,6 +10699,9 @@ function p4s_compute_() {
       var subj = p4s_subject_(P.scope[i]), b = acc[subj], st = String(P.status[i]).trim().toLowerCase();
       var m = _subscriptionNotePrice(P.scope[i], P.note[i]);
       var amount = m ? m.amount : null, cur = m ? m.currency : "";
+      // A per-lesson payment keeps its price in the Payments "amount" column (Revenue.gs stamps it); same rule as the revenue page.
+      var typed = P.amount ? Number(String(P.amount[i] == null ? "" : P.amount[i]).replace(/[^0-9.]/g, "")) : NaN;
+      if (isFinite(typed) && typed > 0) { amount = typed; cur = "EGP"; }
       if (st === "approved") {
         b.payments.approved++;
         if (amount === null) b.payments.unpriced++;
@@ -10677,11 +10712,14 @@ function p4s_compute_() {
           else if (ym === lastMonth) p4s_add_(b.revenue.last_month, cur, amount);
         }
         var pk = p4s_pk_(P.phone[i]); if (pk) people[subj][pk] = true;
+        var iname = p4s_itemName_(P.scope[i]), it = items[subj][iname] || (items[subj][iname] = { count: 0, amount: 0 });
+        it.count++; if (amount !== null) it.amount = Math.round((it.amount + amount) * 100) / 100;
       } else if (st === "pending") {
         b.payments.pending++;
         if (amount !== null) p4s_add_(b.revenue.pending, cur, amount);
         var pk2 = p4s_pk_(P.phone[i]); if (pk2) people[subj][pk2] = true;
       } else if (st === "rejected") b.payments.rejected++;
+      else if (st === "free") b.payments.free++;   // access given for free from Telegram: never revenue
     }
   }
   // ---- videos, locks
@@ -10780,9 +10818,24 @@ function p4s_compute_() {
     block.groups = S.owners ? Object.keys(ownerGroupsByTeacher[tkey] || {}).length : null;
     block.assistants = students ? (assistantsOf[tkey] || 0) : null;
     block.telegram = !!tgKeys[tkey];
+    block.top_item = S.payments ? p4s_top_(items, tc.scope) : null;
     if (tc.scope.some(function (s) { return coverage[s] > 1; })) block.shared_subject = true;
     return block;
   });
+
+  // ---- the owner as one more row: the subjects no teacher covers (and rows whose subject is unknown)
+  var ownBlock = null, ownSubs = [], ownPeople = {}, ownActive = {};
+  subjects.forEach(function (s) {
+    if (s !== "" && coverage[s]) return;
+    if (s !== "") ownSubs.push(s);
+    var c = p4s_clone_(acc[s]); ownBlock = ownBlock === null ? c : p4s_merge_(ownBlock, c);
+    Object.keys(people[s]).forEach(function (k) { ownPeople[k] = true; });
+    Object.keys(active[s]).forEach(function (k) { ownActive[k] = true; });
+  });
+  ownBlock.name = "You (owner)"; ownBlock.is_owner = true; ownBlock.scope = ownSubs;
+  ownBlock.students = (S.results && S.subs && S.ent && S.qa && S.payments) ? { linked: Object.keys(ownPeople).length, active_30d: Object.keys(ownActive).length } : null;
+  ownBlock.groups = null;
+  ownBlock.top_item = S.payments ? p4s_top_(items, ownSubs.concat([""])) : null;
 
   // ---- owner (everything, unknown-subject rows included) and totals (sum of the three subjects)
   var owner = null, totals = null;
@@ -10795,6 +10848,7 @@ function p4s_compute_() {
   if (S.groups) { for (var gi = 0; gi < S.groups.n; gi++) { var gg = String(S.groups.col.group[gi]).trim().toLowerCase(); if (gg) allGroups[gg] = true; } owner.groups = Object.keys(allGroups).length; } else owner.groups = null;
   owner.assistants = students ? Object.keys(assistantsOf).reduce(function (n, k) { return n + assistantsOf[k]; }, 0) : null;
   totals.groups = null;
+  owner.top_item = S.payments ? p4s_top_(items, subjects) : null;
   if (owner.students) { totals.students = { linked: P4S_SUBJECTS.reduce(function (n, s) { return n + (acc[s].students ? acc[s].students.linked : 0); }, 0), active_30d: P4S_SUBJECTS.reduce(function (n, s) { return n + (acc[s].students ? acc[s].students.active_30d : 0); }, 0) }; }
   else totals.students = null;
 
@@ -10802,6 +10856,7 @@ function p4s_compute_() {
     var b = p4s_clone_(acc[s]); var out = { subject: s };
     Object.keys(b).forEach(function (k) { out[k] = b[k]; });
     if (coverage[s] > 1) out.shared_subject = true;
+    out.top_item = S.payments ? p4s_top_(items, [s]) : null;
     return out;
   });
 
@@ -10812,6 +10867,7 @@ function p4s_compute_() {
     currency_note: "Revenue counts only approved payments whose stored note carries a system price (chapter and term subscriptions, in the currency printed there). Per-lesson payments have no stored amount: they are counted under payments.unpriced and are NOT in revenue. Figures are per currency, never converted.",
     subjects: subjectBlocks,
     teachers: tBlocks,
+    owner_own: ownBlock,
     owner: owner,
     totals: totals
   };

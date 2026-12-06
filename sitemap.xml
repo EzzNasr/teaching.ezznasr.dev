@@ -85,10 +85,6 @@
     <lastmod>2026-12-04</lastmod>
   </url>
   <url>
-    <loc>https://teaching.ezznasr.dev/programming/baccalaureate/grade-2-secondary/chapter-1-general-exam/</loc>
-    <lastmod>2026-11-25</lastmod>
-  </url>
-  <url>
     <loc>https://teaching.ezznasr.dev/programming/baccalaureate/grade-2-secondary/chapter-1-lesson-1-development-of-information-technology-and-social-transformation/</loc>
     <lastmod>2026-11-25</lastmod>
   </url>
@@ -102,10 +98,6 @@
   </url>
   <url>
     <loc>https://teaching.ezznasr.dev/programming/baccalaureate/grade-2-secondary/chapter-1-lesson-4-ethical-issues-with-ai/</loc>
-    <lastmod>2026-11-25</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/programming/baccalaureate/grade-2-secondary/chapter-2-general-exam/</loc>
     <lastmod>2026-11-25</lastmod>
   </url>
   <url>
@@ -148,16 +140,15 @@
     <lastmod>2026-11-25</lastmod>
   </url>
   <url>
+    <loc>https://teaching.ezznasr.dev/programming/engineering/dsa-mst-prim-s-kruskal-s-algorithms/</loc>
+  </url>
+  <url>
     <loc>https://teaching.ezznasr.dev/programming/other/</loc>
     <lastmod>2026-12-04</lastmod>
   </url>
   <url>
     <loc>https://teaching.ezznasr.dev/programming/other/demi-ministry-of-communication/</loc>
     <lastmod>2026-11-25</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/programming/other/dsa-mst-prim-s-kruskal-s-algorithms/</loc>
-    <lastmod>2026-12-04</lastmod>
   </url>
   <url>
     <loc>https://teaching.ezznasr.dev/programming/other/functions/</loc>
@@ -176,123 +167,7 @@
     <lastmod>2026-12-04</lastmod>
   </url>
   <url>
-    <loc>https://teaching.ezznasr.dev/science/preparatory/grade-3-preparatory/chapter-1-lesson-1/</loc>
-    <lastmod>2026-11-25</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/science/preparatory/grade-3-preparatory/chapter-1-lesson-2/</loc>
-    <lastmod>2026-11-25</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/science/preparatory/grade-3-preparatory/chapter-1-lesson-3/</loc>
-    <lastmod>2026-11-25</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/science/preparatory/grade-3-preparatory/chapter-1-lesson-4/</loc>
-    <lastmod>2026-11-25</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/science/preparatory/grade-3-preparatory/chapter-2-lesson-1/</loc>
-    <lastmod>2026-11-25</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/science/preparatory/grade-3-preparatory/chapter-2-lesson-2/</loc>
-    <lastmod>2026-11-25</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/science/preparatory/grade-3-preparatory/chapter-2-lesson-3/</loc>
-    <lastmod>2026-11-25</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/science/preparatory/grade-3-preparatory/chapter-2-lesson-4/</loc>
-    <lastmod>2026-11-25</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/science/preparatory/grade-3-preparatory/chapter-3-lesson-1/</loc>
-    <lastmod>2026-11-25</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/science/preparatory/grade-3-preparatory/chapter-3-lesson-2/</loc>
-    <lastmod>2026-11-25</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/science/preparatory/grade-3-preparatory/chapter-3-lesson-3/</loc>
-    <lastmod>2026-11-25</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/science/preparatory/grade-3-preparatory/chapter-3-lesson-4/</loc>
-    <lastmod>2026-11-25</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/science/preparatory/grade-3-preparatory/chapter-4-lesson-1/</loc>
-    <lastmod>2026-11-25</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/science/preparatory/grade-3-preparatory/chapter-4-lesson-2/</loc>
-    <lastmod>2026-11-25</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/science/preparatory/grade-3-preparatory/chapter-4-lesson-3/</loc>
-    <lastmod>2026-11-25</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/science/preparatory/grade-3-preparatory/chapter-4-lesson-4/</loc>
-    <lastmod>2026-11-25</lastmod>
-  </url>
-  <url>
     <loc>https://teaching.ezznasr.dev/science/secondary/grade-1-secondary/</loc>
-    <lastmod>2026-12-05</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/science/secondary/grade-1-secondary/chapter-1-lesson-1/</loc>
-    <lastmod>2026-12-05</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/science/secondary/grade-1-secondary/chapter-1-lesson-2/</loc>
-    <lastmod>2026-12-05</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/science/secondary/grade-1-secondary/chapter-1-lesson-3/</loc>
-    <lastmod>2026-12-05</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/science/secondary/grade-1-secondary/chapter-1-lesson-4/</loc>
-    <lastmod>2026-12-05</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/science/secondary/grade-1-secondary/chapter-1-lesson-5/</loc>
-    <lastmod>2026-12-05</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/science/secondary/grade-1-secondary/chapter-1-lesson-6/</loc>
-    <lastmod>2026-12-05</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/science/secondary/grade-1-secondary/chapter-1-lesson-7/</loc>
-    <lastmod>2026-12-05</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/science/secondary/grade-1-secondary/chapter-1-lesson-8/</loc>
-    <lastmod>2026-12-05</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/science/secondary/grade-1-secondary/chapter-2-lesson-1/</loc>
-    <lastmod>2026-12-05</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/science/secondary/grade-1-secondary/chapter-2-lesson-2/</loc>
-    <lastmod>2026-12-05</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/science/secondary/grade-1-secondary/chapter-2-lesson-3/</loc>
-    <lastmod>2026-12-05</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/science/secondary/grade-1-secondary/chapter-2-lesson-4/</loc>
-    <lastmod>2026-12-05</lastmod>
-  </url>
-  <url>
-    <loc>https://teaching.ezznasr.dev/science/secondary/grade-1-secondary/ko-exams/</loc>
     <lastmod>2026-12-05</lastmod>
   </url>
 </urlset>

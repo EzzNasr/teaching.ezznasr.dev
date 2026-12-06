@@ -35,6 +35,11 @@
   "title_separator": " | ",
   "title_target_max": 65,
   "description_max": 158,
+  "thin_lesson_prefixes": ["/science/"],
+  "noindex_pages": [
+    "/programming/baccalaureate/grade-2-secondary/chapter-1-general-exam/",
+    "/programming/baccalaureate/grade-2-secondary/chapter-2-general-exam/"
+  ],
   "index_quiz_pages": false,
   "index_assignment_pages": false,
   "text_fixes": {

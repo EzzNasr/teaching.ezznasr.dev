@@ -23,7 +23,7 @@ window.I18n && window.I18n.add([
   ["أسئلة الكويز", "Quiz questions"],
   ["اختيار من متعدد أو صح وغلط. علّم الإجابة الصح، وبعدين اضغط «احفظ الأسئلة». الطلاب بيشوفوا الأسئلة الجديدة على طول.",
    "Multiple choice or true/false. Mark the right answer, then press «Save questions». Students see the new questions right away."],
-  ["بنجيب الأسئلة…", "Loading the questions…"], ["+ اختيار من متعدد", "+ Multiple choice"], ["+ صح وغلط", "+ True / false"], ["احفظ الأسئلة", "Save questions"],
+  ["بنجيب الأسئلة…", "Loading the questions…"], ["+ اختيار من متعدد", "+ Multiple choice"], ["+ صح وغلط", "+ True / false"], ["احفظ الأسئلة", "Save questions"], ["الأسئلة ({0})", "Questions ({0})"], ["اضغط للطي", "Press to fold"], ["اضغط للفتح", "Press to unfold"], ["{0} درس", "{0} lessons"], ["{0} سؤال", "{0} questions"], ["{0} ملف", "{0} files"], ["الفصل {0}", "Chapter {0}"], ["دروس تانية", "Other lessons"],
   ["لسه مفيش أسئلة.", "No questions yet."], ["صح وغلط", "True / false"], ["اختيار من متعدد", "Multiple choice"], ["سؤال من نوع تاني", "Another kind of question"],
   ["لفوق", "Move up"], ["لتحت", "Move down"], ["امسح", "Delete"], ["سؤال {0}", "Question {0}"],
   ["نص السؤال", "Question text"], ["اكتب السؤال هنا", "Write the question here"], ["صح", "True"], ["غلط", "False"],

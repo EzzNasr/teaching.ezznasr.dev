@@ -83,7 +83,8 @@ t('a chapter subscription counts under its grade as a course sale', PC && PC.sub
 
 // ---------------------------------------------------------------- the owner
 const ro = as(W.owner, { action: 'teacher_revenue_report' });
-t('the owner may open it and sees every subject', ro.ok && J(ro.subjects) === '["*"]' && ro.cards.purchases === 4 && /programming/.test(J(ro)) && /math\//.test(J(ro)), J(ro.cards));
+// The owner's «إيراداتي» is HIS OWN subjects only: those no teacher is assigned to (here math and programming are taken).
+t('the owner may open it and sees only the subjects no teacher has', ro.ok && J(ro.subjects) === '["english","science"]' && ro.cards.purchases === 0 && !/math\//.test(J(ro.lessons)) && !/programming\//.test(J(ro.lessons)), J(ro.subjects) + ' ' + J(ro.cards));
 const own = as(W.owner, { action: 'admin_revenue_report' });
 t('the owner\'s own report still works and keeps its shape', own.ok && own.totals && Array.isArray(own.rows) && own.totals.all_time.count === 4 && !J(own).includes('Owned Student'), J(own.totals));
 

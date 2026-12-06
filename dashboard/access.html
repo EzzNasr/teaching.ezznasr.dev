@@ -1215,6 +1215,7 @@ html[data-theme] .ac-cq { margin-left: 22px; padding: 5px 12px; border-left: 2px
 </script>
 <script src="/assets/auth.js?v=20261125"></script>
 <script src="/assets/staff-guard.js"></script>
+<script src="/assets/biz-nav.js?v=6" defer></script>
 <script src="/assets/grades.js"></script>
 <script src="/assets/draft-store.js"></script>
 <script>
@@ -1452,6 +1453,7 @@ html[data-theme] .ac-cq { margin-left: 22px; padding: 5px 12px; border-left: 2px
   function payBadge(status) {
     if (status === "pending") return { text: "Waiting", cls: "is-warn" };
     if (status === "approved") return { text: "Approved", cls: "is-good" };
+    if (status === "free") return { text: "Free access", cls: "is-good" };
     if (status === "rejected") return { text: "Rejected", cls: "is-bad" };
     if (status === "revoked") return { text: "Revoked", cls: "is-bad" };
     return { text: status || "?", cls: "" };
@@ -1749,7 +1751,7 @@ html[data-theme] .ac-cq { margin-left: 22px; padding: 5px 12px; border-left: 2px
       function (data) {
         STATE.data = canonOverview(data);
         reapplyStaged();
-        if (!STATE.tab) { var t0 = null; try { t0 = sessionStorage.getItem("access-tab"); } catch (e) {} STATE.tab = t0 || (data.counts.pending > 0 && !isAsst() ? "requests" : "access"); }
+        if (!STATE.tab) { var t0 = null; try { t0 = (/[?&]tab=(requests|access)/.exec(location.search) || [])[1] || sessionStorage.getItem("access-tab"); } catch (e) {} STATE.tab = t0 || (data.counts.pending > 0 && !isAsst() ? "requests" : "access"); }
         render();
       },
       function (err) {

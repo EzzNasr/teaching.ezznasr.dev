@@ -248,7 +248,7 @@ function p4_tg_notifyPayment(arg) {
     var pay = p4tg_payment_(pid);
     if (!pay || pay.status !== "pending" || typeof p4_teacherCovers !== "function") return;
     var admin = p4tg_adminIds_(), seen = {}, sent = [];
-    var kb = { inline_keyboard: [[{ text: "✅ Approve", callback_data: "ap:" + pid }, { text: "❌ Reject", callback_data: "rj:" + pid }]] };
+    var kb = { inline_keyboard: [[{ text: "✅ Approve", callback_data: "ap:" + pid }, { text: "❌ Reject", callback_data: "rj:" + pid }, { text: "🎁 Free access", callback_data: "fr:" + pid }]] };
     var text = p4tg_paymentText_(pay);
     rows.forEach(function (r) {
       try {
@@ -335,7 +335,7 @@ function p4tg_stripOthers_(pid, exceptChat, exceptMsg) {
 
 function p4tg_onCallback_(update) {
   var cq = update.callback_query;
-  var m = /^(ap|rj):(\S+)$/.exec(String(cq && cq.data || ""));
+  var m = /^(ap|rj|fr):(\S+)$/.exec(String(cq && cq.data || ""));
   if (!m) return false;
   var chat = cq.message && cq.message.chat;
   if (!chat || chat.type !== "private" || !cq.from || String(chat.id) !== String(cq.from.id)) return false;
@@ -344,7 +344,7 @@ function p4tg_onCallback_(update) {
   if (!teacherId) return false;                                           // not a registered teacher chat
   if (p4tg_seen_(update)) return true;                                    // Telegram retries; each update is handled once
   p4tg_call_("answerCallbackQuery", { callback_query_id: cq.id });         // clear the spinner first
-  var pid = m[2], approve = m[1] === "ap";
+  var pid = m[2], approve = m[1] === "ap", free = m[1] === "fr";
 
   var ctx = p4tg_ctxFor_(teacherId);                                      // FRESH role + scope
   if (!ctx) { p4tg_log_("refused: not a teacher any more"); return true; }
@@ -354,10 +354,10 @@ function p4tg_onCallback_(update) {
 
   var out;
   try {
-    out = handleAdminDecidePayment({ token: _props().getProperty("ADMIN_TOKEN"), payment_id: pid, decision: approve ? "approve" : "reject" });
+    out = handleAdminDecidePayment({ token: _props().getProperty("ADMIN_TOKEN"), payment_id: pid, decision: free ? "free" : approve ? "approve" : "reject" });
   } catch (err) {
     var emsg = String(err && err.message || err);
-    if (/already (approved|rejected|revoked)/i.test(emsg)) {
+    if (/already (approved|rejected|revoked|free)/i.test(emsg)) {
       p4tg_log_("already decided");
       p4tg_edit_(chat.id, cq.message.message_id, String(cq.message.text || "") + "\n\nAlready decided", cq.message.entities);
       p4tg_stripOthers_(pid, chat.id, cq.message.message_id);
@@ -366,8 +366,8 @@ function p4tg_onCallback_(update) {
     }
     return true;
   }
-  var verdict = approve ? "✅ Approved" : "❌ Rejected";
-  p4tg_log_("decided " + (approve ? "approve" : "reject") + " by teacher");
+  var verdict = free ? "🎁 Free access (not a sale)" : approve ? "✅ Approved" : "❌ Rejected";
+  p4tg_log_("decided " + (free ? "free" : approve ? "approve" : "reject") + " by teacher");
   p4tg_edit_(chat.id, cq.message.message_id, String(cq.message.text || "") + "\n\n" + verdict, cq.message.entities);
   p4tg_stripOthers_(pid, chat.id, cq.message.message_id);
   p4_ownerPing_(verdict + " by teacher " + teacherId + ": " + String(out && out.name || "") + " (payment " + pid + ")");

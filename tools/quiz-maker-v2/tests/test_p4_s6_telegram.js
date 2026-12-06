@@ -158,7 +158,7 @@ function build(opts = {}) {
   a.ctx._notifyAdmin('x', m);
   const to = id => a.send('sendMessage', { chat_id: id });
   t('owner still gets the original message', to(OWNER_CHAT).length === 1 && to(OWNER_CHAT)[0].body.reply_markup.inline_keyboard[0][0].callback_data === 'ap:' + m);
-  t('math teacher gets the math payment with Approve/Reject', to(1001).length === 1 && to(1001)[0].body.reply_markup.inline_keyboard[0].map(b => b.callback_data).join() === 'ap:' + m + ',rj:' + m);
+  t('math teacher gets the math payment with Approve/Reject/Free', to(1001).length === 1 && to(1001)[0].body.reply_markup.inline_keyboard[0].map(b => b.callback_data).join() === 'ap:' + m + ',rj:' + m + ',fr:' + m);
   t('programming teacher gets nothing for a math payment', to(1002).length === 0);
   const txt = to(1001)[0].body.text;
   t('teacher message is built from the payment row only (name, phone, lesson, ref), HTML escaped', /Sara &lt;b&gt;&amp;/.test(txt) && /01011112222/.test(txt) && /R&amp;1/.test(txt) && !/<b>&/.test(txt.replace('<b>Payment request</b>', '')), txt);

@@ -33,7 +33,7 @@ function p4s_subject_(key) {
 function p4s_block_() {
   return {
     revenue: { all_time: {}, this_month: {}, last_month: {}, pending: {} },
-    payments: { approved: 0, pending: 0, rejected: 0, unpriced: 0 },
+    payments: { approved: 0, pending: 0, rejected: 0, unpriced: 0, free: 0 },
     videos: 0,
     lessons: { total: 0, locked: 0 },
     quizzes: { locked: 0 },
@@ -85,6 +85,28 @@ function p4s_read_(book, tab, required, optional) {
   }
 }
 
+// What a Payments row sold, by name: "Chapter 3" style for a subscription, the lesson's title for one lesson.
+function p4s_itemName_(scope) {
+  var sc = String(scope == null ? "" : scope).trim().toLowerCase();
+  try {
+    if (sc.indexOf("#") !== -1 && typeof _subscriptionName === "function") {
+      var base = sc.slice(0, sc.indexOf("#")), course = typeof GRADE_COURSES === "object" && GRADE_COURSES[base] ? GRADE_COURSES[base] + " \u00b7 " : "";
+      return course + _subscriptionName(sc);
+    }
+    if (typeof _prettyLesson === "function") return String(_prettyLesson(sc));
+  } catch (e) { /* fall through */ }
+  return sc;
+}
+
+// The best seller of these subjects: most sales, then most money. null when nothing was sold.
+function p4s_top_(items, subs) {
+  var all = {};
+  subs.forEach(function (s) { Object.keys(items[s] || {}).forEach(function (k) { var a = all[k] || (all[k] = { name: k, count: 0, amount: 0 }); a.count += items[s][k].count; a.amount = Math.round((a.amount + items[s][k].amount) * 100) / 100; }); });
+  var best = null;
+  Object.keys(all).forEach(function (k) { var a = all[k]; if (!best || a.count > best.count || (a.count === best.count && a.amount > best.amount)) best = a; });
+  return best;
+}
+
 function p4s_date_(v) { try { return String(_cairoDate(v) || ""); } catch (e) { return ""; } }
 function p4s_pk_(v) { try { return _phoneKey(v); } catch (e) { return ""; } }
 
@@ -116,7 +138,7 @@ function p4s_compute_() {
 
   // ---- one bulk read per sheet (null = unreadable)
   var S = {
-    payments: p4s_read_(ss, "Payments", ["status", "scope"], ["note", "created_at", "decided_at", "phone"]),
+    payments: p4s_read_(ss, "Payments", ["status", "scope"], ["note", "created_at", "decided_at", "phone", "amount"]),
     videos: p4s_read_(ss, "Videos", ["lesson", "embed_url"]),
     lessons: p4s_read_(ss, "Lessons", ["lesson", "locked"]),
     quizzes: p4s_read_(ss, "Quizzes", ["lesson", "locked"]),
@@ -137,6 +159,8 @@ function p4s_compute_() {
   var subjects = P4S_SUBJECTS.concat([""]);          // "" = rows whose subject is unknown (owner block only)
   var acc = {}; subjects.forEach(function (s) { acc[s] = p4s_block_(); });
   var people = {}, active = {};                      // subject -> {phoneKey: true}
+  var items = {};                                    // subject -> {item name: {count, amount}} of approved sales (never "free")
+  subjects.forEach(function (s) { items[s] = {}; });
   subjects.forEach(function (s) { people[s] = {}; active[s] = {}; });
 
   // ---- payments (subject = the payment row's own scope; amount = the system price label only)
@@ -146,6 +170,9 @@ function p4s_compute_() {
       var subj = p4s_subject_(P.scope[i]), b = acc[subj], st = String(P.status[i]).trim().toLowerCase();
       var m = _subscriptionNotePrice(P.scope[i], P.note[i]);
       var amount = m ? m.amount : null, cur = m ? m.currency : "";
+      // A per-lesson payment keeps its price in the Payments "amount" column (Revenue.gs stamps it); same rule as the revenue page.
+      var typed = P.amount ? Number(String(P.amount[i] == null ? "" : P.amount[i]).replace(/[^0-9.]/g, "")) : NaN;
+      if (isFinite(typed) && typed > 0) { amount = typed; cur = "EGP"; }
       if (st === "approved") {
         b.payments.approved++;
         if (amount === null) b.payments.unpriced++;
@@ -156,11 +183,14 @@ function p4s_compute_() {
           else if (ym === lastMonth) p4s_add_(b.revenue.last_month, cur, amount);
         }
         var pk = p4s_pk_(P.phone[i]); if (pk) people[subj][pk] = true;
+        var iname = p4s_itemName_(P.scope[i]), it = items[subj][iname] || (items[subj][iname] = { count: 0, amount: 0 });
+        it.count++; if (amount !== null) it.amount = Math.round((it.amount + amount) * 100) / 100;
       } else if (st === "pending") {
         b.payments.pending++;
         if (amount !== null) p4s_add_(b.revenue.pending, cur, amount);
         var pk2 = p4s_pk_(P.phone[i]); if (pk2) people[subj][pk2] = true;
       } else if (st === "rejected") b.payments.rejected++;
+      else if (st === "free") b.payments.free++;   // access given for free from Telegram: never revenue
     }
   }
   // ---- videos, locks
@@ -259,6 +289,7 @@ function p4s_compute_() {
     block.groups = S.owners ? Object.keys(ownerGroupsByTeacher[tkey] || {}).length : null;
     block.assistants = students ? (assistantsOf[tkey] || 0) : null;
     block.telegram = !!tgKeys[tkey];
+    block.top_item = S.payments ? p4s_top_(items, tc.scope) : null;
     if (tc.scope.some(function (s) { return coverage[s] > 1; })) block.shared_subject = true;
     return block;
   });
@@ -274,6 +305,7 @@ function p4s_compute_() {
   if (S.groups) { for (var gi = 0; gi < S.groups.n; gi++) { var gg = String(S.groups.col.group[gi]).trim().toLowerCase(); if (gg) allGroups[gg] = true; } owner.groups = Object.keys(allGroups).length; } else owner.groups = null;
   owner.assistants = students ? Object.keys(assistantsOf).reduce(function (n, k) { return n + assistantsOf[k]; }, 0) : null;
   totals.groups = null;
+  owner.top_item = S.payments ? p4s_top_(items, subjects) : null;
   if (owner.students) { totals.students = { linked: P4S_SUBJECTS.reduce(function (n, s) { return n + (acc[s].students ? acc[s].students.linked : 0); }, 0), active_30d: P4S_SUBJECTS.reduce(function (n, s) { return n + (acc[s].students ? acc[s].students.active_30d : 0); }, 0) }; }
   else totals.students = null;
 
@@ -281,6 +313,7 @@ function p4s_compute_() {
     var b = p4s_clone_(acc[s]); var out = { subject: s };
     Object.keys(b).forEach(function (k) { out[k] = b[k]; });
     if (coverage[s] > 1) out.shared_subject = true;
+    out.top_item = S.payments ? p4s_top_(items, [s]) : null;
     return out;
   });
 
