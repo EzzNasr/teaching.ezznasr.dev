@@ -34,6 +34,8 @@
   .s-tile{ border:1px solid var(--line); border-radius:12px; background:var(--panel); box-shadow:var(--shadow); padding:12px 14px; }
   .s-tile .k{ font:600 11.5px var(--mono); color:var(--ink-dim); text-transform:uppercase; letter-spacing:.04em; }
   .s-tile .v{ font:700 20px "Manrope",sans-serif; margin-top:4px; overflow-wrap:anywhere; }
+  .s-tile .v.clamp{ font-size:15px; line-height:1.35; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; overflow-wrap:normal; word-break:break-word; }
+  .s-tile .sub{ font:600 12.5px var(--mono); color:var(--ink-dim); margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .s-card{ border:1px solid var(--line); border-radius:14px; background:var(--panel); box-shadow:var(--shadow); padding:14px 16px; margin:0 0 20px; }
   .s-card h2{ margin:0 0 4px; font-size:17px; }
   .s-hint{ margin:0 0 10px; font-size:13px; color:var(--ink-dim); line-height:1.6; }
@@ -83,7 +85,7 @@
 <footer><div class="wrap"><p class="footer-note"><span class="brand-foot" translate="no">Handasa · هندسة · by Eng. EzzNasr ·</span> teaching.ezznasr.dev/dashboard/teacher-stats</p></div></footer>
 
 <script src="/assets/staff-guard.js"></script>
-<script src="/assets/biz-nav.js?v=5" defer></script>
+<script src="/assets/biz-nav.js?v=6" defer></script>
 <script>
 (function () {
   "use strict";
@@ -202,6 +204,13 @@
 
   function tile(k, v) { return el("div", { class: "s-tile" }, [el("div", { class: "k", text: k }), el("div", { class: "v", text: v === null || v === undefined ? "n/a" : v })]); }
 
+  function topTile(t) {   // name clamped to two lines, count and amount on a small second line: keeps the row even
+    if (!t) return tile("Most sold", "none yet");
+    return el("div", { class: "s-tile" }, [el("div", { class: "k", text: "Most sold" }),
+      el("div", { class: "v clamp", text: String(t.name), title: String(t.name) }),
+      el("div", { class: "sub", text: t.count + " sold · EGP " + t.amount })]);
+  }
+
   function render() {
     var d = S.data;
     clear(root);
@@ -216,7 +225,7 @@
       tile("Revenue this month", money(path(o, ["revenue", "this_month"]))),
       tile("Revenue all time", money(path(o, ["revenue", "all_time"]))),
       tile("Pending revenue", money(path(o, ["revenue", "pending"]))),
-      tile("Most sold", (function (t) { return t ? t.name + " \u00b7 " + t.count + " sold \u00b7 EGP " + t.amount : "none yet"; })(path(o, ["top_item"]))),
+      topTile(path(o, ["top_item"])),
       tile("Free access given", path(o, ["payments", "free"])),
       tile("Students with any activity", path(o, ["students", "linked"])),
       tile("Active 30 days", path(o, ["students", "active_30d"])),

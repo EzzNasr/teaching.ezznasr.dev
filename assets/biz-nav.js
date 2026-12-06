@@ -4,8 +4,9 @@
    still check every page and every call.
    One label per link, in the site language (localStorage "teaching-lang", Arabic by default, same key as
    i18n.js). The nav is translate="no" so i18n.js never translates it a second time.
-   When the margin beside the page content is wide enough, a panel sits right next to the content (its top in line
-   with the page title); otherwise a strip above the content, as wide as it. Re-placed on resize. */
+   From 900px wide: an app sidebar docked to the inline-start edge (left in English, right in Arabic), from under
+   the site header to the bottom of the window; the page body is padded by its width so nothing overlaps, and the
+   header keeps its full width. Narrower: one scrollable row under the header. Re-placed on resize. */
 (function () {
   "use strict";
   var LINKS = [
@@ -20,20 +21,30 @@
     { href: "my-team.html", en: "My team", ar: "فريقي", who: "teacher" },
     { href: "master.html", en: "Back to dashboard", ar: "رجوع للوحة", who: "both", back: true }
   ];
+  var W = 240, NARROW = 900;
+  var HEAD = "header, .d-bar, [role=banner]";
   var CSS =
-    "#biz-nav{box-sizing:border-box;font-size:14px;line-height:1.3;z-index:20;" +
-    "border:1px solid rgba(127,127,127,.22);border-radius:14px;background:var(--surface,var(--fu-card,rgba(16,26,46,.96)));" +
-    "display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:8px;max-width:var(--bn-w,1100px);margin:12px auto}" +
-    "#biz-nav .bn-h{flex:0 0 auto;font-size:12px;font-weight:700;letter-spacing:.04em;opacity:.6;padding:0 10px 0 6px}" +
-    "#biz-nav a{display:block;box-sizing:border-box;padding:8px 12px;border-radius:10px;color:inherit;text-decoration:none;font-weight:600;white-space:nowrap}" +
+    "#biz-nav{box-sizing:border-box;font-size:14px;line-height:1.3;z-index:19;" +
+    "background:var(--surface,var(--panel,var(--fu-card,rgba(16,26,46,.98))));color:inherit;display:flex}" +
+    "#biz-nav .bn-h{flex:0 0 auto;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.6}" +
+    "#biz-nav a{display:block;box-sizing:border-box;padding:9px 12px;border-radius:9px;color:inherit;text-decoration:none;font-weight:600;white-space:nowrap}" +
     "#biz-nav a:hover{background:rgba(127,127,127,.14)}" +
     "#biz-nav a[aria-current=page]{background:var(--accent,var(--fu-teal,#14b8a6));color:#fff}" +
     "#biz-nav a.back{opacity:.75;font-weight:500}" +
-    "#biz-nav.bn-side{position:fixed;width:216px;max-width:none;margin:0;" +
-    "flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:2px;padding:12px;max-height:calc(100vh - 120px);overflow:auto}" +
-    "#biz-nav.bn-side .bn-h{padding:2px 12px 8px}#biz-nav.bn-side a{text-align:start}" +
+    /* docked: fixed to the inline-start edge, from under the site header to the bottom of the window */
+    "#biz-nav.bn-side{position:fixed;top:var(--bn-top,0);bottom:0;width:" + W + "px;flex-direction:column;gap:2px;" +
+    "padding:18px 12px;overflow-y:auto;border:0}" +
+    "#biz-nav.bn-side.bn-ltr{left:0;border-right:1px solid rgba(127,127,127,.22)}" +
+    "#biz-nav.bn-side.bn-rtl{right:0;border-left:1px solid rgba(127,127,127,.22)}" +
+    "#biz-nav.bn-side .bn-h{padding:0 12px 10px}#biz-nav.bn-side a{text-align:start;white-space:normal}" +
     "#biz-nav.bn-side a.sub{padding-inline-start:28px;font-weight:500;opacity:.85}" +
-    "#biz-nav.bn-side a.back{margin-top:8px;padding-top:12px;border-top:1px solid rgba(127,127,127,.22);border-radius:0 0 10px 10px}";
+    "#biz-nav.bn-side a.back{margin-top:auto;border-top:1px solid rgba(127,127,127,.22);border-radius:0;padding-top:14px}" +
+    "body.bn-pad-ltr{padding-left:" + W + "px}body.bn-pad-rtl{padding-right:" + W + "px}" +
+    "body.bn-pad-ltr>.bn-head{margin-left:-" + W + "px}body.bn-pad-rtl>.bn-head{margin-right:-" + W + "px}" +
+    /* narrow: one scrollable row above the content, full width, border below */
+    "#biz-nav.bn-strip{align-items:center;gap:4px;padding:8px 12px;overflow-x:auto;scrollbar-width:thin;" +
+    "border-bottom:1px solid rgba(127,127,127,.22)}" +
+    "#biz-nav.bn-strip .bn-h{padding:0 8px 0 4px}#biz-nav.bn-strip a{flex:0 0 auto;padding:7px 11px}";
 
   function role() {
     try {
@@ -68,29 +79,30 @@
       if (l.href === here || (!exact && !l.sub && l.href.split(/[?#]/)[0] === page)) a.setAttribute("aria-current", "page");
       nav.appendChild(a);
     });
-    var main = document.querySelector("main");
-    if (main && main.parentNode) main.parentNode.insertBefore(nav, main);
+    var head = document.querySelector(HEAD);
+    if (head && head.parentNode === document.body) document.body.insertBefore(nav, head.nextSibling);
     else document.body.insertBefore(nav, document.body.firstChild);
     place(); setTimeout(place, 400);   // again once the page has drawn its content
   }
-  var GAP = 28, W = 216;
   function place() {
-    var nav = document.getElementById("biz-nav"), main = document.querySelector("main");
+    var nav = document.getElementById("biz-nav"), b = document.body;
     if (!nav) return;
-    var ref = main && (main.querySelector("h1") || main), rect = ref ? ref.getBoundingClientRect() : null;
-    var rtl = nav.dir === "rtl" || getComputedStyle(document.documentElement).direction === "rtl";
-    var room = rect ? (rtl ? window.innerWidth - rect.right : rect.left) : 0;
-    if (rect && room >= W + GAP + 16) {
-      nav.classList.add("bn-side");
-      var head = document.querySelector("header"), hb = head ? head.getBoundingClientRect().bottom + window.scrollY : 0;
-      nav.style.top = Math.max(16, hb + 24, rect.top + window.scrollY) + "px";   // in line with the page title, below the header
-      if (rtl) { nav.style.right = Math.round(room - W - GAP) + "px"; nav.style.left = "auto"; }
-      else { nav.style.left = Math.round(rect.left - W - GAP) + "px"; nav.style.right = "auto"; }
-    } else {
-      nav.classList.remove("bn-side"); nav.style.top = nav.style.left = nav.style.right = "";
-      if (main) { var w = main.getBoundingClientRect().width; if (w > 300) nav.style.setProperty("--bn-w", Math.round(w) + "px"); }
-    }
+    var rtl = nav.dir === "rtl", head = document.querySelector(HEAD);
+    b.classList.remove("bn-pad-ltr", "bn-pad-rtl");
+    nav.classList.remove("bn-side", "bn-strip", "bn-ltr", "bn-rtl");
+    if (head && head.parentNode === b) head.classList.add("bn-head");
+    if (window.innerWidth >= NARROW) {
+      nav.classList.add("bn-side", rtl ? "bn-rtl" : "bn-ltr");
+      b.classList.add(rtl ? "bn-pad-rtl" : "bn-pad-ltr");
+      top();
+    } else nav.classList.add("bn-strip");
   }
+  function top() {   // dock just under the header; follows it if the header scrolls away
+    var nav = document.getElementById("biz-nav"), head = document.querySelector(HEAD);
+    if (!nav || !nav.classList.contains("bn-side")) return;
+    nav.style.setProperty("--bn-top", Math.max(0, head ? Math.round(head.getBoundingClientRect().bottom) : 0) + "px");
+  }
+  window.addEventListener("scroll", top, { passive: true });
   window.addEventListener("resize", place);
   window.addEventListener("hashchange", draw);
   window.addEventListener("storage", function (e) { if (e.key === "teaching-lang") draw(); });
