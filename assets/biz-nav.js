@@ -1,21 +1,39 @@
 /* biz-nav.js: one sidebar for the money and content pages (Dec 2026).
-   Teacher stats is the main page; revenue, pending payments, packages, lessons and the teacher's own
-   revenue hang off it. The owner sees every link, a teacher only his own pages. Visibility only:
-   staff-guard.js and Code.gs still check every page and every call. Drawn on DOMContentLoaded. */
+   Teacher stats is the main page; revenue, pending payments, packages, lessons and grading hang off it.
+   The owner sees every link, a teacher only his own pages. Visibility only: staff-guard.js and Code.gs
+   still check every page and every call.
+   One label per link, in the site language (localStorage "teaching-lang", Arabic by default, same key as
+   i18n.js). The nav is translate="no" so i18n.js never translates it a second time.
+   Wide screens (>= 1500px): a panel in the free margin beside the centred page. Narrower: a strip above it. */
 (function () {
   "use strict";
   var LINKS = [
-    { href: "teacher-stats.html", text: "Teacher stats", ar: "أرقام المدرسين", who: "admin" },
-    { href: "teacher-stats.html#subjects", text: "Course stats", ar: "أرقام المواد", who: "admin", sub: true },
-    { href: "revenue.html", text: "Revenue", ar: "الإيرادات", who: "admin" },
-    { href: "my-revenue.html", text: "My revenue", ar: "إيراداتي", who: "teacher" },
-    { href: "access.html?tab=requests", text: "Pending payments", ar: "طلبات الدفع", who: "both" },
-    { href: "my-lessons.html", text: "Lessons & questions", ar: "الدروس والأسئلة", who: "both" },
-    { href: "packages.html", text: "Packages", ar: "الباقات", who: "both" },
-    { href: "grading.html", text: "Grading", ar: "التصحيح", who: "both" },
-    { href: "my-team.html", text: "My team", ar: "فريقي", who: "teacher" },
-    { href: "master.html", text: "Back to dashboard", ar: "رجوع للوحة", who: "both", back: true }
+    { href: "teacher-stats.html", en: "Teacher stats", ar: "أرقام المدرسين", who: "admin" },
+    { href: "teacher-stats.html#subjects", en: "Course stats", ar: "أرقام المواد", who: "admin", sub: true },
+    { href: "revenue.html", en: "Revenue", ar: "الإيرادات", who: "admin" },
+    { href: "my-revenue.html", en: "My revenue", ar: "إيراداتي", who: "teacher" },
+    { href: "access.html?tab=requests", en: "Pending payments", ar: "طلبات الدفع", who: "both" },
+    { href: "my-lessons.html", en: "Lessons and questions", ar: "الدروس والأسئلة", who: "both" },
+    { href: "packages.html", en: "Packages", ar: "الباقات", who: "both" },
+    { href: "grading.html", en: "Grading", ar: "التصحيح", who: "both" },
+    { href: "my-team.html", en: "My team", ar: "فريقي", who: "teacher" },
+    { href: "master.html", en: "Back to dashboard", ar: "رجوع للوحة", who: "both", back: true }
   ];
+  var CSS =
+    "#biz-nav{box-sizing:border-box;font-size:14px;line-height:1.3;z-index:20;" +
+    "border:1px solid rgba(127,127,127,.22);border-radius:14px;background:var(--surface,var(--fu-card,rgba(16,26,46,.96)));" +
+    "display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:8px;max-width:1100px;margin:12px auto}" +
+    "#biz-nav .bn-h{flex:0 0 auto;font-size:12px;font-weight:700;letter-spacing:.04em;opacity:.6;padding:0 10px 0 6px}" +
+    "#biz-nav a{display:block;box-sizing:border-box;padding:8px 12px;border-radius:10px;color:inherit;text-decoration:none;font-weight:600;white-space:nowrap}" +
+    "#biz-nav a:hover{background:rgba(127,127,127,.14)}" +
+    "#biz-nav a[aria-current=page]{background:var(--accent,var(--fu-teal,#14b8a6));color:#fff}" +
+    "#biz-nav a.back{opacity:.75;font-weight:500}" +
+    "@media(min-width:1500px){#biz-nav{position:fixed;top:96px;inset-inline-start:20px;width:220px;margin:0;" +
+    "flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:2px;padding:12px;max-height:calc(100vh - 120px);overflow:auto}" +
+    "#biz-nav .bn-h{padding:2px 12px 8px}#biz-nav a{text-align:start}" +
+    "#biz-nav a.sub{padding-inline-start:28px;font-weight:500;opacity:.85}" +
+    "#biz-nav a.back{margin-top:8px;padding-top:12px;border-top:1px solid rgba(127,127,127,.22);border-radius:0 0 10px 10px}}";
+
   function role() {
     try {
       var s = JSON.parse(localStorage.getItem("teaching_session") || "null") || {};
@@ -23,46 +41,37 @@
       return s.role === "teacher" ? "teacher" : "";
     } catch (e) { return ""; }
   }
+  function lang() { try { return localStorage.getItem("teaching-lang") === "en" ? "en" : "ar"; } catch (e) { return "ar"; } }
+
   function draw() {
     var r = role();
-    if (!r || document.getElementById("biz-nav")) return;
-    var here = (location.pathname.split("/").pop() || "") + location.hash;
-    var page = location.pathname.split("/").pop() || "";
-    var css = document.getElementById("biz-nav-css") || document.createElement("style");
-    css.id = "biz-nav-css";
-    css.textContent =
-      "#biz-nav{position:fixed;top:84px;inset-inline-start:12px;width:190px;z-index:20;padding:10px;border-radius:14px;" +
-      "border:1px solid rgba(127,127,127,.25);background:var(--surface,var(--fu-card,rgba(20,30,50,.92)));font-size:14px}" +
-      "#biz-nav h2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;opacity:.7;margin:2px 6px 8px}" +
-      "#biz-nav a{display:block;padding:7px 10px;border-radius:9px;color:inherit;text-decoration:none;font-weight:600}" +
-      "#biz-nav a.sub{padding-inline-start:22px;font-weight:500;opacity:.85}" +
-      "#biz-nav a.back{margin-top:8px;border-top:1px solid rgba(127,127,127,.25);border-radius:0;opacity:.75}" +
-      "#biz-nav a:hover{background:rgba(127,127,127,.15)}" +
-      "#biz-nav a[aria-current=page]{background:var(--accent,var(--fu-teal,#14b8a6));color:#fff}" +
-      "#biz-nav small{display:block;font-weight:400;opacity:.7;font-size:12px}" +
-      "@media(min-width:1100px){body.has-biz-nav main{margin-inline-start:220px}}" +
-      "@media(max-width:1099px){#biz-nav{position:static;width:auto;margin:10px 12px;display:flex;flex-wrap:wrap;gap:4px}" +
-      "#biz-nav h2{width:100%}#biz-nav a.sub{padding-inline-start:10px}#biz-nav a.back{margin-top:0;border-top:0}#biz-nav small{display:none}}";
-    document.head.appendChild(css);
+    if (!r) return;
+    var old = document.getElementById("biz-nav"); if (old) old.remove();
+    if (!document.getElementById("biz-nav-css")) {
+      var css = document.createElement("style"); css.id = "biz-nav-css"; css.textContent = CSS; document.head.appendChild(css);
+    }
+    var L = lang(), page = location.pathname.split("/").pop() || "", here = page + location.search + location.hash;
     var nav = document.createElement("nav");
-    nav.id = "biz-nav"; nav.setAttribute("aria-label", "Business");
-    var h = document.createElement("h2"); h.textContent = r === "admin" ? "Business" : "My work"; nav.appendChild(h);
-    LINKS.forEach(function (l) {
-      if (l.who !== "both" && l.who !== r) return;
+    nav.id = "biz-nav"; nav.setAttribute("translate", "no"); nav.setAttribute("data-i18n-skip", "");
+    nav.setAttribute("aria-label", L === "ar" ? "الإدارة" : "Business");
+    nav.dir = L === "ar" ? "rtl" : "ltr"; nav.lang = L;
+    var h = document.createElement("span"); h.className = "bn-h";
+    h.textContent = r === "admin" ? (L === "ar" ? "الإدارة والفلوس" : "Business") : (L === "ar" ? "شغلي" : "My work");
+    nav.appendChild(h);
+    var shown = LINKS.filter(function (l) { return l.who === "both" || l.who === r; });
+    var exact = shown.some(function (l) { return l.href === here; });
+    shown.forEach(function (l) {
       var a = document.createElement("a");
-      a.href = l.href; a.textContent = l.text;
+      a.href = l.href; a.textContent = L === "ar" ? l.ar : l.en;
       if (l.sub) a.className = "sub"; if (l.back) a.className = "back";
-      var s = document.createElement("small"); s.lang = "ar"; s.textContent = l.ar; a.appendChild(s);
-      var file = l.href.split(/[?#]/)[0];
-      var exact = LINKS.some(function (x) { return x.href === here; });
-      if (l.href === here || (!exact && !l.sub && file === page)) a.setAttribute("aria-current", "page");
+      if (l.href === here || (!exact && !l.sub && l.href.split(/[?#]/)[0] === page)) a.setAttribute("aria-current", "page");
       nav.appendChild(a);
     });
     var main = document.querySelector("main");
-    if (!main) { nav.style.position = "static"; nav.style.width = "auto"; nav.style.margin = "10px 12px"; nav.style.display = "flex"; nav.style.flexWrap = "wrap"; nav.style.gap = "4px"; }
-    (main && main.parentNode ? main.parentNode : document.body).insertBefore(nav, main || document.body.firstChild);
-    document.body.classList.add("has-biz-nav");
-    window.addEventListener("hashchange", function () { var n = document.getElementById("biz-nav"); if (n) { n.remove(); draw(); } });
+    if (main && main.parentNode) main.parentNode.insertBefore(nav, main);
+    else document.body.insertBefore(nav, document.body.firstChild);
   }
+  window.addEventListener("hashchange", draw);
+  window.addEventListener("storage", function (e) { if (e.key === "teaching-lang") draw(); });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", draw); else draw();
 })();
