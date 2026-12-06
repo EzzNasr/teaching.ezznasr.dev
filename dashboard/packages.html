@@ -46,6 +46,8 @@
   .pk-what{flex:1 1 180px;min-width:0;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;overflow-wrap:anywhere}
   .pk-row .pk-acts{flex:1 1 220px}
   .pk-row .pk-acts .fu-btn{flex:1 1 60px}
+  .pk-acts .fu-btn.pk-hide{color:#f5b84a;border-color:rgba(245,184,74,.6)}
+  .pk-acts .fu-btn.pk-show{background:#16a34a;border-color:#16a34a;color:#fff}
   .pk-hint{color:var(--fu-dim);font-size:13.5px;line-height:1.7;margin:4px 0 0;white-space:pre-line;overflow-wrap:anywhere}
   .pk-pick{border:1px solid var(--fu-line);border-radius:14px;margin-top:8px;max-height:420px;overflow-y:auto;background:var(--fu-bg)}
   .pk-pick fieldset{border:0;border-top:1px solid var(--fu-line);margin:0;padding:6px 12px 8px;min-width:0}
@@ -209,7 +211,7 @@
       act("edit", "تعديل", function () { say(""); S.edit = { grade: c.grade, key: c.key, name: c.name, price: c.price, pay_info: c.pay_info, was: c }; render(); window.scrollTo(0, 0); }),
       act("toggle", c.state === "on" ? "اخفيه" : "اعرضه", function (e) {
         cardSave(e.currentTarget, c, { state: c.state === "on" ? "off" : "on" }, c.state === "on" ? "الكارت اتخفى. اللي اشتروه لسه معاهم دروسهم." : "الكارت معروض للطلاب.");
-      }),
+      }, c.state === "on" ? "pk-hide" : "pk-show"),
       act("remove", "حذف", function (e) {
         if (!window.confirm("تحذف الكارت ده؟ مش هيظهر للطلاب، واللي اشتروه هيفضل معاهم دروسهم. تقدر ترجّعه بعدين.")) return;
         cardSave(e.currentTarget, c, { state: "removed" }, "الكارت اتحذف. اللي اشتروه لسه معاهم دروسهم.");

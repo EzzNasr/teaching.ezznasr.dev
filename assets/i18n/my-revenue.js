@@ -14,7 +14,7 @@ window.I18n && window.I18n.add([
   ["الفيديوهات", "Videos"], ["مبيعات الدروس", "Lesson sales"], ["{0} عملية شراء", "{0} purchases"], ["الاشتراكات", "Subscriptions"], ["{0} اشتراك", "{0} subscriptions"],
   ["الإجمالي", "Total"], ["الدرس", "Lesson"], ["السعر", "Price"], ["ظاهر للطلاب", "Visible to students"], ["المبيعات", "Sales"],
   ["أيوه", "Yes"], ["مخفي", "Hidden"], ["مفيش دروس في الكورس ده.", "No lessons in this course."],
-  ["{0} مدفوع", "{0} paid"], ["مستنية موافقة", "Waiting for approval"],
+  ["{0} للمشتركين بس · {1} مجاني", "{0} for paying students · {1} free"], ["مستنية موافقة", "Waiting for approval"],
   ["بدون مبلغ", "No amount"], ["ج.م", "EGP"], ["تحويل على الموقع", "Transfer on the website"],
   ["اشتراك الفصل {0}", "Chapter {0} subscription"], ["اشتراك الترم {0}", "Term {0} subscription"],
   ["مراجعة نصف السنة", "Half-year revision"], ["اشتراك السنة كاملة", "Full-year subscription"], ["سنة", "Year"], ["باقة", "Package"],

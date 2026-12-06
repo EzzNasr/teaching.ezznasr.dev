@@ -253,7 +253,7 @@
     var bought = d.purchases.filter(function (p) { return p.item === key; });
     return [
       bar([{ text: "كل الكورسات", href: "#/" }, { text: courseName(l.course), href: "#/course/" + encodeURIComponent(l.course), data: true }, { text: lessonName(key), data: true }]),
-      el("div", { class: "m-cards" }, [stat("الفيديوهات", count(l.videos), tr("{0} مدفوع", [l.paid_videos])), stat("السعر", money(l.price)), stat("المبيعات", money(l.sales.amount), tr("{0} عملية شراء", [l.sales.count])),
+      el("div", { class: "m-cards" }, [stat("الفيديوهات", count(l.videos), tr("{0} للمشتركين بس · {1} مجاني", [l.paid_videos, Math.max(0, l.videos - l.paid_videos)])), stat("السعر", money(l.price)), stat("المبيعات", money(l.sales.amount), tr("{0} عملية شراء", [l.sales.count])),
         stat("مستنية موافقة", count(l.pending)), stat("ظاهر للطلاب", l.visible ? tr("أيوه") : tr("مخفي"))]),
       el("section", { class: "m-card" }, [el("h2", { text: "آخر المشتريات" }), purchasesTable(bought.slice(0, 20))])
     ];

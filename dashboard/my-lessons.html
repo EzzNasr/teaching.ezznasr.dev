@@ -68,6 +68,9 @@
   .l-bulk[hidden]{ display:none; }
   .l-bulk details{ margin:0 0 10px; }
   .l-bulk summary{ cursor:pointer; font-weight:800; }
+  .l-qfold{ margin-top:14px; }
+  .l-qfold > summary{ cursor:pointer; font-weight:800; padding:10px 12px; border:1px solid var(--line); border-radius:10px; margin-bottom:10px; }
+  .l-qfold[open] > summary{ margin-bottom:12px; }
   .l-bulk pre{ direction:ltr; text-align:left; white-space:pre-wrap; overflow-wrap:anywhere; font:12.5px/1.6 var(--mono); background:var(--panel-soft,var(--bg)); border:1px solid var(--line); border-radius:10px; padding:10px 12px; max-height:340px; overflow:auto; margin:8px 0; }
   .l-bulk textarea{ width:100%; min-height:180px; box-sizing:border-box; direction:ltr; text-align:left; font:13.5px/1.6 var(--mono); padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--bg); color:var(--ink); resize:vertical; }
   .l-sec{ border-top:1px dashed var(--line); padding:12px 0 4px; margin-top:6px; }
@@ -320,16 +323,20 @@
     var bulkBtn = el("button", { class: "l-btn ghost", type: "button", id: "ml-bulk-open", "aria-expanded": "false", text: "+ لصق مجموعة أسئلة" });
     var save = el("button", { class: "l-btn", type: "button", id: "ml-save-quiz", text: "احفظ الأسئلة" });
     [addMcq, addTf, bulkBtn, save].forEach(function (b) { b.disabled = true; });
-    card.appendChild(list);
+    // the add and save buttons come first, the questions after them in a list that folds up
     card.appendChild(el("div", { class: "l-actions" }, [addMcq, addTf, bulkBtn, save, msg]));
-    var bulk = bulkPanel(key, function (items) { quiz.questions = quiz.questions.concat(items); draw(); });
+    var bulk = bulkPanel(key, function (items) { quiz.questions = quiz.questions.concat(items); fold.open = true; draw(); });
     card.appendChild(bulk);
+    var foldTitle = el("span", { text: "الأسئلة" });
+    var fold = el("details", { class: "l-qfold", id: "ml-qfold", open: "" }, [el("summary", {}, [foldTitle]), list]);
+    card.appendChild(fold);
     bulkBtn.addEventListener("click", function () {
       bulk.hidden = !bulk.hidden; bulkBtn.setAttribute("aria-expanded", bulk.hidden ? "false" : "true");
       if (!bulk.hidden) bulk.querySelector("textarea").focus();
     });
 
     function draw() {
+      foldTitle.textContent = tr("الأسئلة ({0})", [quiz.questions.length]);
       clear(list);
       if (!quiz.questions.length) list.appendChild(el("p", { class: "l-state", text: "لسه مفيش أسئلة." }));
       quiz.questions.forEach(function (q, i) { list.appendChild(questionBox(q, i)); });
@@ -406,8 +413,13 @@
       }
       return "";
     }
-    addMcq.addEventListener("click", function () { quiz.questions.push({ type: "mcq", prompt: "", options: ["", ""], correct: [], explain: "" }); draw(); });
-    addTf.addEventListener("click", function () { quiz.questions.push({ type: "truefalse", prompt: "", correct: null, explain: "" }); draw(); });
+    function added() {   // open the list and bring the new question into view
+      fold.open = true; draw();
+      var last = list.lastElementChild; if (!last) return;
+      last.scrollIntoView({ block: "center" }); var t = last.querySelector("textarea"); if (t) t.focus({ preventScroll: true });
+    }
+    addMcq.addEventListener("click", function () { quiz.questions.push({ type: "mcq", prompt: "", options: ["", ""], correct: [], explain: "" }); added(); });
+    addTf.addEventListener("click", function () { quiz.questions.push({ type: "truefalse", prompt: "", correct: null, explain: "" }); added(); });
     save.addEventListener("click", function () {
       var p = problems();
       if (p) { say(msg, p, "err"); return; }
@@ -428,6 +440,7 @@
     });
     api({ action: "admin_get_quiz_content", lesson: key }).then(function (r) {
       quiz = r.quiz && Array.isArray(r.quiz.questions) ? r.quiz : { title: lessonName(key), subject: key.split("/")[0], lesson: key.split("/").pop(), questions: [] };
+      fold.open = quiz.questions.length <= 3;   // a long list starts folded
       draw(); [addMcq, addTf, bulkBtn, save].forEach(function (b) { b.disabled = false; });
     }, function (e) { clear(list).appendChild(el("p", { class: "l-state err", text: e.message })); });
     return card;
