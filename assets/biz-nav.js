@@ -4,7 +4,8 @@
    still check every page and every call.
    One label per link, in the site language (localStorage "teaching-lang", Arabic by default, same key as
    i18n.js). The nav is translate="no" so i18n.js never translates it a second time.
-   Wide screens (>= 1500px): a panel in the free margin beside the centred page. Narrower: a strip above it. */
+   When the margin beside the page content is wide enough, a panel sits right next to the content (its top in line
+   with the page title); otherwise a strip above the content, as wide as it. Re-placed on resize. */
 (function () {
   "use strict";
   var LINKS = [
@@ -28,11 +29,11 @@
     "#biz-nav a:hover{background:rgba(127,127,127,.14)}" +
     "#biz-nav a[aria-current=page]{background:var(--accent,var(--fu-teal,#14b8a6));color:#fff}" +
     "#biz-nav a.back{opacity:.75;font-weight:500}" +
-    "@media(min-width:1500px){#biz-nav{position:fixed;top:96px;inset-inline-start:20px;width:220px;max-width:none;margin:0;" +
+    "#biz-nav.bn-side{position:fixed;width:216px;max-width:none;margin:0;" +
     "flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:2px;padding:12px;max-height:calc(100vh - 120px);overflow:auto}" +
-    "#biz-nav .bn-h{padding:2px 12px 8px}#biz-nav a{text-align:start}" +
-    "#biz-nav a.sub{padding-inline-start:28px;font-weight:500;opacity:.85}" +
-    "#biz-nav a.back{margin-top:8px;padding-top:12px;border-top:1px solid rgba(127,127,127,.22);border-radius:0 0 10px 10px}}";
+    "#biz-nav.bn-side .bn-h{padding:2px 12px 8px}#biz-nav.bn-side a{text-align:start}" +
+    "#biz-nav.bn-side a.sub{padding-inline-start:28px;font-weight:500;opacity:.85}" +
+    "#biz-nav.bn-side a.back{margin-top:8px;padding-top:12px;border-top:1px solid rgba(127,127,127,.22);border-radius:0 0 10px 10px}";
 
   function role() {
     try {
@@ -69,10 +70,28 @@
     });
     var main = document.querySelector("main");
     if (main && main.parentNode) main.parentNode.insertBefore(nav, main);
-    // strip mode: as wide as the page content below it, so the edges line up
-    if (main) { var w = main.getBoundingClientRect().width; if (w > 300) nav.style.setProperty("--bn-w", Math.round(w) + "px"); }
     else document.body.insertBefore(nav, document.body.firstChild);
+    place(); setTimeout(place, 400);   // again once the page has drawn its content
   }
+  var GAP = 28, W = 216;
+  function place() {
+    var nav = document.getElementById("biz-nav"), main = document.querySelector("main");
+    if (!nav) return;
+    var ref = main && (main.querySelector("h1") || main), rect = ref ? ref.getBoundingClientRect() : null;
+    var rtl = nav.dir === "rtl" || getComputedStyle(document.documentElement).direction === "rtl";
+    var room = rect ? (rtl ? window.innerWidth - rect.right : rect.left) : 0;
+    if (rect && room >= W + GAP + 16) {
+      nav.classList.add("bn-side");
+      var head = document.querySelector("header"), hb = head ? head.getBoundingClientRect().bottom + window.scrollY : 0;
+      nav.style.top = Math.max(16, hb + 24, rect.top + window.scrollY) + "px";   // in line with the page title, below the header
+      if (rtl) { nav.style.right = Math.round(room - W - GAP) + "px"; nav.style.left = "auto"; }
+      else { nav.style.left = Math.round(rect.left - W - GAP) + "px"; nav.style.right = "auto"; }
+    } else {
+      nav.classList.remove("bn-side"); nav.style.top = nav.style.left = nav.style.right = "";
+      if (main) { var w = main.getBoundingClientRect().width; if (w > 300) nav.style.setProperty("--bn-w", Math.round(w) + "px"); }
+    }
+  }
+  window.addEventListener("resize", place);
   window.addEventListener("hashchange", draw);
   window.addEventListener("storage", function (e) { if (e.key === "teaching-lang") draw(); });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", draw); else draw();
