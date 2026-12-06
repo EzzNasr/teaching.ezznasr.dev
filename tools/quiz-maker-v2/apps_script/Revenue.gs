@@ -22,6 +22,12 @@
      admin_revenue_report     {}                 -> totals + rows [{month, kind, item, group, amount, count}]
      admin_revenue_set_price  {price}            -> {price}
      admin_revenue_fill_old   {dry_run?}         -> {fillable | filled, price}
+     admin_revenue_set_fee    {mode, value}      -> {fee}   the platform's cut of a TEACHER's sales: mode "percent" (0..100)
+                                                    or "fixed" (EGP per sale). Script Properties REV_FEE_MODE / REV_FEE_VALUE.
+     admin_revenue_by_teacher {}                 -> every approved sale grouped by who earned it: each teacher, the owner
+                                                    (subjects no teacher has: no fee) and "shared subject" buckets (a subject with
+                                                    two or more teachers, which cannot be split). Per bucket: gross, platform fee,
+                                                    net, per-course totals and every purchase (owner only; names, no phones).
    The report holds counts and sums only: no student name, phone or payment reference.
      teacher_revenue_report   {}                 -> the TEACHER's read-only page (dashboard/my-revenue.html, Phase 2.5 F):
                                                     cards, courses > lessons (price, videos, visible), every purchase in
@@ -204,6 +210,102 @@ function admin_revenue_report(payload) {
   }
   Object.keys(agg).sort().forEach(function (k) { out.rows.push(agg[k]); });
   return out;
+}
+
+function rev_r2_(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+
+// The platform fee: {mode: "percent"|"fixed", value}. Unset = 0 percent (no fee).
+function rev_fee_() {
+  var mode = String(_props().getProperty("REV_FEE_MODE") || "percent") === "fixed" ? "fixed" : "percent";
+  var v = Number(String(_props().getProperty("REV_FEE_VALUE") || "0"));
+  if (!isFinite(v) || v < 0) v = 0;
+  if (mode === "percent" && v > 100) v = 100;
+  return { mode: mode, value: v };
+}
+
+// The fee on ONE sale of `amount` EGP. A fixed fee never exceeds the sale itself.
+function rev_feeOf_(fee, amount) {
+  if (!amount || amount <= 0) return 0;
+  return rev_r2_(fee.mode === "percent" ? amount * fee.value / 100 : Math.min(fee.value, amount));
+}
+
+function admin_revenue_set_fee(payload) {
+  if (!rev_isOwner_(payload)) return rev_denied_();
+  var mode = String(payload && payload.mode || "").trim().toLowerCase();
+  if (mode !== "percent" && mode !== "fixed") return { ok: false, error: "Choose percent or fixed." };
+  var n = Number(String(payload && payload.value == null ? "" : payload.value).trim());
+  if (!isFinite(n) || n < 0) return { ok: false, error: "Enter the fee as a number, like 10." };
+  if (mode === "percent" && n > 100) return { ok: false, error: "A percentage cannot be more than 100." };
+  if (mode === "fixed" && n > REV_MAX_PRICE) return { ok: false, error: "That fee is too large." };
+  n = rev_r2_(n);
+  _props().setProperty("REV_FEE_MODE", mode);
+  _props().setProperty("REV_FEE_VALUE", String(n));
+  return { ok: true, fee: { mode: mode, value: n } };
+}
+
+function admin_revenue_by_teacher(payload) {
+  if (!rev_isOwner_(payload)) return rev_denied_();
+  var ss = _ss(), fee = rev_fee_(), SUBJ = ["programming", "english", "math", "science"];
+  var subjOf = function (key) {
+    try { if (typeof p4_subjectOf === "function") { var x = String(p4_subjectOf(key) || ""); if (x) return x; } } catch (e) { /* fall through */ }
+    var f = String(key || "").split("#")[0].split("/")[0].toLowerCase();
+    return SUBJ.indexOf(f) === -1 ? "" : f;
+  };
+  // teachers (never the owner's own admin row) and who covers which subject
+  var teachers = [], coverage = {};
+  try {
+    var v = _students().getDataRange().getValues(), c = _studentCols(v[0]);
+    for (var i = 1; i < v.length; i++) {
+      var role = c.role ? String(v[i][c.role - 1]).trim().toLowerCase() : "";
+      if (role !== "teacher" || (c.is_admin && rev_flag_(v[i][c.is_admin - 1])) || !c.teacher_scope) continue;
+      var scope = String(v[i][c.teacher_scope - 1]).toLowerCase().split(",").map(function (x) { return x.trim(); }).filter(function (x) { return SUBJ.indexOf(x) !== -1; });
+      if (!scope.length) continue;
+      var name = c.display_name ? String(v[i][c.display_name - 1] || "").trim() : "";
+      teachers.push({ id: "t:" + i, name: name || "Teacher", scope: scope });
+      scope.forEach(function (x) { coverage[x] = (coverage[x] || []).concat([teachers.length - 1]); });
+    }
+  } catch (e) { /* unreadable: everything counts as the owner's, said so in the report */ }
+  var buckets = {}, order = [];
+  var bucket = function (id, name, kind, scope, feeApplies, extra) {
+    if (!buckets[id]) { buckets[id] = { id: id, name: name, kind: kind, scope: scope, fee_applies: feeApplies, who: extra || [], gross: 0, count: 0, fee: 0, net: 0, unpriced: 0, pending: { count: 0, amount: 0 }, courses: {}, purchases: [] }; order.push(id); }
+    return buckets[id];
+  };
+  var ownSubs = SUBJ.filter(function (x) { return !coverage[x]; });
+  bucket("owner", "You (owner)", "owner", ownSubs, false);
+  teachers.forEach(function (t) { bucket(t.id, t.name, "teacher", t.scope, true); });
+  var bucketFor = function (sub) {
+    var cov = coverage[sub];
+    if (!cov || !cov.length) return buckets.owner;
+    if (cov.length === 1) return buckets[teachers[cov[0]].id];
+    return bucket("shared:" + sub, "Shared subject: " + sub, "shared", [sub], true, cov.map(function (k) { return teachers[k].name; }));
+  };
+  var P = rev_payments_(ss);
+  var totals = { gross: 0, fee: 0, net: 0, count: 0, unpriced: 0, pending: { count: 0, amount: 0 } };
+  if (P && "status" in P.col && "scope" in P.col) for (var r = 1; r < P.values.length; r++) {
+    var st = String(rev_cell_(P, r, "status") || "").trim().toLowerCase();
+    if (st !== "approved" && st !== "pending") continue;
+    var scopeKey = rev_key_(rev_cell_(P, r, "scope"));
+    if (!scopeKey) continue;
+    var B = bucketFor(subjOf(scopeKey)), amount = rev_amountOf_(P, r), it = rev_item_(scopeKey);
+    if (st === "pending") { B.pending.count++; B.pending.amount = rev_r2_(B.pending.amount + (amount || 0)); totals.pending.count++; totals.pending.amount = rev_r2_(totals.pending.amount + (amount || 0)); continue; }
+    var a = amount === null ? 0 : amount, f = B.fee_applies ? rev_feeOf_(fee, a) : 0, course = rev_courseOf_(scopeKey);
+    B.count++; B.gross = rev_r2_(B.gross + a); B.fee = rev_r2_(B.fee + f); B.net = rev_r2_(B.net + a - f);
+    if (amount === null) B.unpriced++;
+    var C = B.courses[course] || (B.courses[course] = { course: course, count: 0, gross: 0, fee: 0, net: 0 });
+    C.count++; C.gross = rev_r2_(C.gross + a); C.fee = rev_r2_(C.fee + f); C.net = rev_r2_(C.net + a - f);
+    B.purchases.push({ date: rev_day_(rev_cell_(P, r, "decided_at")) || rev_day_(rev_cell_(P, r, "created_at")),
+      student: String(rev_cell_(P, r, "name") == null ? "" : rev_cell_(P, r, "name")).trim().slice(0, 80),
+      item: scopeKey, name: it.kind === "package" ? it.item : undefined, kind: it.kind, course: course, amount: amount, fee: f, net: rev_r2_(a - f), method: "website" });
+    totals.gross = rev_r2_(totals.gross + a); totals.fee = rev_r2_(totals.fee + f); totals.net = rev_r2_(totals.net + a - f); totals.count++;
+    if (amount === null) totals.unpriced++;
+  }
+  var list = order.map(function (id) {
+    var B = buckets[id];
+    B.courses = Object.keys(B.courses).map(function (k) { return B.courses[k]; }).sort(function (x, y) { return y.gross - x.gross; });
+    B.purchases.sort(function (x, y) { return x.date < y.date ? 1 : x.date > y.date ? -1 : 0; });
+    return B;
+  });
+  return { ok: true, generated_at: typeof _cairoIso === "function" ? _cairoIso(new Date()) : String(new Date()), currency: "EGP", fee: fee, buckets: list, totals: totals };
 }
 
 function admin_revenue_set_price(payload) {

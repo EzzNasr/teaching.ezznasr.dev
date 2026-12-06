@@ -10,7 +10,7 @@
   "tools/quiz-maker-v2/apps_script/Requirements.gs",
   "tools/quiz-maker-v2/apps_script/Revenue.gs"
  ],
- "count": 1137,
+ "count": 1142,
  "items": {
   "ATTACH_LIST_HEADERS": {
    "kind": "var",
@@ -585,7 +585,7 @@
   "P4S_CACHE_KEY": {
    "kind": "var",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "692442850265e384"
+   "hash": "992e6e4974958dea"
   },
   "P4S_CACHE_SECONDS": {
    "kind": "var",
@@ -2327,6 +2327,11 @@
    "file": "tools/quiz-maker-v2/apps_script/Packages.gs",
    "hash": "16086a5b610e03ed"
   },
+  "admin_revenue_by_teacher": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
+   "hash": "54d46f5ceffe9f1a"
+  },
   "admin_revenue_fill_old": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
@@ -2336,6 +2341,11 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
    "hash": "92812e64b12707b7"
+  },
+  "admin_revenue_set_fee": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
+   "hash": "f683fecc045c28f1"
   },
   "admin_revenue_set_price": {
    "kind": "function",
@@ -3315,7 +3325,7 @@
   "doPost": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "c6aa9bcac63140af"
+   "hash": "6cb16e92222f9e68"
   },
   "findPhoneCollisions": {
    "kind": "function",
@@ -4860,7 +4870,7 @@
   "p4s_compute_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "966fbd6f0f9786c5"
+   "hash": "36badd24917ab6fd"
   },
   "p4s_date_": {
    "kind": "function",
@@ -5602,6 +5612,16 @@
    "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
    "hash": "d7244d5c6e8d2c74"
   },
+  "rev_feeOf_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
+   "hash": "e4a43032c2e076ea"
+  },
+  "rev_fee_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
+   "hash": "1b0dc6038b52a8cc"
+  },
   "rev_flag_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
@@ -5651,6 +5671,11 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
    "hash": "ce7b19da25d94fdc"
+  },
+  "rev_r2_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
+   "hash": "e3a45beb1b94e3a0"
   },
   "rev_stampLessonPrice_": {
    "kind": "function",

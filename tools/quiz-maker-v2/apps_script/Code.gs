@@ -1425,9 +1425,13 @@ function doPost(e) {
       case "admin_revenue_report":
       case "admin_revenue_set_price":
       case "admin_revenue_fill_old":
+      case "admin_revenue_set_fee":
+      case "admin_revenue_by_teacher":
         if (typeof admin_revenue_report !== "function") throw new Error("Not implemented yet: " + payload.action);
         return _json(payload.action === "admin_revenue_report" ? admin_revenue_report(payload)
-          : payload.action === "admin_revenue_set_price" ? admin_revenue_set_price(payload) : admin_revenue_fill_old(payload));
+          : payload.action === "admin_revenue_set_price" ? admin_revenue_set_price(payload)
+          : payload.action === "admin_revenue_set_fee" ? admin_revenue_set_fee(payload)
+          : payload.action === "admin_revenue_by_teacher" ? admin_revenue_by_teacher(payload) : admin_revenue_fill_old(payload));
 
       // Subscription cards (Packages.gs: the owner, or a teacher inside their subjects).
       case "admin_package_list":
@@ -8426,7 +8430,7 @@ var P4_ACTIONS = (function () {
   add("p3_admin_list_staff p3_admin_diagnose_submissions p3_admin_restore_submissions p3_admin_flag_status", { rule: "O", needs: [] });
   add("p4_admin_set_teacher p4_admin_list_teachers p4_admin_set_group_owner p4_admin_tg_unlink p4_admin_list_edit_log p4_admin_teacher_stats", { rule: "O", needs: [] });
   // Revenue page (Revenue.gs, Nov 2026): owner only
-  add("admin_revenue_report admin_revenue_set_price admin_revenue_fill_old", { rule: "O", needs: [] });
+  add("admin_revenue_report admin_revenue_set_price admin_revenue_fill_old admin_revenue_set_fee admin_revenue_by_teacher", { rule: "O", needs: [] });
   add("admin_set_student_status", { rule: "O", needs: [] });
   // Subscription cards (Packages.gs, Dec 2026): the owner, or a teacher (never an assistant); the handlers keep a
   // teacher to the grades of their own subjects and never let one change a payment text
@@ -10536,7 +10540,7 @@ function p4_selfTest_tg() {
 // ============================================================================
 
 var P4S_SUBJECTS = ["programming", "english", "math", "science"];
-var P4S_CACHE_KEY = "p4stats:v1";
+var P4S_CACHE_KEY = "p4stats:v2";
 var P4S_CACHE_SECONDS = 300;
 // Only the label Code.gs writes into Payments.note for a subscription ("Senior 1 Programming · Chapter 3 · 250 EGP")
 // counts as a price (_subscriptionNotePrice in Code.gs). Free text typed by a student never does.
@@ -10819,6 +10823,20 @@ function p4s_compute_() {
     return block;
   });
 
+  // ---- the owner as one more row: the subjects no teacher covers (and rows whose subject is unknown)
+  var ownBlock = null, ownSubs = [], ownPeople = {}, ownActive = {};
+  subjects.forEach(function (s) {
+    if (s !== "" && coverage[s]) return;
+    if (s !== "") ownSubs.push(s);
+    var c = p4s_clone_(acc[s]); ownBlock = ownBlock === null ? c : p4s_merge_(ownBlock, c);
+    Object.keys(people[s]).forEach(function (k) { ownPeople[k] = true; });
+    Object.keys(active[s]).forEach(function (k) { ownActive[k] = true; });
+  });
+  ownBlock.name = "You (owner)"; ownBlock.is_owner = true; ownBlock.scope = ownSubs;
+  ownBlock.students = (S.results && S.subs && S.ent && S.qa && S.payments) ? { linked: Object.keys(ownPeople).length, active_30d: Object.keys(ownActive).length } : null;
+  ownBlock.groups = null;
+  ownBlock.top_item = S.payments ? p4s_top_(items, ownSubs.concat([""])) : null;
+
   // ---- owner (everything, unknown-subject rows included) and totals (sum of the three subjects)
   var owner = null, totals = null;
   subjects.forEach(function (s) { var c = p4s_clone_(acc[s]); owner = owner === null ? c : p4s_merge_(owner, c); });
@@ -10849,6 +10867,7 @@ function p4s_compute_() {
     currency_note: "Revenue counts only approved payments whose stored note carries a system price (chapter and term subscriptions, in the currency printed there). Per-lesson payments have no stored amount: they are counted under payments.unpriced and are NOT in revenue. Figures are per currency, never converted.",
     subjects: subjectBlocks,
     teachers: tBlocks,
+    owner_own: ownBlock,
     owner: owner,
     totals: totals
   };

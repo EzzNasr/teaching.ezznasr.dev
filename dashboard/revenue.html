@@ -60,6 +60,21 @@
   .rv-nav a{flex:0 0 auto;padding:6px 12px;border-radius:999px;border:1px solid var(--fu-line);color:var(--fu-dim);text-decoration:none;font-size:14px;font-weight:700;background:var(--fu-card)}
   .rv-nav a[aria-current=page]{background:var(--fu-teal);border-color:var(--fu-teal);color:#fff}
   .rv-stamp{color:var(--fu-dim);font-size:13px;margin:2px 0 0}
+  .rv-fee{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0 4px}
+  .rv-fee select,.rv-fee input{min-height:var(--fu-tap);border-radius:12px;border:1px solid var(--fu-line);background:var(--fu-soft);color:var(--fu-ink);font:inherit;padding:4px 10px}
+  .rv-fee input{width:110px;font-weight:700}
+  .rv-fee .fu-btn{width:auto;flex:0 0 auto}
+  .rv-dl{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+  .rv-dl .fu-btn{width:auto;flex:1 1 150px}
+  .rv-who{padding:12px 0;border-bottom:1px dashed var(--fu-line)}
+  .rv-who:last-of-type{border-bottom:0}
+  .rv-who .rv-line{align-items:center}
+  .rv-who ul{list-style:none;margin:6px 0 0;padding:0 0 0 0}
+  .rv-who li{display:flex;justify-content:space-between;gap:10px;font-size:14px;color:var(--fu-dim);padding:2px 0}
+  .rv-who li b{color:var(--fu-ink);white-space:nowrap}
+  .rv-mini{display:flex;gap:6px;margin-top:8px}
+  .rv-mini .fu-btn{width:auto;min-height:36px;padding:2px 14px;font-size:14px}
+  .rv-cut{color:var(--fu-warn)}
 </style>
 </head>
 <body class="fu">
@@ -83,6 +98,7 @@
 
 <script src="/assets/staff-guard.js"></script>
 <script src="/assets/biz-nav.js?v=6" defer></script>
+<script src="/assets/revenue-report.js?v=1"></script>
 <script>
 (function () {
   "use strict";
@@ -287,6 +303,72 @@
     return card;
   }
 
+  // ---------- reports: platform fee, revenue by teacher (abstract), downloads ----------
+  function moneyD(n) { n = Math.round((+n || 0) * 100) / 100; return t("{0} جنيه", [n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })]); }
+  function humanize(x) { return String(x || "").replace(/[-_]+/g, " ").replace(/\b\w/g, function (c) { return c.toUpperCase(); }); }
+  function courseLabel(key) { var p = String(key || "").split("/"); return humanize(p[0]) + (p.length > 1 ? " · " + humanize(p[p.length - 1]) : ""); }
+  function repCtx() { return { lang: I.lang() === "en" ? "en" : "ar", today: new Date().toISOString().slice(0, 10), nameOf: function (p) { return p.name || itemName(p.kind, p.item); }, courseName: courseLabel }; }
+  function bucketLabel(b) { return b.kind === "owner" ? t("إنت (صاحب الموقع)") : b.kind === "shared" ? t("مادة مشتركة") + ": " + b.scope.join(", ") : b.name; }
+  function savePdf(html, name, msg) {
+    if (!window.RevenueReport.openPrint(html)) { window.RevenueReport.download(name + ".html", "text/html;charset=utf-8", html); say(msg, t("المتصفح منع فتح تبويب جديد، فنزّلنا التقرير ملف: افتحه واطبعه PDF."), "ok"); }
+  }
+  function say(el_, text, kind) { el_.textContent = text || ""; el_.className = "rv-msg" + (kind ? " " + kind : ""); }
+  function reportsCard() {
+    var T = S.by, RR = window.RevenueReport;
+    var card = el("section", { class: "fu-card", id: "rv-reports" }, [el("h3", { text: "التقارير ونسبة المنصة" })]);
+    if (!T) { card.appendChild(el("p", { class: "rv-sub", id: "rv-reports-state", text: S.byErr || "بنجيب أرقام المدرّسين…" })); return card; }
+    var msg = el("div", { class: "rv-msg", role: "status", id: "rv-reports-msg" });
+    var draft = S.feeDraft || { mode: T.fee.mode, value: String(T.fee.value || "") };
+    var mode = el("select", { id: "rv-fee-mode", "aria-label": "نوع النسبة", on: { change: function (e) { draft.mode = e.target.value; S.feeDraft = draft; } } }, [
+      el("option", { value: "percent", text: "نسبة مئوية %" }), el("option", { value: "fixed", text: "مبلغ ثابت على كل بيعة (جنيه)" })]);
+    mode.value = draft.mode;
+    var val = el("input", { type: "number", inputmode: "decimal", min: "0", step: "0.5", id: "rv-fee-value", "aria-label": "قيمة النسبة", placeholder: "مثلاً 10" });
+    val.value = draft.value; val.addEventListener("input", function () { draft.value = val.value; S.feeDraft = draft; });
+    var save = el("button", { class: "fu-btn primary", type: "button", id: "rv-fee-save", text: "احفظ النسبة" });
+    save.addEventListener("click", function () {
+      if (String(val.value).trim() === "") { say(msg, t("اكتب قيمة النسبة (ممكن 0 لو مفيش)."), "err"); val.focus(); return; }
+      save.disabled = true; say(msg, "");
+      api({ action: "admin_revenue_set_fee", mode: mode.value, value: val.value }).then(function () { S.feeDraft = null; S.feeFlash = t("اتحفظت نسبة المنصة."); return loadBy(); },
+        function (e) { save.disabled = false; say(msg, e.message, "err"); });
+    });
+    card.appendChild(el("p", { class: "fu-hint", style: "margin:4px 0 0", text: "نسبة المنصة بتتخصم من مبيعات المدرّسين بس. مواد صاحب الموقع من غير نسبة." }));
+    card.appendChild(el("div", { class: "rv-fee" }, [mode, val, save]));
+    card.appendChild(el("p", { class: "rv-sub", id: "rv-fee-now", text: RR.feeLine(T.fee, repCtx().lang) }));
+    var bad = RR.check(T);
+    if (bad.length) card.appendChild(el("p", { class: "rv-warn", id: "rv-mismatch", text: t("الأرقام مش متطابقة، متعتمدش على التقرير:") + " " + bad[0] }));
+    var ctx = function () { return repCtx(); }, stamp = function () { return new Date().toISOString().slice(0, 10); };
+    var btn = function (text, id, fn) { return el("button", { class: "fu-btn", type: "button", id: id, text: text, on: { click: fn } }); };
+    card.appendChild(el("div", { class: "rv-dl" }, [
+      btn("تقرير الموقع كله (PDF)", "rv-dl-site-pdf", function () { savePdf(RR.siteHtml(T, ctx()), "revenue-site-" + stamp(), msg); }),
+      btn("تقرير الموقع كله (CSV)", "rv-dl-site-csv", function () { RR.download("revenue-site-" + stamp() + ".csv", "text/csv;charset=utf-8", RR.siteCsv(T, ctx())); }),
+      btn("مشتريات كل المدرّسين (PDF)", "rv-dl-teachers-pdf", function () { savePdf(RR.teacherHtml(T, ctx(), null), "revenue-teachers-" + stamp(), msg); }),
+      btn("مشتريات كل المدرّسين (CSV)", "rv-dl-teachers-csv", function () { RR.download("revenue-teachers-" + stamp() + ".csv", "text/csv;charset=utf-8", RR.teacherCsv(T, ctx(), null)); })
+    ]));
+    card.appendChild(msg);
+    if (S.feeFlash) { say(msg, S.feeFlash, "ok"); S.feeFlash = ""; }
+    card.appendChild(el("h3", { style: "margin-top:16px", text: "الإيراد لكل مدرّس" }));
+    T.buckets.forEach(function (b) {
+      var isOwner = b.kind === "owner";
+      var lines = b.courses.map(function (c) { return el("li", {}, [el("span", { translate: "no", text: courseLabel(c.course) }), el("b", { text: moneyD(c.gross) })]); });
+      var box = el("div", { class: "rv-who", "data-bucket": b.id }, [
+        el("div", { class: "rv-line" }, [el("span", { class: "rv-name", translate: "no", text: bucketLabel(b) }), el("span", { class: "rv-amt", text: moneyD(b.gross) })]),
+        el("div", { class: "rv-sub", text: b.scope.join(", ") + " · " + payments(b.count) }),
+        el("div", { class: "rv-sub" }, [isOwner ? t("من غير نسبة، الصافي") + " " + moneyD(b.net) : el("span", {}, [t("نسبة المنصة") + " ", el("b", { class: "rv-cut", text: moneyD(b.fee) }), " · " + t("صافي المدرّس") + " " + moneyD(b.net)])])
+      ]);
+      if (lines.length) box.appendChild(el("ul", {}, lines));
+      if (!isOwner) box.appendChild(el("div", { class: "rv-mini" }, [
+        btn("PDF", "rv-pdf-" + b.id, function () { savePdf(RR.teacherHtml(T, ctx(), [b.id]), "revenue-" + RR.fileSafe(b.name) + "-" + stamp(), msg); }),
+        btn("CSV", "rv-csv-" + b.id, function () { RR.download("revenue-" + RR.fileSafe(b.name) + "-" + stamp() + ".csv", "text/csv;charset=utf-8", RR.teacherCsv(T, ctx(), [b.id])); })]));
+      card.appendChild(box);
+    });
+    card.appendChild(el("div", { class: "rv-total" }, [el("span", { text: t("الإجمالي · نسبة المنصة") + " " + moneyD(T.totals.fee) }), el("span", { class: "rv-amt", text: moneyD(T.totals.gross) })]));
+    if (T.totals.pending.count) card.appendChild(el("p", { class: "rv-sub", text: t("{0} طلب دفع (بقيمة {1}) مستني موافقة ومش محسوب.", [T.totals.pending.count, moneyD(T.totals.pending.amount)]) }));
+    return card;
+  }
+  function loadBy() {
+    return api({ action: "admin_revenue_by_teacher" }).then(function (r) { S.by = r; S.byErr = ""; render(); }, function (e) { S.by = null; S.byErr = e.message; render(); });
+  }
+
   function render() {
     var d = S.data;
     if (!d) return;
@@ -295,6 +377,7 @@
     root.appendChild(kpis(d));
     root.appendChild(el("p", { class: "rv-rule", text: "بنحسب بس الفلوس اللي الطالب دفعها من الموقع (كتب رقم التحويل) واتوافق عليها. الوصول اللي بتديه بإيدك أو بسبب الحضور في السنتر مش محسوب هنا." }));
     root.appendChild(breakdownCard(d));
+    root.appendChild(reportsCard());
     root.appendChild(priceCard(d));
     root.appendChild(el("a", { class: "rv-more", href: "teacher-stats.html", text: "أرقام كل مدرّس ومادة ←" }));
     var g = /T(\d{2}):(\d{2})/.exec(String(d.generated_at || ""));
@@ -307,7 +390,7 @@
     return api({ action: "admin_revenue_report" }).then(function (r) {
       S.busy = false; S.data = r;
       if (S.month === null) S.month = r.this_month;   // open on this month
-      render();
+      render(); loadBy();
     }, function (e) { S.busy = false; fail(e); });
   }
   function loadTitles() {
@@ -317,9 +400,26 @@
   }
 
   // ---------- mock (?mock=1): invented numbers, kept in memory ----------
-  var M = { price: null, filled: false };
+  var M = { price: null, filled: false, fee: { mode: "percent", value: 10 } };
+  function mockBy() {
+    var fee = M.fee, f = function (a) { return fee.mode === "fixed" ? Math.min(fee.value, a) : Math.round(a * fee.value) / 100; };
+    var mk = function (id, name, kind, scope, list) {
+      var b = { id: id, name: name, kind: kind, scope: scope, fee_applies: kind !== "owner", who: [], gross: 0, count: 0, fee: 0, net: 0, unpriced: 0, pending: { count: kind === "teacher" ? 1 : 0, amount: kind === "teacher" ? 300 : 0 }, courses: [], purchases: [] }, cs = {};
+      list.forEach(function (x) { var fe = b.fee_applies ? f(x[3]) : 0, c = x[2].split("/").slice(0, 3).join("/"); b.count++; b.gross += x[3]; b.fee += fe; b.net += x[3] - fe;
+        cs[c] = cs[c] || { course: c, count: 0, gross: 0, fee: 0, net: 0 }; cs[c].count++; cs[c].gross += x[3]; cs[c].fee += fe; cs[c].net += x[3] - fe;
+        b.purchases.push({ date: x[0], student: x[1], item: x[2], kind: "lesson", course: c, amount: x[3], fee: fe, net: x[3] - fe, method: "website" }); });
+      b.courses = Object.keys(cs).map(function (k) { return cs[k]; }); return b;
+    };
+    var B = [mk("owner", "You", "owner", ["programming"], [["2026-12-02", "Student A", "programming/baccalaureate/grade-1-secondary/chapter-1-lesson-1", 75], ["2026-11-20", "Student B", "programming/baccalaureate/grade-2-secondary/chapter-2-lesson-1", 75]]),
+      mk("t:1", "Adam Ibrahim", "teacher", ["science"], [["2026-12-01", "Student C", "science/preparatory/grade-3-preparatory/chapter-1-lesson-1", 300]])];
+    var tot = { gross: 0, fee: 0, net: 0, count: 0, unpriced: 0, pending: { count: 1, amount: 300 } };
+    B.forEach(function (b) { tot.gross += b.gross; tot.fee += b.fee; tot.net += b.net; tot.count += b.count; });
+    return { ok: true, generated_at: "2026-12-06T18:00:00+02:00", currency: "EGP", fee: fee, buckets: B, totals: tot };
+  }
   function mockApi(p) {
     if (p.action === "admin_revenue_set_price") { var n = +p.price; if (!(n > 0)) return { ok: false, error: "Enter the lesson price as a number of pounds, like 50." }; M.price = n; return { ok: true, price: n }; }
+    if (p.action === "admin_revenue_set_fee") { if (p.mode !== "percent" && p.mode !== "fixed") return { ok: false, error: "Choose percent or fixed." }; M.fee = { mode: p.mode, value: +p.value || 0 }; return { ok: true, fee: M.fee }; }
+    if (p.action === "admin_revenue_by_teacher") return mockBy();
     if (p.action === "admin_revenue_fill_old") { if (!M.price) return { ok: false, error: "Set the lesson price first." }; M.filled = true; return { ok: true, filled: 6, price: M.price }; }
     var L = M.filled ? M.price || 0 : 0, u = M.filled ? 0 : 6;
     var rows = [

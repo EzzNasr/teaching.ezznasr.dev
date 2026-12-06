@@ -747,6 +747,22 @@
       "fields": {}
     },
     {
+      "action": "admin_revenue_set_fee",
+      "rule": "O",
+      "needs": [],
+      "via": [],
+      "filter": null,
+      "fields": {}
+    },
+    {
+      "action": "admin_revenue_by_teacher",
+      "rule": "O",
+      "needs": [],
+      "via": [],
+      "filter": null,
+      "fields": {}
+    },
+    {
       "action": "admin_revenue_set_price",
       "rule": "O",
       "needs": [],

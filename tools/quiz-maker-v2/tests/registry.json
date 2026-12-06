@@ -1817,6 +1817,26 @@
       ]
     },
     {
+      "id": "R-REV-2",
+      "title": "Revenue by teacher + platform fee: owner only; sales attributed to the teacher, the owner (no fee) or a shared-subject bucket; percent / fixed fee (never above the sale); pending apart; numbers tie out; PDF page and CSV (BOM, CRLF, formula-safe, TOTAL rows) print the same numbers",
+      "status": "active",
+      "owner": "admin-ux-2026-12",
+      "cmd": [
+        "node",
+        "tests/test_revenue_by_teacher.js"
+      ]
+    },
+    {
+      "id": "R-PAGES-1",
+      "title": "Dec 2026 dashboard pages in jsdom (?mock=1): revenue page reports card (fee box, abstract per teacher, site and per-teacher PDF/CSV downloads), teacher stats (owner row, no locked/oldest, grading/free/students tiles open per-teacher panels, pending explained), lessons page (folding with counts and hint, chapter sections, remembered)",
+      "status": "active",
+      "owner": "admin-ux-2026-12",
+      "cmd": [
+        "node",
+        "tests/test_pages_dec2026.js"
+      ]
+    },
+    {
       "id": "R-REV-1",
       "title": "Revenue.gs through the real doPost: owner only (teacher, assistants, student, nobody refused), only approved website payments count (hand grants, rejected, revoked and student-typed prices never do), subscription prices, lesson price set from the page and written into each new lesson payment, approval still works with the amount column, option C fill of old lesson payments (dry run, once, subscriptions untouched), rows by month / item / group without names or phones, router safe without Revenue.gs",
       "status": "active",

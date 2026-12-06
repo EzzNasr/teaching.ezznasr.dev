@@ -36,6 +36,15 @@
   .s-tile .v{ font:700 20px "Manrope",sans-serif; margin-top:4px; overflow-wrap:anywhere; }
   .s-tile .v.clamp{ font-size:15px; line-height:1.35; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; overflow-wrap:normal; word-break:break-word; }
   .s-tile .sub{ font:600 12.5px var(--mono); color:var(--ink-dim); margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .s-tile.x{ all:unset; box-sizing:border-box; cursor:pointer; border:1px solid var(--line); border-radius:12px; background:var(--panel); box-shadow:var(--shadow); padding:12px 14px; display:block; }
+  .s-tile.x:hover, .s-tile.x[aria-expanded=true]{ border-color:var(--ink-dim); }
+  .s-tile.x:focus-visible{ outline:2px solid var(--accent,#14b8a6); outline-offset:2px; }
+  .s-tile .more{ font:600 11.5px var(--mono); color:var(--ink-dim); margin-top:6px; display:flex; align-items:center; gap:6px; }
+  .s-tile .more::after{ content:""; width:7px; height:7px; border-right:2px solid var(--ink-dim); border-bottom:2px solid var(--ink-dim); transform:rotate(45deg); margin-top:-3px; }
+  .s-tile.x[aria-expanded=true] .more::after{ transform:rotate(-135deg); margin-top:3px; }
+  .s-detail{ margin:-12px 0 22px; }
+  .s-detail .s-card{ margin:0; }
+  .s-detail td.tot, .s-detail tr.tot td{ font-weight:700; border-top:2px solid var(--line); }
   .s-card{ border:1px solid var(--line); border-radius:14px; background:var(--panel); box-shadow:var(--shadow); padding:14px 16px; margin:0 0 20px; }
   .s-card h2{ margin:0 0 4px; font-size:17px; }
   .s-hint{ margin:0 0 10px; font-size:13px; color:var(--ink-dim); line-height:1.6; }
@@ -134,22 +143,19 @@
     ["Scope", function (b) { return (b.scope || []).join(", "); }, "text"],
     ["Revenue this month", function (b) { return b.revenue ? b.revenue.this_month : null; }, "money"],
     ["Revenue all time", function (b) { return b.revenue ? b.revenue.all_time : null; }, "money"],
-    ["Pending", function (b) { return b.revenue ? b.revenue.pending : null; }, "money"],
+    ["Pending", function (b) { return b.revenue ? b.revenue.pending : null; }, "money", "Payment requests students sent that nobody has approved yet. Not counted in revenue."],
     ["Most sold", function (b) { var t = b.top_item; return t ? t.name + " (" + t.count + ", EGP " + t.amount + ")" : null; }, "text"],
     ["Free access", function (b) { return path(b, ["payments", "free"]); }, "num"],
     ["Videos", function (b) { return b.videos; }, "num"],
-    ["Lessons locked / total", function (b) { return b.lessons ? [b.lessons.locked, b.lessons.total] : null; }, "ratio"],
-    ["Quizzes locked", function (b) { return path(b, ["quizzes", "locked"]); }, "num"],
     ["Students", function (b) { return path(b, ["students", "linked"]); }, "num"],
     ["Active 30 d", function (b) { return path(b, ["students", "active_30d"]); }, "num"],
     ["Grading waiting", function (b) { return path(b, ["written", "awaiting"]); }, "num"],
-    ["Oldest (days)", function (b) { return path(b, ["written", "oldest_days"]); }, "num"],
     ["Quiz results 30 d", function (b) { return b.quiz_results_30d; }, "num"],
     ["Groups", function (b) { return b.groups; }, "num"],
     ["Assistants", function (b) { return b.assistants; }, "num"],
     ["Telegram", function (b) { return b.telegram === undefined ? null : b.telegram; }, "bool"]
   ];
-  var S_COLS = T_COLS.slice(2, 15);
+  var S_COLS = T_COLS.slice(2, 12);
   S_COLS = [["Subject", function (b) { return b.subject; }, "text"]].concat(S_COLS);
 
   function show(v, kind) {
@@ -184,6 +190,7 @@
     }
     var head = el("tr", {}, cols.map(function (c, ci) {
       var th = el("th", { scope: "col", tabindex: "0", text: c[0] });
+      if (c[3]) th.setAttribute("title", c[3]);
       if (st.col === ci) th.setAttribute("aria-sort", st.dir > 0 ? "ascending" : "descending");
       var go = function () { st.dir = st.col === ci ? -st.dir : 1; st.col = ci; render(); };
       th.addEventListener("click", go);
@@ -202,13 +209,43 @@
     return el("div", { class: "s-wrap" }, [el("table", { class: "s-tbl", id: id }, [el("thead", {}, [head]), el("tbody", {}, body)])]);
   }
 
-  function tile(k, v) { return el("div", { class: "s-tile" }, [el("div", { class: "k", text: k }), el("div", { class: "v", text: v === null || v === undefined ? "n/a" : v })]); }
+  function tile(k, v, sub) { return el("div", { class: "s-tile" }, [el("div", { class: "k", text: k }), el("div", { class: "v", text: v === null || v === undefined ? "n/a" : v })].concat(sub ? [el("div", { class: "sub", text: sub })] : [])); }
 
   function topTile(t) {   // name clamped to two lines, count and amount on a small second line: keeps the row even
     if (!t) return tile("Most sold", "none yet");
     return el("div", { class: "s-tile" }, [el("div", { class: "k", text: "Most sold" }),
       el("div", { class: "v clamp", text: String(t.name), title: String(t.name) }),
       el("div", { class: "sub", text: t.count + " sold · EGP " + t.amount })]);
+  }
+
+  // Three tiles open a panel that shows where the number comes from, one row per teacher (you included).
+  var DETAIL = {
+    free: { title: "Free access given, by teacher", cols: [["Free access", function (b) { return path(b, ["payments", "free"]); }]] },
+    students: { title: "Students with any activity, by teacher", cols: [["Students", function (b) { return path(b, ["students", "linked"]); }], ["Active 30 d", function (b) { return path(b, ["students", "active_30d"]); }]],
+      note: "A student who studies with two teachers is counted once in the big number, so the rows can add up to more than the total." },
+    grading: { title: "Grading waiting, by teacher", cols: [["Waiting", function (b) { return path(b, ["written", "awaiting"]); }]] }
+  };
+  function xtile(key, k, v) {
+    var open = S.open === key;
+    var b = el("button", { type: "button", class: "s-tile x", "aria-expanded": open ? "true" : "false", on: { click: function () { S.open = open ? null : key; render(); } } },
+      [el("div", { class: "k", text: k }), el("div", { class: "v", text: v === null || v === undefined ? "n/a" : v }), el("div", { class: "more", text: open ? "Hide the teachers" : "By teacher" })]);
+    return b;
+  }
+  function rowsOf(d) { return (d.owner_own ? [d.owner_own] : []).concat(d.teachers || []); }
+  function detail(d, key) {
+    var cfg = DETAIL[key], rows = rowsOf(d);
+    var head = el("tr", {}, [el("th", { scope: "col", text: "Teacher" }), el("th", { scope: "col", text: "Subjects" })].concat(cfg.cols.map(function (c) { return el("th", { scope: "col", text: c[0] }); })));
+    var body = rows.map(function (r) {
+      return el("tr", {}, [el("td", { text: r.name }), el("td", { text: (r.scope || []).join(", ") || "n/a" })].concat(cfg.cols.map(function (c) {
+        var v = c[1](r); return el("td", { class: "num" + (v === null || v === undefined ? " na" : ""), text: v === null || v === undefined ? "n/a" : String(v) });
+      })));
+    });
+    var o = d.owner || {};
+    var tot = el("tr", { class: "tot" }, [el("td", { text: "Everyone" }), el("td", { text: "" })].concat(cfg.cols.map(function (c) { var v = c[1](o); return el("td", { class: "num", text: v === null || v === undefined ? "n/a" : String(v) }); })));
+    var card = el("section", { class: "s-card", id: "s-detail-" + key }, [el("h2", { text: cfg.title })]);
+    if (cfg.note) card.appendChild(el("p", { class: "s-hint", text: cfg.note }));
+    card.appendChild(el("div", { class: "s-wrap" }, [el("table", { class: "s-tbl" }, [el("thead", {}, [head]), el("tbody", {}, body.concat([tot]))])]));
+    return el("div", { class: "s-detail" }, [card]);
   }
 
   function render() {
@@ -224,18 +261,17 @@
     root.appendChild(el("div", { class: "s-strip", id: "s-strip" }, [
       tile("Revenue this month", money(path(o, ["revenue", "this_month"]))),
       tile("Revenue all time", money(path(o, ["revenue", "all_time"]))),
-      tile("Pending revenue", money(path(o, ["revenue", "pending"]))),
+      tile("Pending revenue", money(path(o, ["revenue", "pending"])), "Requests nobody approved yet. Not in revenue."),
       topTile(path(o, ["top_item"])),
-      tile("Free access given", path(o, ["payments", "free"])),
-      tile("Students with any activity", path(o, ["students", "linked"])),
+      xtile("free", "Free access given", path(o, ["payments", "free"])),
+      xtile("students", "Students with any activity", path(o, ["students", "linked"])),
       tile("Active 30 days", path(o, ["students", "active_30d"])),
-      tile("Grading waiting", path(o, ["written", "awaiting"])),
-      tile("Lessons locked", path(o, ["lessons", "locked"])),
-      tile("Quizzes locked", path(o, ["quizzes", "locked"]))
+      xtile("grading", "Grading waiting", path(o, ["written", "awaiting"]))
     ]));
+    if (S.open && DETAIL[S.open]) root.appendChild(detail(d, S.open));
     var tCard = el("section", { class: "s-card" }, [el("h2", { text: "Teachers" }),
       el("p", { class: "s-hint", text: "Click a header to sort. “n/a” means the figure could not be computed from the sheets." })]);
-    if ((d.teachers || []).length) tCard.appendChild(table("s-teachers", T_COLS, d.teachers, function (b) { return b.shared_subject ? "shared subject" : ""; }));
+    if (rowsOf(d).length) tCard.appendChild(table("s-teachers", T_COLS, rowsOf(d), function (b) { return b.is_owner ? "your own subjects" : b.shared_subject ? "shared subject" : ""; }));
     else tCard.appendChild(el("div", { class: "s-state", text: "No teachers yet." }));
     root.appendChild(tCard);
     var sCard = el("section", { class: "s-card", id: "subjects" }, [el("h2", { text: "Subjects" })]);
@@ -259,7 +295,7 @@
   var SAMPLE = { ok: true, generated_at: "2026-10-31T10:00:00+02:00", cached: false, currency_note: "Sample data.",
     subjects: [{ subject: "math", revenue: { all_time: { EGP: 1500 }, this_month: { EGP: 250 }, last_month: {}, pending: { EGP: 250 } }, videos: 4, lessons: { total: 10, locked: 2 }, quizzes: { locked: 1 }, students: { linked: 30, active_30d: 20 }, written: { awaiting: 3, oldest_days: 5 }, quiz_results_30d: 40, groups: null }],
     teachers: [{ phone: "01000000010", name: "Sample Teacher", scope: ["math"], revenue: { all_time: { EGP: 1500 }, this_month: { EGP: 250 }, last_month: {}, pending: { EGP: 250 } }, videos: 4, lessons: { total: 10, locked: 2 }, quizzes: { locked: 1 }, students: { linked: 30, active_30d: 20 }, written: { awaiting: 3, oldest_days: 5 }, quiz_results_30d: 40, groups: 2, assistants: 1, telegram: true }],
-    owner: { revenue: { all_time: { EGP: 1500 }, this_month: { EGP: 250 }, last_month: {}, pending: { EGP: 250 } }, students: { linked: 30, active_30d: 20 }, written: { awaiting: 3, oldest_days: 5 }, lessons: { total: 10, locked: 2 }, quizzes: { locked: 1 } }, totals: {} };
+    owner: { revenue: { all_time: { EGP: 1500 }, this_month: { EGP: 250 }, last_month: {}, pending: { EGP: 250 } }, students: { linked: 30, active_30d: 20 }, written: { awaiting: 3, oldest_days: 5 }, lessons: { total: 10, locked: 2 }, quizzes: { locked: 1 } }, owner_own: { name: "You (owner)", is_owner: true, scope: ["programming"], revenue: { all_time: { EGP: 800 }, this_month: { EGP: 120 }, last_month: {}, pending: { EGP: 0 } }, payments: { free: 2 }, videos: 3, students: { linked: 12, active_30d: 7 }, written: { awaiting: 5 }, top_item: { name: "Chapter 1", count: 4, amount: 400 } }, totals: {} };
 
   function start(session) { S.session = session; load(false); }
   function loadScript(src) { return new Promise(function (ok, bad) { var s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = function () { bad(new Error("Couldn't load " + src)); }; document.head.appendChild(s); }); }
