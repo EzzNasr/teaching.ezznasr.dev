@@ -38,14 +38,14 @@ const col = (d, id, i) => rows(d, id).map(r => r[i]);
     const h = [...doc(d).querySelectorAll('#s-teachers th')].map(x => x.textContent);
     t('all required teacher columns exist', ['Revenue this month', 'Revenue all time', 'Pending', 'Videos', 'Lessons locked / total', 'Quizzes locked', 'Students', 'Active 30 d', 'Grading waiting', 'Oldest (days)', 'Quiz results 30 d', 'Groups', 'Assistants', 'Telegram'].every(x => h.includes(x)), h.join());
     const z = rows(d, 's-teachers')[0];
-    t('values rendered: revenue, ratio, telegram', z[2] === 'EGP 90' && z[3] === 'EGP 900' && z[4] === 'EGP 5' && z[6] === '2 / 8' && z[15] === 'Linked', JSON.stringify(z));
+    t('values rendered: revenue, ratio, telegram', z[2] === 'EGP 90' && z[3] === 'EGP 900' && z[4] === 'EGP 5' && z[8] === '2 / 8' && z[17] === 'Linked', JSON.stringify(z));
     const amy = rows(d, 's-teachers')[1];
     t('two currencies are shown side by side, never merged', amy[3] === 'EGP 300 · USD 40', amy[3]);
-    t('null shows as n/a (students, revenue, videos)', amy[8] === 'n/a' && rows(d, 's-teachers')[2][3] === 'n/a' && rows(d, 's-teachers')[2][5] === 'n/a');
-    t('a real zero is not n/a', amy[10] === '0' && amy[2] === '0', JSON.stringify(amy));
+    t('null shows as n/a (students, revenue, videos)', amy[10] === 'n/a' && rows(d, 's-teachers')[2][3] === 'n/a' && rows(d, 's-teachers')[2][7] === 'n/a');
+    t('a real zero is not n/a', amy[12] === '0' && amy[2] === '0', JSON.stringify(amy));
     t('shared-subject note on the teacher and the subject row', doc(d).querySelectorAll('.s-note').length === 2 && /shared subject/.test(doc(d).querySelector('#s-teachers tbody tr td').textContent));
     t('subjects table has the three subjects', col(d, 's-subjects', 0).map(x => x.replace('shared subject', '')).join() === 'programming,english,math');
-    t('summary strip has 8 tiles with totals', doc(d).querySelectorAll('#s-strip .s-tile').length === 8 && /EGP 10/.test(doc(d).querySelector('#s-strip').textContent) && /EGP 100/.test(doc(d).querySelector('#s-strip').textContent));
+    t('summary strip has 10 tiles with totals', doc(d).querySelectorAll('#s-strip .s-tile').length === 10 && /EGP 10/.test(doc(d).querySelector('#s-strip').textContent) && /EGP 100/.test(doc(d).querySelector('#s-strip').textContent));
     t('stamp says generated-at and cached', /2026-10-31T10:00:00\+02:00/.test(doc(d).querySelector('#s-stamp').textContent) && /cached/.test(doc(d).querySelector('#s-stamp').textContent));
     t('currency note shown', /not in revenue/.test(doc(d).querySelector('#s-note').textContent));
 

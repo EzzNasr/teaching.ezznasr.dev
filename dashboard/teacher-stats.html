@@ -133,6 +133,8 @@
     ["Revenue this month", function (b) { return b.revenue ? b.revenue.this_month : null; }, "money"],
     ["Revenue all time", function (b) { return b.revenue ? b.revenue.all_time : null; }, "money"],
     ["Pending", function (b) { return b.revenue ? b.revenue.pending : null; }, "money"],
+    ["Most sold", function (b) { var t = b.top_item; return t ? t.name + " (" + t.count + ", EGP " + t.amount + ")" : null; }, "text"],
+    ["Free access", function (b) { return path(b, ["payments", "free"]); }, "num"],
     ["Videos", function (b) { return b.videos; }, "num"],
     ["Lessons locked / total", function (b) { return b.lessons ? [b.lessons.locked, b.lessons.total] : null; }, "ratio"],
     ["Quizzes locked", function (b) { return path(b, ["quizzes", "locked"]); }, "num"],
@@ -145,7 +147,7 @@
     ["Assistants", function (b) { return b.assistants; }, "num"],
     ["Telegram", function (b) { return b.telegram === undefined ? null : b.telegram; }, "bool"]
   ];
-  var S_COLS = T_COLS.slice(2, 13);
+  var S_COLS = T_COLS.slice(2, 15);
   S_COLS = [["Subject", function (b) { return b.subject; }, "text"]].concat(S_COLS);
 
   function show(v, kind) {
@@ -214,6 +216,8 @@
       tile("Revenue this month", money(path(o, ["revenue", "this_month"]))),
       tile("Revenue all time", money(path(o, ["revenue", "all_time"]))),
       tile("Pending revenue", money(path(o, ["revenue", "pending"]))),
+      tile("Most sold", (function (t) { return t ? t.name + " \u00b7 " + t.count + " sold \u00b7 EGP " + t.amount : "none yet"; })(path(o, ["top_item"]))),
+      tile("Free access given", path(o, ["payments", "free"])),
       tile("Students with any activity", path(o, ["students", "linked"])),
       tile("Active 30 days", path(o, ["students", "active_30d"])),
       tile("Grading waiting", path(o, ["written", "awaiting"])),

@@ -1453,6 +1453,7 @@ html[data-theme] .ac-cq { margin-left: 22px; padding: 5px 12px; border-left: 2px
   function payBadge(status) {
     if (status === "pending") return { text: "Waiting", cls: "is-warn" };
     if (status === "approved") return { text: "Approved", cls: "is-good" };
+    if (status === "free") return { text: "Free access", cls: "is-good" };
     if (status === "rejected") return { text: "Rejected", cls: "is-bad" };
     if (status === "revoked") return { text: "Revoked", cls: "is-bad" };
     return { text: status || "?", cls: "" };
