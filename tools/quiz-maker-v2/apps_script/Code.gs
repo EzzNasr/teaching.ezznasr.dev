@@ -519,12 +519,29 @@ function _tgCall(method, body, botKey) {
   });
 }
 
+// The live /exec URL (same deployment the main bot uses). getUrl() can return the editor-only /dev URL, which Telegram can never use.
+function _tgExecUrl_() {
+  var u = String(_props().getProperty("ATT_WEBAPP_URL") || (typeof ATT_DEFAULT_WEBAPP_URL !== "undefined" ? ATT_DEFAULT_WEBAPP_URL : "") || "");
+  return /\/exec$/.test(u) ? u : String(ScriptApp.getService().getUrl()).replace(/\/dev$/, "/exec");
+}
+
+/** Shows, per subject bot, what Telegram has: webhook host/path (secret hidden), pending taps, last error. Run after tg_setSubjectWebhooks. */
+function tg_subjectWebhookInfo() {
+  var out = TG_SUBJECT_BOTS.map(function (k) {
+    if (!_props().getProperty("TELEGRAM_BOT_TOKEN_" + k.toUpperCase())) return k + ": token missing";
+    var r = JSON.parse(_tgCall("getWebhookInfo", {}, k).getContentText()).result || {};
+    return k + ": url=" + String(r.url || "(none)").replace(/tg=[^&]+/, "tg=***") + " pending=" + r.pending_update_count + " last_error=" + (r.last_error_message || "none");
+  });
+  Logger.log(out.join("\n"));
+  return out;
+}
+
 /** Run once from the Apps Script editor after adding the TELEGRAM_BOT_TOKEN_* properties: points every subject bot
  *  at this web app (&bot=<subject>). Tokens never leave the script. Returns/logs one line per bot. */
 function tg_setSubjectWebhooks() {
   var secret = _props().getProperty("TELEGRAM_WEBHOOK_SECRET");
   if (!secret) throw new Error("TELEGRAM_WEBHOOK_SECRET is not set");
-  var base = _props().getProperty("ATT_WEBAPP_URL") || ScriptApp.getService().getUrl();
+  var base = _tgExecUrl_();
   var out = TG_SUBJECT_BOTS.map(function (k) {
     if (!_props().getProperty("TELEGRAM_BOT_TOKEN_" + k.toUpperCase())) return k + ": token missing";
     var r = _tgCall("setWebhook", { url: base + "?tg=" + encodeURIComponent(secret) + "&bot=" + k, allowed_updates: ["callback_query"], drop_pending_updates: true }, k);

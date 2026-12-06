@@ -10,7 +10,7 @@
   "tools/quiz-maker-v2/apps_script/Requirements.gs",
   "tools/quiz-maker-v2/apps_script/Revenue.gs"
  ],
- "count": 1145,
+ "count": 1147,
  "items": {
   "ATTACH_LIST_HEADERS": {
    "kind": "var",
@@ -2266,6 +2266,11 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
    "hash": "af78411183c36018"
+  },
+  "_tgExecUrl_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "849b05d8d3e92a9d"
   },
   "_tidyOne": {
    "kind": "function",
@@ -5725,7 +5730,12 @@
   "tg_setSubjectWebhooks": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "65430bf893c045df"
+   "hash": "76415fe412544b09"
+  },
+  "tg_subjectWebhookInfo": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "3204cf5725a40b31"
   },
   "tidySheets": {
    "kind": "function",
