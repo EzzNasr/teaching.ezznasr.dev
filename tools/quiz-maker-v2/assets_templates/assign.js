@@ -43,7 +43,7 @@
   // assignment has been submitted at least once, without re-deriving it
   // from the transient upload queue (which gets drained once synced).
   var LAST_SUBMISSION_PREFIX = "teaching_last_submission:";
-  var DRIVE_ENDPOINT = "{{DRIVE_ENDPOINT}}";
+  var DRIVE_ENDPOINT = "https://script.google.com/macros/s/AKfycbzpyJWSI9aRseig5JBmydzo34ogfNYv9qQH1HrzIUGcgETF1rk4pE8qO8j7Hp3FrVjCvw/exec";
   var MAX_FILE_BYTES = 15 * 1024 * 1024; // 15MB — keep well under Apps Script's request-size ceiling
   // Question text written by staff is HTML (for example <code>def</code>), but only plain formatting tags
   // survive: no attributes, no script, no images or frames. It is parsed in an inert <template>, then rebuilt
@@ -125,17 +125,32 @@
     }
   }
 
+  // FileReader is missing in iOS Lockdown Mode: fall back to arrayBuffer().
   function fileToBase64(file) {
     return new Promise(function (resolve, reject) {
-      var reader = new FileReader();
-      reader.onload = function () {
-        // reader.result is "data:<mime>;base64,<data>" — strip the prefix
-        var result = String(reader.result || "");
-        var comma = result.indexOf(",");
-        resolve(comma >= 0 ? result.slice(comma + 1) : result);
-      };
-      reader.onerror = function () { reject(new Error("Could not read the file.")); };
-      reader.readAsDataURL(file);
+      function viaBuffer() {
+        var p = null;
+        try {
+          if (file && typeof file.arrayBuffer === "function") p = file.arrayBuffer();
+          else if (typeof Response === "function") p = new Response(file).arrayBuffer();
+        } catch (e) { p = null; }
+        if (!p) { reject(new Error("Could not read the file.")); return; }
+        p.then(function (buf) {
+          var u = new Uint8Array(buf), s = "", i;
+          for (i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+          resolve(btoa(s));
+        }, function () { reject(new Error("Could not read the file.")); });
+      }
+      if (typeof FileReader === "undefined") { viaBuffer(); return; }
+      try {
+        var reader = new FileReader();
+        reader.onload = function () {
+          var result = String(reader.result || ""), comma = result.indexOf(",");
+          resolve(comma >= 0 ? result.slice(comma + 1) : result);
+        };
+        reader.onerror = function () { viaBuffer(); };
+        reader.readAsDataURL(file);
+      } catch (e) { viaBuffer(); }
     });
   }
 
@@ -229,7 +244,7 @@
   function reportPhotos(session, lessonSlug, attemptId, expected, error) {
     try {
       postToDrive({ action: "report_photos", kind: "assignment", student_id: session.student_id, name: session.student_name,
-        lesson: lessonSlug, lesson_path: lessonPathFromUrl(), attempt_id: attemptId, expected: expected, error: error || "" })
+        lesson: lessonSlug, lesson_path: lessonPathFromUrl(), attempt_id: attemptId, expected: expected, error: error ? (String(error) + " [" + (navigator.userAgent || "").replace(/^Mozilla\/5\.0 /, "").slice(0, 90) + "]") : "" })
         .catch(function () { /* the ping is optional */ });
     } catch (e) { /* the ping is optional */ }
   }

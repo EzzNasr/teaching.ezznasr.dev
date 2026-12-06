@@ -22,7 +22,7 @@
 
   var QUEUE_KEY = "teaching_pending_submissions";
   var LAST_ATTEMPT_PREFIX = "teaching_last_attempt:";
-  var DRIVE_ENDPOINT = "{{DRIVE_ENDPOINT}}";
+  var DRIVE_ENDPOINT = "https://script.google.com/macros/s/AKfycbzpyJWSI9aRseig5JBmydzo34ogfNYv9qQH1HrzIUGcgETF1rk4pE8qO8j7Hp3FrVjCvw/exec";
 
   // Claims this page's media-slot for manual mounting (by mount(), below,
   // once the quiz-lock check has actually run) before video.js's own
@@ -715,7 +715,7 @@
           var attached = written.reduce(function (n, q) { return n + (st.widgets[q.qid] ? st.widgets[q.qid].count() : 0); }, 0);
           try {
             postToDrive({ action: "report_photos", kind: "quiz", student_id: session.student_id, name: session.student_name,
-              lesson: quiz.lesson || null, lesson_path: lessonPath, attempt_id: st.clientId, expected: attached, error: st.photoError })
+              lesson: quiz.lesson || null, lesson_path: lessonPath, attempt_id: st.clientId, expected: attached, error: st.photoError ? (String(st.photoError) + " [" + (navigator.userAgent || "").replace(/^Mozilla\/5\.0 /, "").slice(0, 90) + "]") : "" })
               .catch(function () { /* the ping is optional */ });
           } catch (e) { /* the ping is optional */ }
           return failed;

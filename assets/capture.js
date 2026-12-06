@@ -118,12 +118,32 @@
     });
   }
 
+  // base64 of a Blob. FileReader is the usual route but iOS Lockdown Mode (and some
+  // locked-down in-app browsers) remove it ("Can't find variable: FileReader"), so
+  // fall back to Blob.arrayBuffer(), then Response(blob), then a raw byte read.
+  function bytesToBase64(buf) {
+    var u = new Uint8Array(buf), s = "", i, CH = 0x8000;
+    for (i = 0; i < u.length; i += CH) s += String.fromCharCode.apply(null, u.subarray(i, i + CH));
+    return btoa(s);
+  }
   function blobToBase64(blob) {
     return new Promise(function (resolve, reject) {
-      var r = new FileReader();
-      r.onload = function () { var s = String(r.result || ""), i = s.indexOf(","); resolve(i >= 0 ? s.slice(i + 1) : s); };
-      r.onerror = function () { reject(new Error("Couldn't read the photo.")); };
-      r.readAsDataURL(blob);
+      function viaBuffer() {
+        var p = null;
+        try {
+          if (blob && typeof blob.arrayBuffer === "function") p = blob.arrayBuffer();
+          else if (typeof Response === "function") p = new Response(blob).arrayBuffer();
+        } catch (e) { p = null; }
+        if (!p) { reject(new Error("Couldn't read the photo (no file reader in this browser).")); return; }
+        p.then(function (b) { resolve(bytesToBase64(b)); }, function () { reject(new Error("Couldn't read the photo.")); });
+      }
+      if (typeof FileReader === "undefined") { viaBuffer(); return; }
+      try {
+        var r = new FileReader();
+        r.onload = function () { var s = String(r.result || ""), i = s.indexOf(","); resolve(i >= 0 ? s.slice(i + 1) : s); };
+        r.onerror = function () { viaBuffer(); };
+        r.readAsDataURL(blob);
+      } catch (e) { viaBuffer(); }
     });
   }
 

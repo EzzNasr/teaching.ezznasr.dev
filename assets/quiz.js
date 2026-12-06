@@ -715,7 +715,7 @@
           var attached = written.reduce(function (n, q) { return n + (st.widgets[q.qid] ? st.widgets[q.qid].count() : 0); }, 0);
           try {
             postToDrive({ action: "report_photos", kind: "quiz", student_id: session.student_id, name: session.student_name,
-              lesson: quiz.lesson || null, lesson_path: lessonPath, attempt_id: st.clientId, expected: attached, error: st.photoError })
+              lesson: quiz.lesson || null, lesson_path: lessonPath, attempt_id: st.clientId, expected: attached, error: st.photoError ? (String(st.photoError) + " [" + (navigator.userAgent || "").replace(/^Mozilla\/5\.0 /, "").slice(0, 90) + "]") : "" })
               .catch(function () { /* the ping is optional */ });
           } catch (e) { /* the ping is optional */ }
           return failed;

@@ -555,6 +555,14 @@
     }
     function readB64(file) {
       return new Promise(function (ok, bad) {
+        function viaBuf() {   // no FileReader (iOS Lockdown Mode)
+          file.arrayBuffer().then(function (b) {
+            var u = new Uint8Array(b), s = "", i;
+            for (i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+            ok(btoa(s));
+          }, function () { bad(new Error(tr("ما قدرناش نقرا الملف."))); });
+        }
+        if (typeof FileReader === "undefined") { viaBuf(); return; }
         var r = new FileReader();
         r.onload = function () { ok(String(r.result).replace(/^data:[^,]*,/, "")); };
         r.onerror = function () { bad(new Error(tr("ما قدرناش نقرا الملف."))); };
