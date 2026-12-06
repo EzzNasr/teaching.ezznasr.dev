@@ -10,7 +10,7 @@
   "tools/quiz-maker-v2/apps_script/Requirements.gs",
   "tools/quiz-maker-v2/apps_script/Revenue.gs"
  ],
- "count": 1136,
+ "count": 1137,
  "items": {
   "ATTACH_LIST_HEADERS": {
    "kind": "var",
@@ -5637,6 +5637,11 @@
    "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
    "hash": "00341cfa3fc37b75"
   },
+  "rev_ownerSubjects_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
+   "hash": "6a28ab4e0193f491"
+  },
   "rev_payments_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
@@ -5680,7 +5685,7 @@
   "teacher_revenue_report": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
-   "hash": "63a9183fd093a942"
+   "hash": "12f9c90c4df5ea04"
   },
   "tidySheets": {
    "kind": "function",

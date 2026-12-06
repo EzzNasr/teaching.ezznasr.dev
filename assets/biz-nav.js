@@ -11,8 +11,8 @@
   var LINKS = [
     { href: "teacher-stats.html", en: "Teacher stats", ar: "أرقام المدرسين", who: "admin" },
     { href: "teacher-stats.html#subjects", en: "Course stats", ar: "أرقام المواد", who: "admin", sub: true },
-    { href: "revenue.html", en: "Revenue", ar: "الإيرادات", who: "admin" },
-    { href: "my-revenue.html", en: "My revenue", ar: "إيراداتي", who: "teacher" },
+    { href: "revenue.html", en: "Revenue (whole site)", ar: "إيرادات الموقع كله", who: "admin" },
+    { href: "my-revenue.html", en: "My revenue", ar: "إيراداتي", who: "both" },
     { href: "access.html?tab=requests", en: "Pending payments", ar: "طلبات الدفع", who: "both" },
     { href: "my-lessons.html", en: "Lessons and questions", ar: "الدروس والأسئلة", who: "both" },
     { href: "packages.html", en: "Packages", ar: "الباقات", who: "both" },

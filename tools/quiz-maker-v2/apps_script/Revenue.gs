@@ -26,7 +26,7 @@
      teacher_revenue_report   {}                 -> the TEACHER's read-only page (dashboard/my-revenue.html, Phase 2.5 F):
                                                     cards, courses > lessons (price, videos, visible), every purchase in
                                                     HIS subjects (student name, item, method, date; never a phone or a
-                                                    payment reference). The owner may call it too and gets every subject.
+                                                    payment reference). The owner gets HIS OWN subjects: those no teacher is assigned to.
                                                     Assistants and students: never.
 
    FILE RULES: defines only rev_* / REV_* names plus the four handlers; reads the Payments and Groups tabs (and, for
@@ -287,10 +287,31 @@ function rev_day_(v) {
 
 function rev_flag_(v) { return typeof _isTruthyFlag === "function" ? _isTruthyFlag(v) : v === true || String(v).toLowerCase() === "true"; }
 
+// The owner's OWN subjects for «إيراداتي»: every subject that no teacher is assigned to (teacher_scope of a
+// non-admin teacher). The whole site is the revenue page (admin_revenue_report), not this one.
+function rev_ownerSubjects_() {
+  var all = { programming: 1, english: 1, math: 1, science: 1 }, taken = {};
+  try {
+    var v = _students().getDataRange().getValues(), c = _studentCols(v[0]);
+    for (var i = 1; i < v.length; i++) {
+      var role = c.role ? String(v[i][c.role - 1]).trim().toLowerCase() : "";
+      if (role !== "teacher" || (c.is_admin && rev_flag_(v[i][c.is_admin - 1])) || !c.teacher_scope) continue;
+      String(v[i][c.teacher_scope - 1]).toLowerCase().split(",").forEach(function (x) { x = x.trim(); if (x) taken[x] = 1; });
+    }
+  } catch (e) { /* unreadable: the owner keeps every subject */ }
+  return Object.keys(all).filter(function (x) { return !taken[x]; });
+}
+
 function teacher_revenue_report(payload) {
   var ctx = rev_teacherCtx_(payload);
   if (!ctx) return rev_denied_();
-  var mine = function (key) { return !!key && (ctx.kind === "owner" || p4_inSubjects_(ctx, key)); };
+  var ownSubs = ctx.kind === "owner" ? rev_ownerSubjects_() : null;
+  var mine = function (key) {
+    if (!key) return false;
+    if (!ownSubs) return p4_inSubjects_(ctx, key);
+    var sub = typeof p4_subjectOf === "function" ? String(p4_subjectOf(key) || "") : "";
+    return ownSubs.indexOf(sub) !== -1;
+  };
   var ss = _ss(), price = rev_lessonPrice_();
   var lessons = {}, courses = {};
   var lessonOf = function (key) {
@@ -317,7 +338,7 @@ function teacher_revenue_report(payload) {
     if (LL && rev_flag_(LS.values[l][LS.col.locked])) LL.visible = false;
   }
   var out = { ok: true, generated_at: typeof _cairoIso === "function" ? _cairoIso(new Date()) : String(new Date()),
-              subjects: ctx.kind === "owner" ? ["*"] : ctx.subjects.slice(), currency: "EGP", lesson_price: price,
+              subjects: ownSubs ? ownSubs : ctx.subjects.slice(), currency: "EGP", lesson_price: price,
               cards: { students: 0, courses: 0, lessons: 0, purchases: 0, total_sales: 0, pending: 0, unpriced: 0 },
               courses: [], lessons: [], purchases: [] };
   var P = rev_payments_(ss);
