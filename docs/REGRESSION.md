@@ -206,6 +206,7 @@ repo, so R-E23 to R-E26 are reserved and unused.
 | R-FU2-E2E-SUMMARY | student-summary.html: Requirements card in the summary and the monthly report (mock, 390px) | active | playwright | `tests/e2e_student_summary_requirements.py` |
 | R-FU2-P4-1 | follow-up v2 x Phase 4 integration: who may call admin_fu2_*/admin_req_*, one group per student per teacher, what a teacher's overview / monthly review carries | active |  | `tests/test_fu2_p4_integration.js` |
 | R-NOTIFY-1 | Telegram 'Quiz completed': the lesson name appears once (no path name + em dash + same quiz title) | active |  | `tests/test_notify_lesson_title.js` |
+| R-PAYBOT-1 | Per-subject payment bots (programming / math / science): pings and Approve taps use the subject bot, webhook is the live /exec with tg secret and bot=<subject>, main bot unchanged | active |  | `tests/test_subject_payment_bots.js` |
 | R-RESTORE-1 | 99d91f0 kept: one active sign-in per account (check_session), photo report (report_photos), written marks out of the auto score | active |  | `tests/test_session_photos_99d91f0.js` |
 | R-DOC-1 | docs/REGRESSION.md table matches tests/registry.json (regenerate with scripts/gen_regression_table.py) | active |  | `scripts/gen_regression_table.py` |
 | R-TEAM-LOG-1 | Team page activity log lists teachers' and assistants' changes, labelled by who; owner's own left out; grades record the grader | active |  | `tests/test_staff_activity_log.js` |
