@@ -99,6 +99,113 @@
     return node;
   }
 
+  // -- "How did you pay?" picker ------------------------------------------------
+  // One tab per wallet; a tab opens a small MOCK receipt (fake values only, never a real
+  // screenshot) with the transaction-number row highlighted, so the student knows what to copy
+  // into the optional transaction-ID box. Same block in subscribe.js and video.js.
+  var PG_METHODS = [
+    {
+      id: "vf", label: "فودافون كاش", color: "#e60000",
+      where: "بعد ما تدفع هتوصلك رسالة من فودافون كاش (أو من تطبيق أنا فودافون ← تفاصيل العملية). انسخ «رقم العملية» (12 رقم، بيبدأ بـ 02).",
+      title: "Vodafone Cash · رسالة",
+      rows: [["تم تحويل", "150 جنيه"], ["إلى رقم", "01000000000"], ["رقم العملية", "021234567890", 1], ["رصيدك الحالي", "50.00 جنيه"]],
+    },
+    {
+      id: "orange", label: "أورنج كاش", color: "#ff7900", ltr: true,
+      where: "افتح تطبيق أورنج كاش ← المحفظة ← اضغط على العملية ← شاشة «Transaction Details». انسخ الرقم اللي جنب «Transaction ID» (14 رقم، بيبدأ بـ 2500).",
+      title: "Transaction Details",
+      rows: [["Amount", "150 EGP"], ["To", "01200000000"], ["Transaction ID", "25001234567890", 1], ["Date", "07/12/2026"]],
+    },
+    {
+      id: "instapay", label: "إنستاباي", color: "#5b2a86", ltr: true,
+      where: "بعد التحويل هتظهر شاشة «Approved Transaction» ← اضغط «More Details» ← انسخ الرقم اللي جنب «Reference» (12 رقم). موجود كمان في سجل المعاملات.",
+      title: "Approved Transaction · More Details",
+      rows: [["Amount", "150 EGP"], ["To", "name@instapay"], ["Reference", "123456789012", 1], ["Date", "07 Dec 2026"]],
+    },
+    {
+      id: "other", label: "طريقة تانية", color: "#63738a",
+      where: "اكتب رقم العملية أو الرقم المرجعي اللي في إيصال الدفع. لو مش لاقيه سيب الخانة فاضية، والمعلم هيراجع الدفع بنفسه.",
+    },
+  ];
+
+  function pgStyle() {
+    if (document.getElementById("pg-style")) return;
+    var css =
+      ".pg{width:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;text-align:right;" +
+      "font-family:'Cairo',var(--sans,system-ui,sans-serif)}" +
+      ".pg-q{margin:0;font-size:13px;font-weight:700;color:var(--ink,#10233f)}" +
+      ".pg-tabs{display:flex;flex-wrap:wrap;gap:6px}" +
+      ".pg-tab{flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:7px 10px;" +
+      "border-radius:999px;border:1px solid var(--line-strong,#b8c9df);background:var(--panel,#fff);color:var(--ink,#10233f);" +
+      "font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}" +
+      ".pg-dot{width:9px;height:9px;border-radius:50%;flex:none}" +
+      '.pg-tab[aria-selected="true"]{border-color:var(--accent,#2f6fed);background:var(--accent-soft,#dce9ff);color:var(--accent-strong,#2056bd)}' +
+      ".pg-panel{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:12px;" +
+      "background:var(--panel-soft,#eef4fb);border:1px solid var(--line,#d6e1ef)}" +
+      ".pg-panel[hidden]{display:none}" +
+      ".pg-where{margin:0;font-size:13px;line-height:1.75;color:var(--ink,#10233f)}" +
+      ".pg-rcpt{width:100%;max-width:300px;margin:0 auto;box-sizing:border-box;border-radius:14px;overflow:hidden;" +
+      "background:var(--panel,#fff);border:1px solid var(--line,#d6e1ef);box-shadow:0 6px 16px rgba(16,35,63,.10);" +
+      "font-size:12.5px;line-height:1.4}" +
+      ".pg-rhead{padding:8px 12px;color:#fff;font-weight:700}" +
+      ".pg-row{display:flex;justify-content:space-between;gap:10px;padding:7px 12px;border-top:1px solid var(--line,#d6e1ef);" +
+      "color:var(--ink-dim,#63738a)}" +
+      ".pg-row b{color:var(--ink,#10233f);font-family:var(--mono,monospace);font-weight:600;overflow-wrap:anywhere}" +
+      ".pg-hit{background:rgba(255,196,0,.22);box-shadow:inset 0 0 0 2px #f0a500}" +
+      'html[data-theme="dark"] .pg-hit{background:rgba(255,196,0,.14)}' +
+      ".pg-arrow{display:block;padding:5px 12px 8px;text-align:center;font-weight:800;font-size:12.5px;color:#b86e00;" +
+      "font-family:'Cairo',var(--sans,system-ui,sans-serif)}" +
+      'html[data-theme="dark"] .pg-arrow{color:#ffc24d}';
+    var style = el("style", { id: "pg-style" });
+    style.appendChild(document.createTextNode(css));
+    document.head.appendChild(style);
+  }
+
+  function pgReceipt(m) {
+    var r = el("div", { class: "pg-rcpt", dir: m.ltr ? "ltr" : "rtl", "aria-hidden": "true" });
+    var head = el("div", { class: "pg-rhead", style: "background:" + m.color }, [m.title]);
+    r.appendChild(head);
+    m.rows.forEach(function (row) {
+      r.appendChild(el("div", { class: "pg-row" + (row[2] ? " pg-hit" : "") }, [
+        el("span", {}, [row[0]]),
+        el("b", { dir: "ltr" }, [row[1]]),
+      ]));
+      if (row[2]) r.appendChild(el("span", { class: "pg-arrow", dir: "rtl" }, ["↑ انسخ الرقم ده"]));
+    });
+    return r;
+  }
+
+  // Returns { node, method() }. Tapping a tab opens its guide; tapping it again closes it.
+  function payGuide(txnInput) {
+    pgStyle();
+    var chosen = "";    var panel = el("div", { class: "pg-panel", hidden: "" });
+    var tabs = el("div", { class: "pg-tabs", role: "tablist", "aria-label": "دفعت إزاي؟" });
+    var buttons = PG_METHODS.map(function (m) {
+      var dot = el("span", { class: "pg-dot", style: "background:" + m.color });
+      var b = el("button", { class: "pg-tab", type: "button", role: "tab", "aria-selected": "false" }, [dot, m.label]);
+      b.addEventListener("click", function () {
+        chosen = chosen === m.id ? "" : m.id;
+        buttons.forEach(function (x, i) {
+          x.setAttribute("aria-selected", PG_METHODS[i].id === chosen ? "true" : "false");
+        });
+        panel.textContent = "";
+        if (!chosen) {
+          panel.setAttribute("hidden", "");          return;
+        }
+        panel.removeAttribute("hidden");
+        panel.appendChild(el("p", { class: "pg-where" }, [m.where]));
+        if (m.rows) panel.appendChild(pgReceipt(m));      });
+      return b;
+    });
+    buttons.forEach(function (b) { tabs.appendChild(b); });
+    var node = el("div", { class: "pg", dir: "rtl" }, [
+      el("p", { class: "pg-q" }, ["دفعت إزاي؟ اختار عشان نوريك مكان رقم العملية"]),
+      tabs,
+      panel,
+    ]);
+    return { node: node, method: function () { return chosen; } };
+  }
+
   // -- talking to Code.gs -------------------------------------------------------
 
   function call(payload, isRetry) {
@@ -351,6 +458,7 @@
         placeholder: "رقم العملية من رسالة الإيصال (اختياري)",
         "aria-label": "رقم العملية من رسالة الإيصال (اختياري)",
       });
+      var guide = payGuide(txnInput);
       var send = el("button", { class: "sp-btn", type: "button" }, ["اشترك"]);
       var back_btn = el("button", { class: "sp-btn sp-ghost", type: "button" }, ["\u2190 رجوع"]);
       var status = el("p", { class: "sp-status", role: "status", "aria-live": "polite" });
@@ -384,6 +492,7 @@
           reference: ref,
         };
         if (txnInput.value.trim()) payload.txn_id = txnInput.value.trim();
+        if (guide.method()) payload.pay_method = guide.method(); // ignored by the backend for now
         payload.seen_price = item.price; // only so the server can say "the price changed"; the real price is its own
         if (item.item_type === "chapter") payload.chapter = item.chapter;
         else if (item.item_type === "package") payload.package = item.package;
@@ -409,6 +518,7 @@
 
       back.appendChild(pay);
       back.appendChild(el("div", { class: "sp-row" }, [input, send, back_btn]));
+      back.appendChild(guide.node);
       back.appendChild(el("div", { class: "sp-row" }, [txnInput]));
       back.appendChild(status);
       return back;
