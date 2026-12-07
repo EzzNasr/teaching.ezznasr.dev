@@ -2139,6 +2139,16 @@
         "python",
         "tests/test_window_geometry.py"
       ]
+    },
+    {
+      "id": "R-PHOTO-NOFR-1",
+      "title": "Photo/file reading works without FileReader (iOS Lockdown Mode «Can't find variable: FileReader»); every FileReader use is guarded; photo-error report carries the browser tag; asset copies identical",
+      "status": "active",
+      "owner": "photo-filereader-2026-12",
+      "cmd": [
+        "node",
+        "tests/test_no_filereader.js"
+      ]
     }
   ]
 }
