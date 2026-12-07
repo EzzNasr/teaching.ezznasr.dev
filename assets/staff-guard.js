@@ -40,6 +40,7 @@
     "my-team": ["teacher"],
     "my-lessons": ["teacher", "admin"],   // Phase 2.5 G: a teacher fills in the owner's lessons (videos, quiz, files)
     "my-revenue": ["teacher", "admin"],   // Phase 2.5 F: a teacher's own numbers (the owner may look too)
+    "my-messages": ["teacher", "admin"],   // WhatsApp B2: a teacher sends their own students' quiz marks (FollowupTeacher.gs)
     "team": ["admin"],
     "teacher-stats": ["admin"],
     "revenue": ["admin"],

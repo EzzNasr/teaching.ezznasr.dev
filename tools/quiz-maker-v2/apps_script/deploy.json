@@ -10,6 +10,7 @@
     { "repo": "Requirements.gs", "live": "Requirements" },
     { "repo": "FollowupLogic.gs", "live": "Followuplogic" },
     { "repo": "FollowupWhatsApp.gs", "live": "FollowupWhatsApp" },
+    { "repo": "FollowupTeacher.gs", "live": "FollowupTeacher" },
     { "repo": "Revenue.gs", "live": "Revenue.gs" },
     { "repo": "Packages.gs", "live": "Packages" },
     { "repo": "PaymentIntake.gs", "live": "PaymentIntake" },

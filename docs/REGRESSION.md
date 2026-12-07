@@ -207,6 +207,7 @@ repo, so R-E23 to R-E26 are reserved and unused.
 | R-FU2-P4-1 | follow-up v2 x Phase 4 integration: who may call admin_fu2_*/admin_req_*, one group per student per teacher, what a teacher's overview / monthly review carries | active |  | `tests/test_fu2_p4_integration.js` |
 | R-NOTIFY-1 | Telegram 'Quiz completed': the lesson name appears once (no path name + em dash + same quiz title) | active |  | `tests/test_notify_lesson_title.js` |
 | R-PAYBOT-1 | Per-subject payment bots (programming / math / science): pings and Approve taps use the subject bot, webhook is the live /exec with tg secret and bot=<subject>, main bot unchanged | active |  | `tests/test_subject_payment_bots.js` |
+| R-WA-B2-1 | WhatsApp B2: a teacher sends their own students' quiz marks (my-messages.html): own subjects and linked students only, one foreign student refuses the whole request, TEST by default, teacher_id on the row, sent only from the teacher's own number | active |  | `tests/test_fu2_teacher_marks.js` |
 | R-RESTORE-1 | 99d91f0 kept: one active sign-in per account (check_session), photo report (report_photos), written marks out of the auto score | active |  | `tests/test_session_photos_99d91f0.js` |
 | R-DOC-1 | docs/REGRESSION.md table matches tests/registry.json (regenerate with scripts/gen_regression_table.py) | active |  | `scripts/gen_regression_table.py` |
 | R-TEAM-LOG-1 | Team page activity log lists teachers' and assistants' changes, labelled by who; owner's own left out; grades record the grader | active |  | `tests/test_staff_activity_log.js` |
