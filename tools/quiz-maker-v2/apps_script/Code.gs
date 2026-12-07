@@ -8496,6 +8496,8 @@ var P4_ACTIONS = (function () {
   // Revenue page (Revenue.gs, Nov 2026): owner only
   add("admin_revenue_report admin_revenue_set_price admin_revenue_fill_old admin_revenue_set_fee admin_revenue_by_teacher", { rule: "O", needs: [] });
   add("admin_set_student_status", { rule: "O", needs: [] });
+  // PaymentIntake.gs: a phone forwarding wallet SMS. No staff session: the handler checks the per-phone source key; teachers/assistants are refused.
+  add("payment_notice", { rule: "O", needs: [] });
   // Subscription cards (Packages.gs, Dec 2026): the owner, or a teacher (never an assistant); the handlers keep a
   // teacher to the grades of their own subjects and never let one change a payment text
   add("admin_package_list admin_package_save admin_package_remove admin_subcard_save", { rule: "T", needs: [], ses: true });
