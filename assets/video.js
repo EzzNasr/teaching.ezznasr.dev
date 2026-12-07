@@ -78,7 +78,7 @@
     {
       id: "vf", label: "فودافون كاش", color: "#e60000", ltr: true,
       where: "بعد ما تحوّل هتظهر شاشة «Success» في تطبيق فودافون كاش. آخر سطر فيها جنب «Transaction ID» (12 رقم، بيبدأ بـ 02). نفس الرقم موجود كمان في رسالة فودافون كاش اللي بتوصلك بعد الدفع.",
-      title: "Vodafone Cash · Success",
+      title: "Vodafone Cash · Success", img: "vf.jpg",
       rows: [["Transfer Amount", "EGP 150"], ["From", "01000000000"], ["To", "01200000000"], ["Fees", "EGP 0.75"], ["Transaction Date", "07 December 2026"], ["Transaction ID", "021234567890", 1]],
     },
     {
