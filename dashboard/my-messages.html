@@ -86,7 +86,8 @@
   // rendered text. This page only picks a quiz, a subset of students and the template, and shows what comes back.
   var MOCK = /[?&]mock=1\b/.test(location.search);
   var root = document.getElementById("mm-root");
-  var DEFAULT_TPL = "السلام عليكم ورحمة الله،\nدرجة {name} في {quiz}: {mark} من {out_of} ({percent}).\n{teacher}";
+  // Only until the server answers: the real default (with emojis) and the teacher's saved message come from admin_fu2_tq_quizzes.
+  var DEFAULT_TPL = "السلام عليكم ورحمة الله 🌟\nنتيجة {name} في {quiz} 📝\nالدرجة: {mark} من {out_of} ({percent}) ✅\nبالتوفيق دايماً 💪\n{teacher}";
   var FIELDS = [["{name}", "اسم الطالب"], ["{mark}", "الدرجة"], ["{out_of}", "من كام"], ["{percent}", "النسبة"], ["{quiz}", "اسم الامتحان"], ["{teacher}", "اسمك"], ["{date}", "التاريخ"]];
   var S = { session: null, quizzes: [], wa: null, quiz: "", marks: null, picked: {}, audience: "parents", sendTo: "test", tpl: DEFAULT_TPL };
 
@@ -112,6 +113,7 @@
   function mock(p) {
     if (p.action === "admin_fu2_tq_quizzes") return MOCK_Q;
     if (p.action === "admin_fu2_tq_marks") return MOCK_M;
+    if (p.action === "admin_fu2_tq_template") return { ok: true, template: p.reset ? DEFAULT_TPL : p.template, is_default: !!p.reset };
     var rows = MOCK_M.rows.filter(function (r) { return !p.students || p.students.indexOf(r.student_key) !== -1; });
     var preview = rows.map(function (r) { return { name: r.name, text: p.template.replace("{name}", r.name).replace("{mark}", r.mark).replace("{out_of}", r.out_of) }; });
     return p.dry_run ? { ok: true, preview: preview, skipped: [] } : { ok: true, mode: "test", queued: preview.length, skipped: [] };
@@ -146,16 +148,16 @@
     if (!S.marks) return;
 
     // 2. marks
-    var rows = S.marks.rows, has = function (r) { return S.audience === "parents" ? r.has_parent : r.has_phone; };
+    var rows = S.marks.rows;
     var tbody = el("tbody", {}, rows.map(function (r) {
-      var ok = has(r);
+      var ok = hasNumber(r);
       return el("tr", {}, [
         el("td", {}, [el("input", { type: "checkbox", "aria-label": r.name, checked: ok && S.picked[r.student_key], disabled: !ok,
           on: { change: function (e) { S.picked[r.student_key] = e.target.checked; } } })]),
         el("td", { translate: "no", text: r.name }),
         el("td", { class: "num", text: (r.mark == null ? "-" : r.mark) + " / " + (r.out_of == null ? "-" : r.out_of) }),
         el("td", { class: "num", text: r.percent == null ? "-" : r.percent + "%" }),
-        el("td", { text: ok ? "" : (S.audience === "parents" ? "مفيش رقم ولي أمر" : "مفيش رقم للطالب") })
+        el("td", { text: missingNote(r) })
       ]);
     }));
     root.appendChild(el("div", { class: "m-card" }, [
@@ -166,8 +168,19 @@
     ]));
 
     // 3. message
-    var ta = el("textarea", { class: "m-in", "aria-label": "الرسالة", maxlength: "800", on: { input: function () { S.tpl = ta.value; } } });
+    var tplMsg = el("span", { class: "m-state" });
+    var ta = el("textarea", { class: "m-in", "aria-label": "الرسالة", maxlength: "800", dir: "auto", on: { input: function () { S.tpl = ta.value; tplMsg.textContent = ""; } } });
     ta.value = S.tpl;
+    var saveTpl = function (body, okText) {
+      tplMsg.className = "m-state"; tplMsg.textContent = "بنحفظ…";
+      api(Object.assign({ action: "admin_fu2_tq_template" }, body)).then(function (r) {
+        S.tpl = r.template; S.isDefault = r.is_default; ta.value = r.template; tplMsg.className = "m-state ok"; tplMsg.textContent = okText;
+      }, function (e) { tplMsg.className = "m-state err"; tplMsg.textContent = e.message; });
+    };
+    var tplBtns = el("div", { class: "m-row" }, [
+      el("button", { type: "button", class: "m-btn ghost", text: "احفظها كرسالتي", on: { click: function () { saveTpl({ template: ta.value }, "اتحفظت. هتلاقيها كده المرة الجاية."); } } }),
+      el("button", { type: "button", class: "m-btn ghost", text: "رجّع الرسالة الأصلية", on: { click: function () { saveTpl({ reset: true }, "رجعت للرسالة الأصلية."); } } }),
+      tplMsg]);
     var chips = el("div", { class: "m-row" }, FIELDS.map(function (f) {
       return el("button", { type: "button", class: "m-chip", title: f[1], text: f[1] + " " + f[0], on: { click: function () {
         var a = ta.selectionStart || ta.value.length, b = ta.selectionEnd || a;
@@ -182,8 +195,11 @@
     var bSend = el("button", { type: "button", class: "m-btn", text: "ابعت على واتساب", disabled: S.wa && S.wa.mode === "off", on: { click: function () { send(false, out, [bPrev, bSend]); } } });
     root.appendChild(el("div", { class: "m-card" }, [
       el("h2", { text: "٣. الرسالة" }),
-      el("p", { class: "m-note", text: "الرسالة بتروح لولي الأمر على رقمه المسجل." }),
-      chips, ta,
+      el("div", { class: "m-row" }, [radio("aud", "parents", S.audience, "لولي الأمر", function (v) { S.audience = v; render(); }),
+        radio("aud", "students", S.audience, "للطالب نفسه", function (v) { S.audience = v; render(); }),
+        radio("aud", "both", S.audience, "للاتنين", function (v) { S.audience = v; render(); })]),
+      el("p", { class: "m-note", text: "ولي الأمر على رقمه المسجل. «للاتنين» = رسالتين لكل طالب. الإيموجي بيوصل زي ما هو على واتساب." }),
+      chips, ta, tplBtns,
       el("div", { class: "m-row" }, [radio("to", "test", S.sendTo, "تجربة الأول (لرقم التجربة)", function (v) { S.sendTo = v; }),
         radio("to", "parents", S.sendTo, "للناس فعلاً", function (v) { S.sendTo = v; })]),
       el("p", { class: "m-note", text: "اعرض الرسايل الأول واتأكد منها. «للناس فعلاً» بتشتغل بس لما الإرسال يكون شغال؛ غير كده بتروح لرقم التجربة." }),
@@ -191,7 +207,15 @@
     ]));
   }
 
-  function chosen() { return S.marks.rows.filter(function (r) { return S.picked[r.student_key] && (S.audience === "parents" ? r.has_parent : r.has_phone); }).map(function (r) { return r.student_key; }); }
+  function hasNumber(r) { return S.audience === "parents" ? r.has_parent : S.audience === "students" ? r.has_phone : (r.has_parent || r.has_phone); }
+  function missingNote(r) {
+    var miss = [];
+    if (S.audience !== "students" && !r.has_parent) miss.push("ولي الأمر");
+    if (S.audience !== "parents" && !r.has_phone) miss.push("الطالب");
+    return miss.length ? "مفيش رقم: " + miss.join(" و") : "";
+  }
+  function chosen() { return S.marks.rows.filter(function (r) { return S.picked[r.student_key] && hasNumber(r); }).map(function (r) { return r.student_key; }); }
+  var TO_LABEL = { parent: "لولي الأمر", student: "للطالب" };
 
   function send(dry, out, btns) {
     var keys = chosen();
@@ -201,9 +225,9 @@
     clear(out).appendChild(el("p", { class: "m-state", text: dry ? "بنجهز العرض…" : "بنحط الرسايل في الطابور…" }));
     api({ action: "admin_fu2_tq_queue", quiz: S.quiz, template: S.tpl, audience: S.audience, send_to: S.sendTo, students: keys, dry_run: dry }).then(function (r) {
       clear(out);
-      if (dry) (r.preview || []).forEach(function (p) { out.appendChild(el("div", { class: "m-prev" }, [el("b", { translate: "no", text: p.name }), p.text])); });
+      if (dry) (r.preview || []).forEach(function (p) { out.appendChild(el("div", { class: "m-prev" }, [el("b", { translate: "no", text: p.name + (p.to ? " · " + (TO_LABEL[p.to] || p.to) : "") }), p.text])); });
       else out.appendChild(el("p", { class: "m-state ok", text: "اتحط " + r.queued + " رسالة في الطابور" + (r.mode === "test" ? " (تجربة: لرقم التجربة)" : "") + ". التليفون هيبعتهم واحدة واحدة." }));
-      (r.skipped || []).forEach(function (s) { out.appendChild(el("p", { class: "m-state err", text: s.name + ": " + s.reason })); });
+      (r.skipped || []).forEach(function (s) { out.appendChild(el("p", { class: "m-state err", text: s.name + (s.to ? " · " + (TO_LABEL[s.to] || s.to) : "") + ": " + s.reason })); });
     }, function (e) { clear(out).appendChild(el("p", { class: "m-state err", text: e.message })); })
       .then(function () { btns.forEach(function (b) { b.disabled = false; }); });
   }
@@ -224,7 +248,7 @@
   function start(session) {
     S.session = session;
     clear(root).appendChild(el("p", { class: "m-state", text: "بنجيب امتحاناتك…" }));
-    api({ action: "admin_fu2_tq_quizzes" }).then(function (r) { S.quizzes = r.quizzes || []; S.wa = r.wa; render(); },
+    api({ action: "admin_fu2_tq_quizzes" }).then(function (r) { S.quizzes = r.quizzes || []; S.wa = r.wa; if (r.template) { S.tpl = r.template; S.isDefault = r.is_default; } render(); },
       function (e) { clear(root).appendChild(el("p", { class: "m-state err", text: e.message })); });
   }
   function loadScript(src) { return new Promise(function (ok, bad) { var s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = function () { bad(new Error("ما قدرناش نحمّل " + src)); }; document.head.appendChild(s); }); }

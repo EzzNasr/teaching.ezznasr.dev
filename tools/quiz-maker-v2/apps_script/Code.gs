@@ -8505,7 +8505,7 @@ var P4_ACTIONS = (function () {
   add("teacher_revenue_report", { rule: "T", needs: [], ses: true });
   // WhatsApp phase B2 (FollowupTeacher.gs): a teacher queues their own students' quiz marks. The one admin_fu2_* exception:
   // the handlers keep a teacher to their subjects and their linked students and build every number server side.
-  add("admin_fu2_tq_quizzes admin_fu2_tq_marks admin_fu2_tq_queue", { rule: "T", needs: [], ses: true });
+  add("admin_fu2_tq_quizzes admin_fu2_tq_marks admin_fu2_tq_queue admin_fu2_tq_template", { rule: "T", needs: [], ses: true });
   // New teacher-side actions
   add("p4_teacher_update_student", { rule: "T", needs: ["SP"], St: ["student"], ses: true });
   add("p4_teacher_set_assistant p4_teacher_list_assistants p4_teacher_revoke_assistant", { rule: "T", needs: [], ses: true });

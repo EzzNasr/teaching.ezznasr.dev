@@ -68,10 +68,24 @@ t('teacher B cannot read teacher A\'s quiz', NA(as(B, { action: 'admin_fu2_tq_ma
 t('an unknown quiz is refused', NA(as(W.T, { action: 'admin_fu2_tq_marks', quiz: 'math|nope' })));
 
 // ---------------------------------------------------------------- dry run (preview)
-const TPL = 'درجة {name} في {quiz}: {mark} من {out_of} ({percent}) - {teacher} {unknown}';
+const TPL = 'درجة {name} 🌟 في {quiz}: {mark} من {out_of} ({percent}) ✅ - {teacher} {unknown}';
 r = as(W.T, { action: 'admin_fu2_tq_queue', quiz: QM, template: TPL, dry_run: true });
-t('preview renders every placeholder, unknown ones stay as typed', r.ok && r.preview.length === 1 &&
-  r.preview[0].text === 'درجة Owned Student في Quiz 1: 7 من 10 (70%) - Mr Samy {unknown}', J(r));
+t('preview renders every placeholder, emojis kept, unknown ones stay as typed', r.ok && r.preview.length === 1 && r.preview[0].to === 'parent' &&
+  r.preview[0].text === 'درجة Owned Student 🌟 في Quiz 1: 7 من 10 (70%) ✅ - Mr Samy {unknown}', J(r));
+r = as(W.T, { action: 'admin_fu2_tq_queue', quiz: QM, template: '👨‍👩‍👧 ❤️ 👍🏽 {name} � x�', dry_run: true });
+t('joined / variation / skin-tone emojis pass through; half emojis are dropped', r.ok && r.preview[0].text === '👨‍👩‍👧 ❤️ 👍🏽 Owned Student  x', J(r));
+
+// ---------------------------------------------------------------- the saved message (seeded default, per teacher)
+r = as(W.T, list);
+t('seeded default message with emojis, marked as default', r.is_default === true && r.template === r.default_template && /🌟/.test(r.template) && /{mark}/.test(r.template), J(r.template));
+r = as(W.T, { action: 'admin_fu2_tq_template', template: 'رسالتي 🎉 {name}: {mark}/{out_of}' });
+t('teacher A saves their own message', r.ok && r.is_default === false && r.template === 'رسالتي 🎉 {name}: {mark}/{out_of}', J(r));
+t('it comes back on the next visit', as(W.T, list).template === 'رسالتي 🎉 {name}: {mark}/{out_of}');
+t('teacher B still has the default (one message per teacher)', as(B, list).is_default === true);
+t('the assistant cannot change it', NA(as(W.A, { action: 'admin_fu2_tq_template', template: 'x' })));
+t('an empty message is not saved', /Write the message/.test(as(W.T, { action: 'admin_fu2_tq_template', template: ' ' }).error || ''));
+r = as(W.T, { action: 'admin_fu2_tq_template', reset: true });
+t('reset goes back to the default', r.ok && r.is_default === true && as(W.T, list).is_default === true, J(r));
 t('preview writes nothing', outbox().length === 0);
 t('empty template refused', /Write the message/.test(as(W.T, { action: 'admin_fu2_tq_queue', quiz: QM, template: '  ', dry_run: true }).error || ''));
 t('too long template refused', /too long/.test(as(W.T, { action: 'admin_fu2_tq_queue', quiz: QM, template: 'x'.repeat(801), dry_run: true }).error || ''));
@@ -102,13 +116,19 @@ t('row: text rendered, contact log item is a custom quiz-marks ref', /7 من 10/
 r = as(W.T, { action: 'admin_fu2_tq_queue', quiz: QM, template: TPL });
 t('a double tap does not queue twice', r.ok && r.queued === 0 && /already/.test((r.skipped[0] || {}).reason || ''), J(r));
 r = as(W.T, { action: 'admin_fu2_tq_queue', quiz: QM, template: TPL, audience: 'students' });
-t('owner decision: parents only; audience students refused, nothing queued', /parents/.test(r.error || '') && outbox().length === 1, J(r));
-t('bad send_to refused', /send_to/.test(as(W.T, { action: 'admin_fu2_tq_queue', quiz: QM, template: TPL, send_to: 'everyone' }).error || ''));
+t("audience students: one more row, to the student's own number", r.ok && r.queued === 1 && outbox()[1].to === '20' + S1PHONE.slice(1) &&
+  /^quiz-marks-students:/.test(JSON.parse(outbox()[1].log_items)[0].ref), J(r));
+r = as(W.T, { action: 'admin_fu2_tq_queue', quiz: QM, template: TPL, audience: 'both' });
+t('audience both after both were sent: nothing new (2 skipped)', r.ok && r.queued === 0 && r.skipped.length === 2, J(r));
+r = as(W.T, { action: 'admin_fu2_tq_queue', quiz: QM, template: TPL, audience: 'both', dry_run: true });
+t('audience both: preview has a parent and a student message', r.ok && r.preview.length === 2 && r.preview.map(p => p.to).join() === 'parent,student', J(r));
+t('bad audience / send_to refused', /audience/.test(as(W.T, { action: 'admin_fu2_tq_queue', quiz: QM, template: TPL, audience: 'x' }).error || '') &&
+  /send_to/.test(as(W.T, { action: 'admin_fu2_tq_queue', quiz: QM, template: TPL, send_to: 'everyone' }).error || ''));
 r = as(W.owner, { action: 'admin_fu2_tq_queue', quiz: QP, template: 'Hi {name}', send_to: 'test' });
-t('owner may queue any quiz; teacher_id = owner', r.ok && r.queued === 1 && outbox()[1].teacher_id === 'owner', J(r));
+t('owner may queue any quiz; teacher_id = owner', r.ok && r.queued === 1 && outbox()[2].teacher_id === 'owner', J(r));
 r = as(B, { action: 'admin_fu2_tq_queue', quiz: QP, template: 'Hi {name}' });
 t('teacher B on the same quiz: the same parent is not messaged twice', r.ok && r.queued === 0 && /already/.test((r.skipped[0] || {}).reason || ''), J(r));
-t('teacher B\'s rows would carry teacher B\'s id', C.fu2_tq_teacherId_({ kind: 'teacher', id: BPHONE }) === C._phoneKey(BPHONE));
+t("teacher B's rows would carry teacher B's id", C.fu2_tq_teacherId_({ kind: 'teacher', id: BPHONE }) === C._phoneKey(BPHONE));
 
 // ---------------------------------------------------------------- routing: sent only from the teacher's own number
 const tok = C.fu2_wa_setupDevice('ezz-main,adam-01');
@@ -120,7 +140,11 @@ t('test mode: the owner\'s quiz_marks row goes to WA_TEST_TO', c.items[0] && c.i
 setStudent(api, TPHONE, { wa_session: 'adam-01' });
 t('teacher A now shows a WhatsApp number', as(W.T, list).wa.ready === true);
 c = claim();
-t('after wa_session: teacher A\'s row goes out on adam-01, to the test number', c.ok && c.items.length === 1 &&
+t("after wa_session: teacher A's two rows (parent + student) go out on adam-01, to the test number", c.ok && c.items.length === 2 &&
   c.items.every(x => x.session === 'adam-01' && x.to === '201099999999'), J(c));
+t('emojis reach the phone unchanged (claim text = rendered text, no broken pairs)', c.items.every(x => x.text.endsWith(outbox()[0].text) && x.text.includes('🌟') && x.text.includes('✅') &&
+  !/[�-�](?![�-�])/.test(x.text)), J(c.items.map(x => x.text)));
+
+t('cleanup: a lone half emoji is dropped, whole ones kept', C.fu2_tq_clean_('a' + String.fromCharCode(0xD83C) + 'b ' + String.fromCharCode(0xDF1F) + 'c 🌟') === 'ab c 🌟');
 
 console.log('\n' + passes + ' passed, ' + fails + ' failed'); process.exit(fails ? 1 : 0);

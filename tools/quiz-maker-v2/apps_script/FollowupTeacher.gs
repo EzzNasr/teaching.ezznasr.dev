@@ -20,14 +20,24 @@
 // Actions (routed by FollowupRouter.gs, admin_fu2_* prefix):
 //   admin_fu2_tq_quizzes  {}                                        -> {quizzes:[{id,title,subject,lesson,takers,last_date}], wa:{mode,ready}}
 //   admin_fu2_tq_marks    {quiz}                                    -> {quiz, rows:[{student_key,name,mark,out_of,percent,date,has_parent,has_phone}]}
-//   admin_fu2_tq_queue    {quiz, template, send_to, students?, dry_run?}
-//                         always to the PARENT on record (owner decision 2026-12-07); send_to "test" (default) | "parents"
+//   admin_fu2_tq_queue    {quiz, template, audience, send_to, students?, dry_run?}
+//                         audience "parents" (default, the parent phone on record) | "students" | "both" (two rows);
+//                         send_to "test" (default) | "parents"
+//   admin_fu2_tq_template {template} | {reset:true}                -> the caller's saved message (default seeded until saved)
 //                         dry_run -> {preview:[{name,text}], skipped}; else -> the outbox answer {mode, queued, skipped}
 // =====================================================================================
 
 var FU2_TQ_EVENT = "quiz_marks";
 var FU2_TQ_TEMPLATE_MAX = 800;
 var FU2_TQ_FIELDS = ["name", "mark", "out_of", "percent", "quiz", "teacher", "date"];
+var FU2_TQ_AUDIENCES = ["parents", "students", "both"];
+// The seeded message: every teacher starts with it and may save their own (admin_fu2_tq_template). Plain Unicode emojis
+// (no skin tones or joined sequences), so every WhatsApp version shows them.
+var FU2_TQ_DEFAULT_TEMPLATE = "السلام عليكم ورحمة الله 🌟\n" +
+  "نتيجة {name} في {quiz} 📝\n" +
+  "الدرجة: {mark} من {out_of} ({percent}) ✅\n" +
+  "بالتوفيق دايماً 💪\n" +
+  "{teacher}";
 
 function fu2_tq_deny_() { return new Error("Not authorized."); }
 
@@ -102,7 +112,9 @@ function fu2_tq_quizzes_(payload) {
     var q = map[id];
     return { id: id, title: q.title || q.lesson, subject: q.subject, lesson: q.lesson, takers: Object.keys(q.marks).length, last_date: q.last_date };
   }).sort(function (a, b) { return a.last_date < b.last_date ? 1 : a.last_date > b.last_date ? -1 : (a.title < b.title ? -1 : 1); });
-  return { ok: true, quizzes: list, wa: fu2_tq_waInfo_(ctx), fields: FU2_TQ_FIELDS.slice() };
+  var tpl = fu2_tq_savedTemplate_(ctx);
+  return { ok: true, quizzes: list, wa: fu2_tq_waInfo_(ctx), fields: FU2_TQ_FIELDS.slice(),
+    template: tpl.template, is_default: tpl.is_default, default_template: FU2_TQ_DEFAULT_TEMPLATE };
 }
 
 function fu2_tq_quizOf_(ctx, payload) {
@@ -124,13 +136,45 @@ function fu2_tq_marks_(payload) {
   return { ok: true, quiz: { id: q.id, title: q.title || q.lesson, subject: q.subject, lesson: q.lesson }, rows: rows, wa: fu2_tq_waInfo_(ctx) };
 }
 
-/** {name} {mark} {out_of} {percent} {quiz} {teacher} {date}; unknown {words} stay as typed. */
+/** {name} {mark} {out_of} {percent} {quiz} {teacher} {date}; unknown {words} stay as typed. Emojis pass through untouched. */
 function fu2_tq_render_(template, v) {
-  return String(template).replace(/\{([a-z_]+)\}/g, function (all, f) {
+  return fu2_tq_clean_(String(template).replace(/\{([a-z_]+)\}/g, function (all, f) {
     if (FU2_TQ_FIELDS.indexOf(f) === -1) return all;
     var x = v[f];
     return x === null || x === undefined ? "-" : String(x);
-  }).trim();
+  })).trim();
+}
+
+/** Emojis are two UTF-16 units; a half one (from a cut string or a bad paste) shows as a box on WhatsApp, and arrives here
+ *  as a lone surrogate or already turned into U+FFFD. Drop only those; whole emojis (joined, skin tones, U+FE0F) are kept. */
+function fu2_tq_clean_(s) {
+  return String(s == null ? "" : s).replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "$1")
+    .replace(/�/g, "").replace(/\r\n?/g, "\n");
+}
+function fu2_tq_checkTemplate_(v) {
+  var t = fu2_tq_clean_(v).trim();
+  if (!t) throw new Error("Write the message first.");
+  if (t.length > FU2_TQ_TEMPLATE_MAX) throw new Error("The message is too long (" + FU2_TQ_TEMPLATE_MAX + " characters at most).");
+  return t;
+}
+
+// ---- the teacher's saved message (one per teacher, Script Properties; the default until they save one) ----
+function fu2_tq_tplKey_(ctx) { return "FU2_TQ_TPL_" + fu2_tq_teacherId_(ctx); }
+function fu2_tq_savedTemplate_(ctx) {
+  var t = "";
+  try { t = String(_props().getProperty(fu2_tq_tplKey_(ctx)) || ""); } catch (e) { t = ""; }
+  return { template: t || FU2_TQ_DEFAULT_TEMPLATE, is_default: !t };
+}
+/** {template} saves it; {reset:true} goes back to the default. */
+function fu2_tq_template_(payload) {
+  var ctx = fu2_tq_ctx_(payload), key = fu2_tq_tplKey_(ctx);
+  if (payload.reset) _props().setProperty(key, "");   // "" = the default
+  else {
+    var t = fu2_tq_checkTemplate_(payload.template);
+    _props().setProperty(key, t === FU2_TQ_DEFAULT_TEMPLATE ? "" : t);
+  }
+  var s = fu2_tq_savedTemplate_(ctx);
+  return { ok: true, template: s.template, is_default: s.is_default, default_template: FU2_TQ_DEFAULT_TEMPLATE };
 }
 
 function fu2_tq_teacherName_(ctx) {
@@ -142,11 +186,9 @@ function fu2_tq_teacherName_(ctx) {
 
 function fu2_tq_queue_(payload) {
   var ctx = fu2_tq_ctx_(payload), x = fu2_tq_quizOf_(ctx, payload), q = x.q;
-  var template = String(payload.template == null ? "" : payload.template).trim();
-  if (!template) throw new Error("Write the message first.");
-  if (template.length > FU2_TQ_TEMPLATE_MAX) throw new Error("The message is too long (" + FU2_TQ_TEMPLATE_MAX + " characters at most).");
+  var template = fu2_tq_checkTemplate_(payload.template);
   var audience = String(payload.audience || "parents").trim().toLowerCase();
-  if (audience !== "parents") throw new Error("Quiz marks go to the parents only.");   // owner decision 2026-12-07, same as the follow-ups
+  if (FU2_TQ_AUDIENCES.indexOf(audience) === -1) throw new Error('audience must be "parents", "students" or "both".');
   var sendTo = String(payload.send_to || "test").trim().toLowerCase();
   if (sendTo !== "test" && sendTo !== "parents") throw new Error('send_to must be "test" or "parents".');
 
@@ -166,16 +208,21 @@ function fu2_tq_queue_(payload) {
 
   var title = q.title || q.lesson, teacher = fu2_tq_teacherName_(ctx), items = [], skipped = [], preview = [];
   var path = q.lesson.toLowerCase().indexOf(q.subject + "/") === 0 ? q.lesson : q.subject + "/" + q.lesson;
-  var ref = "quiz-marks-" + audience + ":" + path.toLowerCase();
+  var who = audience === "both" ? ["parents", "students"] : [audience];
   keys.sort().forEach(function (k) {
     var s = x.studs[k], m = q.marks[k], row = fu2_tq_row_(k, s, m);
-    var to = fu2_tq_wa_(audience === "parents" ? s.parent : s.phone);
-    if (!to) { skipped.push({ name: s.name, reason: audience === "parents" ? "no parent number" : "no student number" }); return; }
-    if (audience === "parents" && _phoneKey(s.parent) === k) { skipped.push({ name: s.name, reason: "parent number is the student's own" }); return; }
     var text = fu2_tq_render_(template, { name: s.name, mark: row.mark, out_of: row.out_of, percent: row.percent === null ? null : row.percent + "%",
       quiz: title, teacher: teacher, date: m.date });
-    preview.push({ name: s.name, text: text });
-    items.push({ student_key: k, student_phone: s.phone, name: s.name, to: to, text: text, log_items: [{ kind: "custom", ref: ref }] });
+    who.forEach(function (aud) {
+      var label = aud === "parents" ? "parent" : "student";
+      var to = fu2_tq_wa_(aud === "parents" ? s.parent : s.phone);
+      if (!to) { skipped.push({ name: s.name, to: label, reason: "no " + label + " number" }); return; }
+      if (aud === "parents" && _phoneKey(s.parent) === k) { skipped.push({ name: s.name, to: label, reason: "parent number is the student's own" }); return; }
+      preview.push({ name: s.name, to: label, text: text });
+      // one contact-log ref per audience, so "both" queues two rows and a double tap still queues none
+      items.push({ student_key: k, student_phone: s.phone, name: s.name, to: to, text: text,
+        log_items: [{ kind: "custom", ref: "quiz-marks-" + aud + ":" + path.toLowerCase() }] });
+    });
   });
   if (payload.dry_run) return { ok: true, preview: preview, skipped: skipped, wa: fu2_tq_waInfo_(ctx) };
   if (!items.length) return { ok: true, mode: "", queued: 0, skipped: skipped };
@@ -202,5 +249,6 @@ function fu2_tq_routes_() {
     admin_fu2_tq_quizzes: fu2_tq_wrap_(fu2_tq_quizzes_),
     admin_fu2_tq_marks: fu2_tq_wrap_(fu2_tq_marks_),
     admin_fu2_tq_queue: fu2_tq_wrap_(fu2_tq_queue_),
+    admin_fu2_tq_template: fu2_tq_wrap_(fu2_tq_template_),
   };
 }
