@@ -1,6 +1,6 @@
 // The only file that touches WhatsApp: a thin adapter over Baileys (pinned in package.json).
 // It links as a companion device of the WhatsApp account on THIS phone (pairing code, not a QR: the phone cannot scan its own
-// screen), keeps the login in ./auth, reconnects by itself, and exposes four calls to loop.js:
+// screen), keeps the login in cfg.auth_dir (sessions/<name>/auth, one per number), reconnects by itself, and exposes four calls to loop.js:
 //   state() -> "connecting" | "connected" | "logged_out" | "closed"     exists(to) -> bool     typing(to, ms)     send(to, text) -> id
 // 2026-11-05: Baileys 7 (ESM, so it is loaded with import()). 6.7.x could not address WhatsApp's newer "LID" chats, and every
 // message showed "Waiting for this message" on the receiving phones. Also new: getMessage answers a phone's "please resend"
@@ -16,7 +16,7 @@ async function connect(cfg, log) {
   const pino = require("pino"), logger = pino({ level: "warn" });
   const authDir = path.resolve(__dirname, "..", cfg.auth_dir || "auth");
   const { state: auth, saveCreds } = await B.useMultiFileAuthState(authDir);
-  const sent = sentStore(path.resolve(__dirname, "..", "data", "sent-messages.json"));
+  const sent = sentStore(cfg.sent_file ? path.resolve(__dirname, "..", cfg.sent_file) : path.resolve(__dirname, "..", "data", "sent-messages.json"));
   let version;
   try { version = (await B.fetchLatestBaileysVersion()).version; } catch (e) { /* the built-in version is used */ }
   let sock = null, state = "connecting", stopped = false, retry = 0;
@@ -33,7 +33,7 @@ async function connect(cfg, log) {
       if (u.connection === "open") { state = "connected"; retry = 0; log("WhatsApp connected"); }
       if (u.connection === "close") {
         const code = u.lastDisconnect && u.lastDisconnect.error && u.lastDisconnect.error.output && u.lastDisconnect.error.output.statusCode;
-        if (code === B.DisconnectReason.loggedOut) { state = "logged_out"; log("WhatsApp LOGGED OUT: run `npm run pair` again"); return; }
+        if (code === B.DisconnectReason.loggedOut) { state = "logged_out"; log("WhatsApp LOGGED OUT: run `npm run pair" + (cfg.session ? " -- --session " + cfg.session : "") + "` again"); return; }
         state = "connecting";
         if (stopped) return;
         const wait = Math.min(300000, 5000 * Math.pow(2, retry++));

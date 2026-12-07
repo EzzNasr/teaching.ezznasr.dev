@@ -6,42 +6,81 @@
 //   - wait the server's random gap between two messages, plus a short "typing..." pause that grows with the text
 //   - a number that is not on WhatsApp is a final failure; a network / socket error is retryable
 //   - if WhatsApp is not connected, do not claim (the server would hold the items for 15 minutes for nothing)
+//   - several WhatsApp numbers ("sessions") on one phone (Dec 2026): ONE claim per round for all of them (Apps Script quota).
+//     The claim says which numbers are ready and how many each may take; each number keeps its own daily cap and quiet hours
+//     (counted from its own journal), whatever the server asks. A number that is not ready simply takes nothing.
 "use strict";
 
 function rand(a, b) { return a + Math.random() * (b - a); }
 const TEST_POLL_SEC = 10;
 
-/** api: {claim(max), report(results), heartbeat(state)} ; wa: {state(), exists(to), send(to, text), typing(to, ms)} ; journal: Journal */
+const DEFAULT_SESSION = "ezz-main";
+const pad = n => String(n).padStart(2, "0");
+/** Local calendar day "YYYY-MM-DD" (the phone's own clock and time zone). */
+function dayOf(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+/** hours: {from, to} in local hours, e.g. {from: 9, to: 21}; missing = any time. */
+function inHours(hours, d) { if (!hours) return true; const h = d.getHours(); return h >= hours.from && h < hours.to; }
+/** Messages this session's journal says went out today. */
+function sentToday(journal, d) {
+  const day = dayOf(d);
+  return Object.values(journal.data.items).filter(x => x.state === "sent" && x.sent_day === day).length;
+}
+/** The sessions this round runs: o.sessions = {name: {wa, journal, cap?, hours?}}, or the old single o.wa + o.journal. */
+function sessionsOf(o) { return o.sessions || { [o.session || DEFAULT_SESSION]: { wa: o.wa, journal: o.journal } }; }
+
+/** api: {claim(max, sessions), report(results), heartbeat(state, extra)} ; wa: {state(), exists(to), send(to, text), typing(to, ms)} ;
+ *  journal: Journal. Several numbers: o.sessions = {name: {wa, journal, cap, hours}} (see sessionsOf). */
 async function cycle(o) {
-  const { api, wa, journal, log = () => {}, sleep = ms => new Promise(r => setTimeout(r, ms)) } = o;
+  const { api, log = () => {}, sleep = ms => new Promise(r => setTimeout(r, ms)), now = () => new Date() } = o;
   const out = { sent: 0, failed: 0, reported: 0, wait_sec: 60, why: "" };
+  const S = sessionsOf(o), names = Object.keys(S), multi = !!o.sessions;
 
   // 1. results the server never got (network down last time, or a restart right after sending)
-  const pending = journal.unreported();
-  journal.interrupted().forEach(id => {   // stopped mid-send: we do not know whether it went out, so never resend it
-    journal.mark(id, { state: "failed", reported: false, error: "the phone restarted while sending; check the chat before sending again" });
-    pending.push(Object.assign({ id }, journal.get(id)));
+  const pending = [];
+  names.forEach(n => {
+    const journal = S[n].journal;
+    journal.unreported().forEach(x => pending.push(Object.assign({ journal }, x)));
+    journal.interrupted().forEach(id => {   // stopped mid-send: we do not know whether it went out, so never resend it
+      journal.mark(id, { state: "failed", reported: false, error: "the phone restarted while sending; check the chat before sending again" });
+      pending.push(Object.assign({ id, journal }, journal.get(id)));
+    });
   });
   if (pending.length) {
     try {
       await api.report(pending.map(x => x.state === "sent" ? { id: x.id, ok: true, wa_id: x.wa_id || "" }
         : { id: x.id, ok: false, error: x.error || "failed", retryable: x.state === "retry" }));
-      pending.forEach(x => { if (x.state === "retry") { delete journal.data.items[x.id]; journal.save(); } else journal.mark(x.id, { reported: true }); });
+      pending.forEach(x => { if (x.state === "retry") { delete x.journal.data.items[x.id]; x.journal.save(); } else x.journal.mark(x.id, { reported: true }); });
       out.reported += pending.length;
     } catch (e) { log("report later: " + e.message); out.why = "server unreachable"; return out; }
   }
 
   // 2. alive?
-  // (the heartbeat goes at most every 4 minutes, or when the state changes, so fast test-mode polling stays one call a round)
-  const state = wa.state(), ctx = o.ctx || {}, now = Date.now();
-  if (!o.ctx || state !== ctx.lastState || !(now - (ctx.lastBeat || 0) < 240000)) {
-    try { await api.heartbeat(state); ctx.lastBeat = now; ctx.lastState = state; } catch (e) { log("heartbeat failed: " + e.message); }
+  // (the heartbeat goes at most every 4 minutes, or when a state changes, so fast test-mode polling stays one call a round)
+  const states = {}; names.forEach(n => { states[n] = S[n].wa.state(); });
+  const anyUp = names.some(n => states[n] === "connected");
+  const state = names.length === 1 ? states[names[0]] : (anyUp ? "connected" : states[names[0]]);
+  const sig = JSON.stringify(states), ctx = o.ctx || {}, nowMs = Date.now();
+  if (!o.ctx || sig !== ctx.lastState || !(nowMs - (ctx.lastBeat || 0) < 240000)) {
+    try { await (multi ? api.heartbeat(state, { sessions: states }) : api.heartbeat(state)); ctx.lastBeat = nowMs; ctx.lastState = sig; }
+    catch (e) { log("heartbeat failed: " + e.message); }
   }
-  if (state !== "connected") { out.why = "WhatsApp " + state; out.wait_sec = 30; return out; }
+  if (!anyUp) { out.why = "WhatsApp " + state; out.wait_sec = 30; return out; }
+
+  // which numbers may send now, and how many each (their own cap and quiet hours)
+  const t = now(), ready = [], notes = [];
+  names.forEach(n => {
+    const s = S[n];
+    if (states[n] !== "connected") return notes.push(n + " " + states[n]);
+    if (!inHours(s.hours, t)) return notes.push(n + " quiet hours");
+    const left = s.cap ? s.cap - sentToday(s.journal, t) : 5;
+    if (left <= 0) return notes.push(n + " daily cap " + s.cap + " reached");
+    ready.push({ name: n, max: Math.min(5, left) });
+  });
+  if (!ready.length) { out.why = notes.join(", "); out.wait_sec = 900; return out; }
 
   // 3. work
   let claim;
-  try { claim = await api.claim(5); } catch (e) { log("claim failed: " + e.message); out.why = "server unreachable"; out.wait_sec = 120; return out; }
+  try { claim = await (multi ? api.claim(5, ready) : api.claim(5)); } catch (e) { log("claim failed: " + e.message); out.why = "server unreachable"; out.wait_sec = 120; return out; }
   if (!claim || claim.ok === false) { out.why = (claim && claim.error) || "claim refused"; out.wait_sec = 600; return out; }
   const items = claim.items || [];
   let gap = claim.gap || { min: 25, max: 75 };
@@ -53,10 +92,20 @@ async function cycle(o) {
     gap = { min: Math.min(gap.min, 5), max: Math.min(gap.max, 10) };
   }
 
+  const seenAll = id => names.some(n => S[n].journal.get(id));
+  const down = {}, bounced = [];
+  let first = true;
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
-    if (journal.get(it.id)) { log("skip " + it.id + ": already in the journal"); continue; }   // handed out twice? never send twice
-    if (i > 0) await sleep(rand(gap.min, gap.max) * 1000);
+    if (seenAll(it.id)) { log("skip " + it.id + ": already in the journal"); continue; }   // handed out twice? never send twice
+    const name = it.session || (names.length === 1 ? names[0] : DEFAULT_SESSION), s = S[name];
+    if (!s || down[name] || s.wa.state() !== "connected") {   // not on this phone / that number dropped: back to the queue, untouched
+      bounced.push({ id: it.id, ok: false, error: "not attempted: WhatsApp " + (s ? "disconnected" : "number " + name + " is not on this phone"), retryable: true });
+      continue;
+    }
+    const wa = s.wa, journal = s.journal;
+    if (!first) await sleep(rand(gap.min, gap.max) * 1000);
+    first = false;
     journal.mark(it.id, { state: "attempt", to: it.to, reported: false });
     let res;
     try {
@@ -67,9 +116,9 @@ async function cycle(o) {
         res = { ok: true, wa_id: id || "" };
       }
     } catch (e) { res = { ok: false, error: String(e && e.message || e).slice(0, 200), retryable: true }; }
-    journal.mark(it.id, res.ok ? { state: "sent", wa_id: res.wa_id, reported: false } : { state: res.retryable ? "retry" : "failed", error: res.error, reported: false });
+    journal.mark(it.id, res.ok ? { state: "sent", wa_id: res.wa_id, reported: false, sent_day: dayOf(now()) } : { state: res.retryable ? "retry" : "failed", error: res.error, reported: false });
     if (res.ok) out.sent++; else out.failed++;
-    log((res.ok ? "sent " : "not sent ") + it.id + (res.ok ? "" : ": " + res.error));
+    log((res.ok ? "sent " : "not sent ") + it.id + (multi ? " [" + name + "]" : "") + (res.ok ? "" : ": " + res.error));
     try {
       await api.report([Object.assign({ id: it.id }, res)]);
       journal.mark(it.id, { reported: true });
@@ -77,13 +126,10 @@ async function cycle(o) {
     } catch (e) { log("report later " + it.id + ": " + e.message); }
     // a retryable failure is the server's to re-queue; drop it from the journal so the next hand-out is allowed
     if (!res.ok && res.retryable && journal.get(it.id).reported) { delete journal.data.items[it.id]; journal.save(); }
-    if (!res.ok && res.retryable && wa.state() !== "connected") {   // the socket dropped: hand the untouched rest straight back
-      const rest = items.slice(i + 1).filter(x => !journal.get(x.id));
-      if (rest.length) { try { await api.report(rest.map(x => ({ id: x.id, ok: false, error: "not attempted: WhatsApp disconnected", retryable: true }))); } catch (e) { log("could not return " + rest.length + " items: " + e.message); } }
-      break;
-    }
+    if (!res.ok && res.retryable && wa.state() !== "connected") down[name] = true;   // the socket dropped: this number's rest goes back
   }
+  if (bounced.length) { try { await api.report(bounced); } catch (e) { log("could not return " + bounced.length + " items: " + e.message); } }
   return out;
 }
 
-module.exports = { cycle };
+module.exports = { cycle, dayOf, inHours, sentToday, DEFAULT_SESSION };

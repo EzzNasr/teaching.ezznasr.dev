@@ -17,7 +17,8 @@ function makeApi(cfg, fetchImpl) {
     } finally { clearTimeout(t); }
   }
   return {
-    claim: max => call("admin_fu2_wa_claim", { max }),
+    // sessions: [{name, max}] = the numbers ready now and how many each may take (left out by a single-number phone)
+    claim: (max, sessions) => call("admin_fu2_wa_claim", sessions ? { max, sessions } : { max }),
     report: results => call("admin_fu2_wa_report", { results }).then(r => { if (!r || r.ok === false) throw new Error((r && r.error) || "report refused"); return r; }),
     heartbeat: (state, extra) => call("admin_fu2_wa_heartbeat", Object.assign({ state, app: "wa-sender/1" }, extra || {})),
   };

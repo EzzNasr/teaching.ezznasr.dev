@@ -8,7 +8,7 @@
     "start": "node sender.js",
     "pair": "node pair.js",
     "selftest": "node selftest.js",
-    "test": "node ../../tests/wa/sender.test.js"
+    "test": "node ../../tests/wa/sender.test.js && node ../../tests/wa/multi.test.js"
   },
   "engines": { "node": ">=20" },
   "dependencies": {

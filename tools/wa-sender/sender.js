@@ -1,18 +1,21 @@
 // npm start : the WhatsApp sender. Runs forever on the spare phone (Termux), see docs/whatsapp/README.md.
 // Every round: deliver old reports, say "alive", ask the server for queued messages, send them slowly, report each one.
-// The server decides WHAT and WHEN (mode, sending hours, daily cap, gap); this only sends and reports.
+// The server decides WHAT (mode, which number sends which row, gap); each number's own daily cap and quiet hours are kept here.
+// Several numbers (config.json "sessions", see lib/sessions.js): one connection each, ONE loop and one claim per round for all.
 "use strict";
 const fs = require("fs"), path = require("path");
 const { Journal } = require("./lib/journal");
 const { makeApi } = require("./lib/api");
 const { cycle } = require("./lib/loop");
+const { sessionsFrom, migrateLegacy } = require("./lib/sessions");
 
 function loadConfig() {
   const file = path.join(__dirname, "config.json");
   if (!fs.existsSync(file)) { console.error("config.json is missing: copy config.example.json and fill it in"); process.exit(2); }
   const cfg = JSON.parse(fs.readFileSync(file, "utf8"));
   if (!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(cfg.api_url || "")) { console.error("config.json: api_url must be the /exec URL"); process.exit(2); }
-  if (!/^[0-9a-f]{32,}$/.test(cfg.wa_token || "")) { console.error("config.json: wa_token is missing (run fu2_wa_setup in Apps Script)"); process.exit(2); }
+  if (!/^[0-9a-f]{32,}$/.test(cfg.wa_token || "")) { console.error("config.json: wa_token is missing (run fu2_wa_setupDevice in Apps Script)"); process.exit(2); }
+  try { cfg._sessions = sessionsFrom(cfg, __dirname); } catch (e) { console.error(e.message); process.exit(2); }
   return cfg;
 }
 function log(s) { console.log(new Date().toISOString().replace("T", " ").slice(0, 19) + "  " + s); }
@@ -20,21 +23,28 @@ function log(s) { console.log(new Date().toISOString().replace("T", " ").slice(0
 async function main() {
   const cfg = loadConfig();
   const api = makeApi(cfg);
-  const journal = new Journal(path.join(__dirname, "data", "journal.json"));
-  const wa = await require("./lib/wa").connect(cfg, log);
-  if (!wa.registered()) log("This phone is not linked yet: stop this and run `npm run pair` first.");
-  // the first round waits (up to 60 s) for the socket instead of reporting "connecting" and sleeping
-  for (let i = 0; i < 30 && wa.registered() && wa.state() !== "connected"; i++) await new Promise(res => setTimeout(res, 2000));
+  const mig = migrateLegacy(cfg, __dirname, cfg._sessions);   // the old single-number files -> sessions/ezz-main/
+  if (mig.moved.length) log("moved the old login into sessions/" + mig.name + "/: " + mig.moved.join(", "));
+  const sessions = {};
+  for (const s of cfg._sessions) {
+    const wa = await require("./lib/wa").connect({ auth_dir: s.authDir, sent_file: s.sentFile, session: s.name }, m => log("[" + s.name + "] " + m));
+    if (!wa.registered()) log("[" + s.name + "] not linked yet: run `npm run pair -- --session " + s.name + "` (the others keep sending)");
+    sessions[s.name] = { wa, journal: new Journal(s.journalFile), cap: s.cap, hours: s.hours };
+    log("[" + s.name + "] daily cap " + s.cap + ", sends " + s.hours.from + ":00-" + s.hours.to + ":00");
+  }
+  const all = Object.values(sessions);
+  // the first round waits (up to 60 s) for the sockets instead of reporting "connecting" and sleeping
+  for (let i = 0; i < 30 && all.some(s => s.wa.registered() && s.wa.state() !== "connected"); i++) await new Promise(res => setTimeout(res, 2000));
   let rounds = 0, lastWhy = null;
   const ctx = {};   // loop.js keeps the heartbeat timing here
-  process.on("SIGTERM", () => { log("stopping"); wa.stop(); process.exit(0); });
+  process.on("SIGTERM", () => { log("stopping"); all.forEach(s => s.wa.stop()); process.exit(0); });
   for (;;) {
     let r;
-    try { r = await cycle({ api, wa, journal, log, ctx }); } catch (e) { log("round failed: " + (e && e.stack || e)); r = { wait_sec: 60 }; }
+    try { r = await cycle({ api, sessions, log, ctx }); } catch (e) { log("round failed: " + (e && e.stack || e)); r = { wait_sec: 60 }; }
     if (r.sent || r.failed) log("round: " + r.sent + " sent, " + r.failed + " not sent");
     else if ((r.why || "") !== lastWhy || rounds % 12 === 0) log("idle: " + (r.why || "nothing to do"));   // every change, plus now and then
     lastWhy = r.why || "";
-    if (++rounds % 500 === 0) journal.prune(30);
+    if (++rounds % 500 === 0) all.forEach(s => s.journal.prune(30));
     const wait = Math.max(5, Math.min(1800, r.wait_sec || 60));
     await new Promise(res => setTimeout(res, wait * 1000));
   }

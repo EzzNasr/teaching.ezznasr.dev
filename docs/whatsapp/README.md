@@ -111,6 +111,26 @@ still sends those rows to `WA_TEST_TO` with `[TEST]`, nothing is logged). `"pare
 message that the phone reports as delivered marks the student's month **sent**. Other events (`parents_watch`, `parents_hw`) keep
 the old behaviour (the phone's mode). Details: `docs/specs/month-lessons.md`.
 
+### E. Several numbers on one phone (built 2026-12-07, not deployed yet)
+Plan: `docs/plans/auto-approval-and-wa-senders.md` (modules B-D). One home phone runs one WhatsApp session per number.
+- **Routing.** Each outbox row carries `teacher_id` (`owner` today). At claim time the server looks up the number that sends it:
+  the owner's is `WA_OWNER_SESSION` (default `ezz-main`), a teacher's is the `wa_session` column of their Students row. Set it with
+  the editor function `fu2_wa_setTeacherSession("01xxxxxxxxx", "adam-01")` (`""` = none: their rows wait, never sent from another
+  number). Changing it moves rows already waiting. The row's `session` column records which number sent it.
+- **Device token.** Run `fu2_wa_setupDevice("ezz-main,adam-01")`: it makes `WA_DEVICE_TOKEN` (put it in `wa_token`) and sets
+  `WA_DEVICE_SESSIONS`, the numbers this phone may run. The old `WA_SENDER_TOKEN` keeps working as `ezz-main` only; delete it
+  once the phone uses the new token.
+- **Producers** may add `not_after` (date or ms; still queued after it → `expired`, never sent) and `dedupe_key` per item (a second
+  row with the same key is skipped while the first is queued / sending / unknown / sent).
+- **Phone config** (`tools/wa-sender/config.json`): `"sessions": [{"name": "ezz-main", "phone_number": "2010…", "daily_cap": 20,
+  "hours": "9-21"}, …]` (see `config.example.json`). Each number has `sessions/<name>/` (login, journal, sent store). The phone
+  keeps each number's daily cap (default 20) and quiet hours (default 9:00-21:00, phone time) itself; the server's `WA_HOURS` and
+  `WA_DAILY_CAP` still apply on top. One loop and one claim per round for all numbers.
+- **Linking a number:** stop the sender, `npm run pair -- --session adam-01`, type the code on that number's phone. An old
+  single-number config still works (read as `ezz-main`), and the old `auth/` folder and `data/journal.json` move into
+  `sessions/ezz-main/` by themselves on the first start, with no new pairing. `npm run selftest -- --session <name>` checks one.
+- Tests: `node tests/wa/multi.test.js` (and `sender.test.js`).
+
 ## 5. Keeping the number safe (ban risk)
 
 - Only parents who know the teacher's team; ask them to **save the number** (a saved contact is the strongest trust signal).

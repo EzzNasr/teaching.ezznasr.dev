@@ -22,6 +22,15 @@
 //      WA_TEST_TO, nothing is logged). The monthly report batch defaults to "test"; "parents" only takes effect in live.
 //   5. The phone has its OWN token (WA_SENDER_TOKEN, field wa_token), never the admin token: it can only claim, report and
 //      say "I am alive". A stolen phone cannot read or change anything else.
+//   6. Several WhatsApp numbers on one phone (Dec 2026, docs/plans/auto-approval-and-wa-senders.md modules B-D):
+//      - each row carries teacher_id ("owner" today); the WhatsApp session (number) that sends it is looked up AT CLAIM TIME
+//        from the teacher's `wa_session` column on the Students sheet (owner: WA_OWNER_SESSION, default "ezz-main"), so
+//        re-pointing a teacher moves the messages already waiting. The chosen session is written to the row's `session`.
+//      - the phone signs in with WA_DEVICE_TOKEN and may run only the sessions in WA_DEVICE_SESSIONS ("ezz-main,adam-01").
+//        The old WA_SENDER_TOKEN keeps working as a device that runs "ezz-main" only.
+//      - not_after (ms): a row still queued after it is marked "expired" and never sent. dedupe_key: a second row with the
+//        same key (same mode) is skipped while the first is queued / sending / unknown / sent.
+//      - the phone enforces each number's daily cap and quiet hours itself; it tells the claim how many each may take.
 //
 // Actions (all routed by FollowupRouter.gs, admin_fu2_* prefix, so Code.gs needs no change):
 //   page  (owner only, _requireAdminAny):  admin_fu2_wa_status, admin_fu2_wa_enqueue, admin_fu2_wa_cancel
@@ -33,7 +42,10 @@
 
 var FU2_WA_SHEET = "WaOutbox";
 var FU2_WA_HEADERS = ["id", "created_at", "created_by", "mode", "group_key", "group", "event", "student_key", "student_phone", "student_name",
-  "to", "text", "log_items", "status", "attempts", "lease_until", "sent_at", "result", "error", "updated_at"];
+  "to", "text", "log_items", "status", "attempts", "lease_until", "sent_at", "result", "error", "updated_at",
+  "teacher_id", "session", "not_after", "dedupe_key"];   // these four were added in Dec 2026: older rows read them as ""
+var FU2_WA_DEFAULT_SESSION = "ezz-main";
+var FU2_WA_SESSION_RE = /^[a-z0-9][a-z0-9_-]{0,29}$/;
 var FU2_WA_EVENTS = { parents_watch: 1, parents_hw: 1, monthly: 1, custom: 1 };
 var FU2_WA_LEASE_MS = 15 * 60 * 1000;          // a claimed item must be reported within 15 minutes
 var FU2_WA_CLAIM_MAX = 5;                      // items per claim (the phone sends them one by one with the gap)
@@ -56,7 +68,7 @@ function fu2_wa_hours_() {
 function fu2_wa_cfg_() {
   return { mode: fu2_wa_mode_(), cap: fu2_wa_int_("WA_DAILY_CAP", 60, 1, 500), hours: fu2_wa_hours_(),
     gap: { min: fu2_wa_int_("WA_MIN_GAP_SEC", 25, 5, 600), max: fu2_wa_int_("WA_MAX_GAP_SEC", 75, 10, 1200) },
-    testTo: _normalizePhone(_props().getProperty("WA_TEST_TO") || ""), configured: !!_props().getProperty("WA_SENDER_TOKEN") };
+    testTo: _normalizePhone(_props().getProperty("WA_TEST_TO") || ""), configured: !!(_props().getProperty("WA_SENDER_TOKEN") || _props().getProperty("WA_DEVICE_TOKEN")) };
 }
 function fu2_wa_nowStr_() { return _fmt(new Date(), TZ, true); }
 function fu2_wa_today_() { return _fmt(new Date(), TZ, false); }
@@ -66,13 +78,18 @@ function fu2_wa_inHours_(cfg) { var h = fu2_wa_hourNow_(); return h >= cfg.hours
 // ---------------------------------------------------------------------------------------------
 // the WaOutbox sheet
 // ---------------------------------------------------------------------------------------------
-function fu2_wa_sheet_() { return _sheetByName(_dataSs(), FU2_WA_SHEET, FU2_WA_HEADERS); }
+function fu2_wa_sheet_() {
+  var sh = _sheetByName(_dataSs(), FU2_WA_SHEET, FU2_WA_HEADERS);
+  _ensureColumns(sh, FU2_WA_HEADERS);   // a sheet made before Dec 2026 gains the four new columns at the end
+  return sh;
+}
 function fu2_wa_rows_(sh) {
   if (!sh || sh.getLastRow() < 2) return [];
-  var v = sh.getRange(1, 1, sh.getLastRow(), FU2_WA_HEADERS.length).getValues(), out = [];
+  var w = Math.min(FU2_WA_HEADERS.length, sh.getLastColumn());   // an old sheet may not have the new columns yet
+  var v = sh.getRange(1, 1, sh.getLastRow(), w).getValues(), out = [];
   for (var i = 1; i < v.length; i++) {
     var o = { _row: i + 1 };
-    FU2_WA_HEADERS.forEach(function (k, j) { var x = v[i][j]; o[k] = x === null || x === undefined ? "" : (x instanceof Date ? _fmt(x, TZ, true) : String(x)); });
+    FU2_WA_HEADERS.forEach(function (k, j) { var x = j < w ? v[i][j] : ""; o[k] = x === null || x === undefined ? "" : (x instanceof Date ? _fmt(x, TZ, true) : String(x)); });
     if (o.id) out.push(o);
   }
   return out;
@@ -89,18 +106,53 @@ function fu2_wa_itemsKey_(items) {
 }
 function fu2_wa_public_(r) {
   return { id: r.id, created_at: r.created_at, mode: r.mode, group: r.group, event: r.event, student_name: r.student_name,
-    to: r.to, status: r.status, attempts: +r.attempts || 0, sent_at: r.sent_at, error: r.error, preview: String(r.text || "").slice(0, 80) };
+    teacher_id: r.teacher_id || "owner", session: r.session, to: r.to, status: r.status, attempts: +r.attempts || 0, sent_at: r.sent_at, error: r.error, preview: String(r.text || "").slice(0, 80) };
 }
 function fu2_wa_sentToday_(rows) { var d = fu2_wa_today_(); return rows.filter(function (r) { return r.status === "sent" && String(r.sent_at).slice(0, 10) === d; }).length; }
 
 // ---------------------------------------------------------------------------------------------
 // phone authentication
 // ---------------------------------------------------------------------------------------------
-function fu2_wa_requireSender_(payload) {
-  var want = String(_props().getProperty("WA_SENDER_TOKEN") || ""), got = String((payload && payload.wa_token) || "");
-  if (!want || got.length !== want.length) throw new Error("Unauthorized");
+function fu2_wa_sameToken_(want, got) {
+  if (!want || got.length !== want.length) return false;
   var diff = 0; for (var i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ got.charCodeAt(i);
-  if (diff) throw new Error("Unauthorized");
+  return diff === 0;
+}
+/** -> the sessions this phone may run. WA_DEVICE_TOKEN: the WA_DEVICE_SESSIONS list; the old WA_SENDER_TOKEN: "ezz-main" only. */
+function fu2_wa_requireSender_(payload) {
+  var p = _props(), got = String((payload && payload.wa_token) || "");
+  if (fu2_wa_sameToken_(String(p.getProperty("WA_DEVICE_TOKEN") || ""), got)) return fu2_wa_deviceSessions_();
+  if (fu2_wa_sameToken_(String(p.getProperty("WA_SENDER_TOKEN") || ""), got)) return [fu2_wa_ownerSession_()];
+  throw new Error("Unauthorized");
+}
+function fu2_wa_list_(s) {
+  return String(s || "").split(",").map(function (x) { return x.trim().toLowerCase(); }).filter(function (x) { return FU2_WA_SESSION_RE.test(x); });
+}
+function fu2_wa_deviceSessions_() { var l = fu2_wa_list_(_props().getProperty("WA_DEVICE_SESSIONS")); return l.length ? l : [fu2_wa_ownerSession_()]; }
+function fu2_wa_ownerSession_() { var l = fu2_wa_list_(_props().getProperty("WA_OWNER_SESSION")); return l[0] || FU2_WA_DEFAULT_SESSION; }
+
+// ---------------------------------------------------------------------------------------------
+// routing: teacher -> WhatsApp session (read at claim time)
+// ---------------------------------------------------------------------------------------------
+/** {teacher_id -> session} for every teacher row with a wa_session. teacher_id = the teacher's phone key. */
+function fu2_wa_teacherSessions_() {
+  var out = {};
+  try {
+    var v = _students().getDataRange().getValues(), h = v[0].map(function (x) { return String(x).trim(); });
+    var cs = h.indexOf("wa_session"), cp = h.indexOf("phone");
+    if (cs < 0 || cp < 0) return out;
+    for (var i = 1; i < v.length; i++) {
+      var s = fu2_wa_list_(v[i][cs])[0], k = _phoneKey(v[i][cp]);
+      if (s && k) out[k] = s;
+    }
+  } catch (e) { console.error("wa teacherSessions: " + e); }
+  return out;
+}
+/** "" when the teacher has no WhatsApp number set: the row waits (it is never sent from somebody else's number). */
+function fu2_wa_sessionOf_(teacherId, map) {
+  var t = String(teacherId || "").trim();
+  if (!t || t === "owner") return fu2_wa_ownerSession_();
+  return map[_phoneKey(t)] || "";
 }
 function fu2_wa_seen_() { try { return JSON.parse(_props().getProperty("WA_LAST_SEEN") || "null"); } catch (e) { return null; } }
 
@@ -136,11 +188,16 @@ function fu2_wa_enqueue_(payload) {
   if (!list.length) throw new Error("Nothing to send.");
   if (list.length > 200) throw new Error("Too many messages at once.");
   var group = String(payload.group || "").slice(0, 100), groupKey = String(payload.group_key || "").slice(0, 100), who = fu2_wa_who_(payload);
+  // owner only today (phase B2 lets a teacher queue their own students): a teacher_id must be a phone, "owner" otherwise
+  var teacherId = String(payload.teacher_id || "owner").trim();
+  if (teacherId !== "owner") { teacherId = _phoneKey(teacherId); if (teacherId.length < 10) throw new Error("teacher_id must be \"owner\" or the teacher's phone."); }
+  var batchNotAfter = fu2_wa_notAfter_(payload.not_after);
   var logged = fu2_wa_loggedMap_();
   return _withLock(function () {
     var sh = fu2_wa_sheet_(), rows = fu2_wa_rows_(sh), now = new Date(), nowStr = fu2_wa_nowStr_(), since = _fmt(new Date(now.getTime() - FU2_WA_DEDUPE_DAYS * 86400000), TZ, true);
-    var recent = {};
+    var recent = {}, keys = {};
     rows.forEach(function (r) {
+      if (r.dedupe_key && r.mode === mode && (r.status === "queued" || r.status === "sending" || r.status === "unknown" || r.status === "sent")) keys[r.dedupe_key] = r.status;
       // test mode: an already-SENT test does not block sending the same student again (the owner re-tests freely);
       // one still waiting or in flight does, so a double tap never queues two
       if ((r.status === "queued" || r.status === "sending" || r.status === "unknown" || (r.status === "sent" && r.sent_at >= since && mode === "live")) && r.mode === mode)
@@ -152,8 +209,11 @@ function fu2_wa_enqueue_(payload) {
       var to = _normalizePhone(it.to || ""), text = String(it.text || "").trim();
       var items = (Array.isArray(it.log_items) ? it.log_items : []).map(function (x) { return { kind: String(x.kind || "").toLowerCase(), ref: String(x.ref || "").toLowerCase().slice(0, 200) }; })
         .filter(function (x) { return x.kind && x.ref; });
+      var dk = String(it.dedupe_key || "").trim().slice(0, 200), na = it.not_after !== undefined && it.not_after !== "" ? fu2_wa_notAfter_(it.not_after) : batchNotAfter;
       var why = "";
       if (key.length < 10) why = "no student phone";
+      else if (dk && keys[dk]) why = "duplicate (" + keys[dk] + ")";
+      else if (na && +na <= now.getTime()) why = "too late (not_after has passed)";
       else if (!/^[1-9]\d{10,14}$/.test(to)) why = "parent number is not a full international number";
       else if (!text) why = "empty message";
       else if (text.length > FU2_WA_TEXT_MAX) why = "message too long";
@@ -163,11 +223,29 @@ function fu2_wa_enqueue_(payload) {
       if (why) { skipped.push({ name: name, reason: why }); return; }
       var row = { id: "WA-" + String(Utilities.getUuid()).replace(/-/g, "").slice(0, 12), created_at: nowStr, created_by: who, mode: mode,
         group_key: groupKey, group: group, event: event, student_key: key, student_phone: _normalizePhone(it.student_phone || ""), student_name: name,
-        to: to, text: text, log_items: JSON.stringify(items), status: "queued", attempts: 0, lease_until: "", sent_at: "", result: "", error: "", updated_at: nowStr };
-      fu2_wa_append_(sh, row); recent[key + "#" + fu2_wa_itemsKey_(items)] = "queued"; queued++;
+        to: to, text: text, log_items: JSON.stringify(items), status: "queued", attempts: 0, lease_until: "", sent_at: "", result: "", error: "", updated_at: nowStr,
+        teacher_id: teacherId, session: "", not_after: na, dedupe_key: dk };
+      fu2_wa_append_(sh, row); recent[key + "#" + fu2_wa_itemsKey_(items)] = "queued"; if (dk) keys[dk] = "queued"; queued++;
     });
     return { ok: true, mode: mode, queued: queued, skipped: skipped };
   });
+}
+/** not_after as epoch ms (string), from ms or any date string Date.parse reads; "" = no limit. */
+function fu2_wa_notAfter_(v) {
+  if (v === undefined || v === null || v === "") return "";
+  var ms = typeof v === "number" || /^\d{12,14}$/.test(String(v)) ? +v : Date.parse(String(v));
+  if (!isFinite(ms) || ms <= 0) throw new Error("not_after is not a date.");
+  return String(Math.round(ms));
+}
+/** queued rows past not_after -> "expired" (never sent). Call inside the lock. Returns how many. */
+function fu2_wa_expire_(sh, rows, nowMs, nowStr) {
+  var n = 0;
+  rows.forEach(function (r) {
+    if (r.status === "queued" && +r.not_after && +r.not_after <= nowMs) {
+      r.status = "expired"; r.error = "not sent before " + _fmt(new Date(+r.not_after), TZ, true); r.updated_at = nowStr; fu2_wa_write_(sh, r._row, r); n++;
+    }
+  });
+  return n;
 }
 function fu2_wa_who_(payload) { try { return payload.token ? "admin" : String(_normalizePhone(payload.student_id || "") || "admin"); } catch (e) { return "admin"; } }
 // "phoneKey|kind|ref" -> true for every ParentNotifications entry (the contact log).
@@ -198,28 +276,44 @@ function fu2_wa_cancel_(payload) {
 // ---------------------------------------------------------------------------------------------
 // phone actions (wa_token)
 // ---------------------------------------------------------------------------------------------
-/** -> {mode, items:[{id, to, text}], gap:{min,max}, wait_sec, why}. Hands each item out once. */
+/** {max, sessions?:[{name, max}]} -> {mode, items:[{id, to, text, session}], gap:{min,max}, wait_sec, why}. Hands each item out once.
+ *  `sessions` = the numbers that are connected and may still send today (the phone keeps each number's cap and quiet hours);
+ *  without it (an older phone) every allowed session may take up to `max`. */
 function fu2_wa_claim_(payload) {
-  fu2_wa_requireSender_(payload);
+  var allowed = fu2_wa_requireSender_(payload);
   fu2_wa_touch_(payload, "claim");
   var cfg = fu2_wa_cfg_(), base = { ok: true, mode: cfg.mode, gap: cfg.gap, items: [] };
   if (cfg.mode === "off") return Object.assign(base, { why: "off", wait_sec: 600 });
   if (!fu2_wa_inHours_(cfg)) return Object.assign(base, { why: "outside sending hours " + cfg.hours.from + "-" + cfg.hours.to, wait_sec: 900 });
   if (cfg.mode === "test" && cfg.testTo.length < 11) return Object.assign(base, { why: "WA_TEST_TO missing", wait_sec: 900 });
   var want = Math.max(1, Math.min(FU2_WA_CLAIM_MAX, parseInt(payload.max, 10) || FU2_WA_CLAIM_MAX));
+  var room = {};   // session -> how many it may take now
+  if (Array.isArray(payload.sessions)) payload.sessions.forEach(function (s) {
+    var n = fu2_wa_list_(s && s.name)[0], m = parseInt(s && s.max, 10);
+    if (n && allowed.indexOf(n) !== -1 && m > 0) room[n] = Math.min(FU2_WA_CLAIM_MAX, m);
+  });
+  else allowed.forEach(function (n) { room[n] = want; });
+  if (!Object.keys(room).length) return Object.assign(base, { why: "no number ready on the phone", wait_sec: 300 });
+  var teachers = fu2_wa_teacherSessions_();
   return _withLock(function () {
     var sh = fu2_wa_sheet_(), rows = fu2_wa_rows_(sh), nowMs = Date.now(), nowStr = fu2_wa_nowStr_();
+    fu2_wa_expire_(sh, rows, nowMs, nowStr);
     var left = cfg.cap - fu2_wa_sentToday_(rows) - rows.filter(function (r) { return r.status === "sending"; }).length;
     if (left <= 0) return Object.assign(base, { why: "daily cap " + cfg.cap + " reached", wait_sec: 1800 });
     var out = [];
     // live also hands out TEST rows (a batch queued with send_to "test"); they still go to WA_TEST_TO only
     var testOk = cfg.testTo.length >= 11;
-    rows.filter(function (r) { return r.status === "queued" && (r.mode === cfg.mode || (cfg.mode === "live" && r.mode === "test" && testOk)); }).slice(0, Math.min(want, left)).forEach(function (r) {
-      r.status = "sending"; r.attempts = (+r.attempts || 0) + 1; r.lease_until = String(nowMs + FU2_WA_LEASE_MS); r.updated_at = nowStr;
+    var limit = Math.min(want, left);
+    rows.filter(function (r) { return r.status === "queued" && (r.mode === cfg.mode || (cfg.mode === "live" && r.mode === "test" && testOk)); }).forEach(function (r) {
+      if (out.length >= limit) return;
+      var ses = fu2_wa_sessionOf_(r.teacher_id, teachers);
+      if (!ses || !(room[ses] > 0)) return;   // that number is not on this phone, not ready, or the teacher has none yet
+      room[ses]--;
+      r.session = ses; r.status = "sending"; r.attempts = (+r.attempts || 0) + 1; r.lease_until = String(nowMs + FU2_WA_LEASE_MS); r.updated_at = nowStr;
       fu2_wa_write_(sh, r._row, r);
       var to = r.to, text = r.text;
       if (r.mode !== "live") { to = cfg.testTo; text = "[TEST] → " + (r.student_name || "?") + " · " + r.to + "\n\n" + text; }
-      out.push({ id: r.id, to: to, text: text });
+      out.push({ id: r.id, to: to, text: text, session: ses });
     });
     return Object.assign(base, { items: out, wait_sec: out.length ? 0 : 300, why: out.length ? "" : "queue empty" });
   });
@@ -227,7 +321,7 @@ function fu2_wa_claim_(payload) {
 
 /** {results:[{id, ok, wa_id?, error?, retryable?}]} -> marks sent / queued again / failed; a live success writes the contact log. */
 function fu2_wa_report_(payload) {
-  fu2_wa_requireSender_(payload);
+  var allowed = fu2_wa_requireSender_(payload);
   fu2_wa_touch_(payload, "report");
   var results = Array.isArray(payload.results) ? payload.results.slice(0, 50) : [], toLog = [], failed = [];
   var res = _withLock(function () {
@@ -236,6 +330,7 @@ function fu2_wa_report_(payload) {
     results.forEach(function (x) {
       var r = byId[String(x && x.id || "")];
       if (!r || (r.status !== "sending" && r.status !== "unknown")) return;   // a late or repeated report changes nothing
+      if (allowed.indexOf(r.session || fu2_wa_ownerSession_()) === -1) return;   // another phone's row
       if (x.ok === true) {
         r.status = "sent"; r.sent_at = nowStr; r.result = String(x.wa_id || "").slice(0, 100); r.error = "";
         if (r.mode === "live") toLog.push(r);
@@ -269,16 +364,27 @@ function fu2_wa_report_(payload) {
 
 /** {state:"connected"|"connecting"|"logged_out"|..., app?, battery?} : the phone says it is alive. */
 function fu2_wa_heartbeat_(payload) {
-  fu2_wa_requireSender_(payload);
-  var prev = fu2_wa_seen_() || {}, s = fu2_wa_touch_(payload, "heartbeat");
-  if (s.state === "logged_out" && prev.state !== "logged_out")
+  var allowed = fu2_wa_requireSender_(payload);
+  var prev = fu2_wa_seen_() || {}, s = fu2_wa_touch_(payload, "heartbeat"), was = prev.sessions || {};
+  if (s.sessions) Object.keys(s.sessions).forEach(function (n) {
+    if (allowed.indexOf(n) === -1) { delete s.sessions[n]; return; }
+    if (s.sessions[n] === "logged_out" && was[n] !== "logged_out")
+      fu2_wa_alert_("📵 <b>WhatsApp number " + _esc(n) + " is logged out</b>\nOpen WhatsApp on that number's phone, then run <code>npm run pair -- --session " + _esc(n) + "</code> in Termux to link it again.");
+  });
+  else if (s.state === "logged_out" && prev.state !== "logged_out")
     fu2_wa_alert_("📵 <b>WhatsApp phone is logged out</b>\nOpen WhatsApp on the spare phone, then run <code>npm run pair</code> in Termux to link it again.");
+  try { _props().setProperty("WA_LAST_SEEN", JSON.stringify(s)); } catch (e) {}
   return { ok: true, mode: fu2_wa_mode_() };
 }
 function fu2_wa_touch_(payload, what) {
   var s = { at: fu2_wa_nowStr_(), ms: Date.now(), what: what, state: String(payload.state || "").slice(0, 30) || "connected",
     app: String(payload.app || "").slice(0, 40), battery: isFinite(+payload.battery) ? +payload.battery : null };
-  if (what !== "heartbeat") { var prev = fu2_wa_seen_(); if (prev && prev.state) s.state = prev.state; }
+  var prev = fu2_wa_seen_();
+  if (what !== "heartbeat") { if (prev && prev.state) s.state = prev.state; if (prev && prev.sessions) s.sessions = prev.sessions; }
+  else if (payload.sessions && typeof payload.sessions === "object" && !Array.isArray(payload.sessions)) {
+    s.sessions = {};
+    Object.keys(payload.sessions).slice(0, 20).forEach(function (n) { var k = fu2_wa_list_(n)[0]; if (k) s.sessions[k] = String(payload.sessions[n] || "").slice(0, 30); });
+  }
   try { _props().setProperty("WA_LAST_SEEN", JSON.stringify(s)); } catch (e) {}
   return s;
 }
@@ -291,8 +397,9 @@ function fu2_wa_watchdog() {
   var cfg = fu2_wa_cfg_(); if (cfg.mode === "off") return { ok: true, mode: "off" };
   var stuck = [];
   var r0 = _withLock(function () {
-    var sh = fu2_wa_sheet_(), now = Date.now(), nowStr = fu2_wa_nowStr_(), queued = 0;
-    fu2_wa_rows_(sh).forEach(function (r) {
+    var sh = fu2_wa_sheet_(), now = Date.now(), nowStr = fu2_wa_nowStr_(), queued = 0, rows = fu2_wa_rows_(sh);
+    fu2_wa_expire_(sh, rows, now, nowStr);
+    rows.forEach(function (r) {
       if (r.status === "queued") queued++;
       if (r.status === "sending" && +r.lease_until && +r.lease_until < now) {   // handed out, never reported: maybe sent, maybe not
         r.status = "unknown"; r.updated_at = nowStr; r.error = "the phone did not report back; check the chat before sending again";
@@ -334,6 +441,34 @@ function fu2_wa_setup() {
     "\nMode is " + fu2_wa_mode_() + ". Set WA_TEST_TO (your own number, e.g. 2010xxxxxxxx), then run fu2_wa_modeTest.";
   Logger.log(msg);
   return { ok: true, mode: fu2_wa_mode_() };
+}
+/** One phone, several numbers: creates WA_DEVICE_TOKEN (once) and sets the sessions it may run, e.g. "ezz-main,adam-01".
+ *  The old WA_SENDER_TOKEN keeps working (as "ezz-main") until it is deleted from the script properties. */
+function fu2_wa_setupDevice(sessionsCsv) {
+  var list = fu2_wa_list_(sessionsCsv || fu2_wa_ownerSession_());
+  if (!list.length) throw new Error("Give the session names, e.g. \"ezz-main,adam-01\" (lowercase letters, digits, - and _).");
+  var p = _props(), tok = p.getProperty("WA_DEVICE_TOKEN");
+  if (!tok) { tok = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ""); p.setProperty("WA_DEVICE_TOKEN", tok); }
+  p.setProperty("WA_DEVICE_SESSIONS", list.join(","));
+  if (!p.getProperty("WA_MODE")) p.setProperty("WA_MODE", "off");
+  fu2_wa_sheet_();
+  Logger.log("Device token (wa_token in tools/wa-sender/config.json): " + tok + "\nSessions on this phone: " + list.join(", "));
+  return { ok: true, sessions: list };
+}
+/** Points one teacher's messages at a WhatsApp session (adds the wa_session column to Students when missing). "" = none. */
+function fu2_wa_setTeacherSession(phone, session) {
+  var s = String(session || "").trim().toLowerCase();
+  if (s && !FU2_WA_SESSION_RE.test(s)) throw new Error("Session name: lowercase letters, digits, - and _ (e.g. adam-01).");
+  return _withLock(function () {
+    var sh = _students(), col = p4t_ensureCol_(sh, "wa_session");
+    var v = sh.getDataRange().getValues(), cp = v[0].map(function (x) { return String(x).trim(); }).indexOf("phone"), k = _phoneKey(phone);
+    for (var i = 1; i < v.length; i++) if (_phoneKey(v[i][cp]) === k && k) {
+      sh.getRange(i + 1, col).setNumberFormat("@").setValue(s);
+      Logger.log("wa_session of " + phone + " = " + (s || "(none)"));
+      return { ok: true, row: i + 1, session: s };
+    }
+    throw new Error("No account with that phone number.");
+  });
 }
 function fu2_wa_setMode_(m) { _props().setProperty("WA_MODE", m); Logger.log("WA_MODE = " + m); return m; }
 function fu2_wa_modeOff() { return fu2_wa_setMode_("off"); }
