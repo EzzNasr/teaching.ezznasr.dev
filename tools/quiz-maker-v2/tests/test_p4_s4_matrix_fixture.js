@@ -22,7 +22,7 @@ t('callers and contexts are the 7 x 3 grid of the brief', fx.callers.length === 
 // integration (follow-up v2): admin_fu2_* / admin_req_* are routed by doPost's default branch to fu2_dispatch_
 // (FollowupRouter.gs), which merges the route maps of FollowupNotify.gs / Requirements.gs. Such a row counts as a router
 // case when its name is a key of one of those route maps.
-const FU2_SRC = ['FollowupNotify.gs', 'Requirements.gs', 'FollowupRouter.gs'].map(n => { try { return fs.readFileSync(path.join(__dirname, '..', 'apps_script', n), 'utf8').replace(/\r\n/g, '\n'); } catch (e) { return ''; } }).join('\n');
+const FU2_SRC = ['FollowupNotify.gs', 'Requirements.gs', 'FollowupRouter.gs', 'FollowupWhatsApp.gs', 'FollowupTeacher.gs'].map(n => { try { return fs.readFileSync(path.join(__dirname, '..', 'apps_script', n), 'utf8').replace(/\r\n/g, '\n'); } catch (e) { return ''; } }).join('\n');
 const fu2Routed = a => /^admin_(fu2|req)_/.test(a) && /\^admin_\(fu2\|req\)_/.test(dp) && new RegExp('["\']?' + a + '["\']?\\s*:').test(FU2_SRC);
 const missing = fx.actions.filter(a => !a.action.startsWith('p4_') && !routerCases.includes(a.action) && !fu2Routed(a.action)).map(a => a.action);
 t('every non-p4 action in the table is a real router case', missing.length === 0, missing.join(', '));
