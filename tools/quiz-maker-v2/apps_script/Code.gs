@@ -2400,6 +2400,22 @@ function _teacherLessonDefaultLocked_(lesson) {
   } catch (e) { return false; }
 }
 
+// For access.html: a teacher-subject lesson with no Lessons row is locked by default (_teacherLessonDefaultLocked_),
+// so list it as locked with default_locked:true instead of letting the dashboard say "no lock yet".
+function _withTeacherDefaultLocks_(lessonLocks, allLessons) {
+  var key = function (x) { try { return _lessonPath(x); } catch (e) { return String(x || ""); } };
+  var have = {};
+  lessonLocks.forEach(function (l) { have[key(l.lesson)] = 1; });
+  var out = lessonLocks.slice();
+  (allLessons || []).forEach(function (l) {
+    var k = key(l && l.lesson);
+    if (!k || have[k] || !_teacherLessonDefaultLocked_(k)) return;
+    have[k] = 1;
+    out.push({ lesson: String(l.lesson), locked: true, updated_at: "", default_locked: true });
+  });
+  return out;
+}
+
 function _isLessonLocked(rawLesson) {
   var lesson;
   try { lesson = _lessonPath(rawLesson); } catch (e) { return false; }
@@ -3625,7 +3641,6 @@ function handleAdminAccessOverview(payload) {
   });
   videos.forEach(function (v) { if (v.locked) counts.videos_locked++; else counts.videos_open++; });
   quizzes.forEach(function (q) { if (q.locked) counts.quizzes_locked++; });
-  lessonLocks.forEach(function (l) { if (l.locked) counts.lessons_locked++; });
   counts.groups = groups.length;
 
   // Soft-fail: a GitHub hiccup or a missing GITHUB_REPO property shouldn't take down
@@ -3638,6 +3653,8 @@ function handleAdminAccessOverview(payload) {
   } catch (e) {
     lessonsError = String(e.message || e);
   }
+  lessonLocks = _withTeacherDefaultLocks_(lessonLocks, allLessons);
+  lessonLocks.forEach(function (l) { if (l.locked) counts.lessons_locked++; });
 
   var qaSheet = ss.getSheetByName("QuizAccess");
   var quizAccess = (qaSheet && qaSheet.getLastRow() >= 2 ? _sheetValuesAsObjects(qaSheet) : []).map(function (r) {

@@ -2931,7 +2931,7 @@ html[data-theme] .ac-cq { margin-left: 22px; padding: 5px 12px; border-left: 2px
         var card = el("div", { class: "ac-card", "data-lesson": l.lesson }, [
           el("div", { class: "ac-top" }, [
             el("div", { class: "ac-who" }, [el("b", {}, [lessonShort(l.lesson)]), el("span", {}, [l.lesson])]),
-            badge(locked ? { text: "Lesson locked", cls: "is-good" } : { text: "Lesson open", cls: "is-warn" }),
+            badge(locked ? { text: lock.default_locked ? "Lesson locked (teacher default)" : "Lesson locked", cls: "is-good" } : { text: "Lesson open", cls: "is-warn" }),
           ]),
         ]);
 
