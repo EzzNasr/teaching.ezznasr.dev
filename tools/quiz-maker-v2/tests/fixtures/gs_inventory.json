@@ -12,7 +12,7 @@
   "tools/quiz-maker-v2/apps_script/Requirements.gs",
   "tools/quiz-maker-v2/apps_script/Revenue.gs"
  ],
- "count": 1235,
+ "count": 1236,
  "items": {
   "ATTACH_LIST_HEADERS": {
    "kind": "var",
@@ -5592,7 +5592,7 @@
   "pi_pair_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/PaymentIntake.gs",
-   "hash": "90134efbce85c1f3"
+   "hash": "081c69bb7946cff1"
   },
   "pi_parseSms_": {
    "kind": "function",
@@ -5657,7 +5657,7 @@
   "pi_tryMatch_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/PaymentIntake.gs",
-   "hash": "87a4ee4a99c6d33b"
+   "hash": "60f24bd7dd436c23"
   },
   "pi_unusedIn_": {
    "kind": "function",
@@ -5673,6 +5673,11 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/PaymentIntake.gs",
    "hash": "063e593100dbb1bc"
+  },
+  "pi_warnings_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/PaymentIntake.gs",
+   "hash": "1478ad2418051178"
   },
   "pkg_builtinKeys_": {
    "kind": "function",

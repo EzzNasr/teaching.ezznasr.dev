@@ -170,15 +170,36 @@ function pi_fit_(txn, row) {
 }
 
 // The single sure pair, if any. txns = unused money-in rows, rows = pending requests.
-// Sure = they fit, the txn fits no other request and the request fits no other txn.
+// Owner rule 2026-12-07: an exact match of the paid-from number OR the transaction ID is enough to pair (the amount is
+// only a warning, see pi_warnings_). Sure = the txn pairs with no other request and the request with no other txn.
+// A transaction-ID match beats a number-only match (one parent number may send several SMS).
 function pi_pair_(txns, rows, focus) {
   var fits = [];
-  txns.forEach(function (t) { rows.forEach(function (r) { if (pi_fit_(t, r) === "yes") fits.push({ t: t, r: r }); }); });
+  txns.forEach(function (t) {
+    rows.forEach(function (r) {
+      var f = pi_fit_(t, r);
+      if (f === "yes" || f === "wrong_amount") fits.push({ t: t, r: r, strong: pi_studentClaims_(r).txns.some(function (x) { return pi_sameId_(x, t.txn_id); }) });
+    });
+  });
   var hits = fits.filter(function (f) { return focus.txn_id ? pi_sameId_(f.t.txn_id, focus.txn_id) : f.r.payment_id === focus.payment_id; });
+  var strongHits = hits.filter(function (f) { return f.strong; });
+  if (hits.length > 1 && strongHits.length === 1) hits = strongHits;
   if (hits.length !== 1) return { pair: null, count: hits.length };
   var h = hits[0];
-  var others = fits.filter(function (f) { return f !== h && (pi_sameId_(f.t.txn_id, h.t.txn_id) || f.r.payment_id === h.r.payment_id); });
+  var others = fits.filter(function (f) {
+    return f !== h && (!h.strong || f.strong) && (pi_sameId_(f.t.txn_id, h.t.txn_id) || f.r.payment_id === h.r.payment_id);
+  });
   return others.length ? { pair: null, count: 1 + others.length } : { pair: h, count: 1 };
+}
+
+// What the owner should double-check on a pair: amount and balance-chain problems ([] = none).
+function pi_warnings_(t, r) {
+  var out = [], due = pi_due_(r);
+  if (due === null) out.push("No price on the request, so the amount was not checked (SMS: " + t.amount + " EGP).");
+  else if (!pi_sameAmount_(due, Number(t.amount))) out.push("Amount differs: SMS " + t.amount + " EGP, should be " + due + " EGP.");
+  var why = pi_notSureWhy_(t, r);
+  if (why) out.push(why);
+  return out;
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -300,19 +321,22 @@ function pi_tryMatch_(ss, focus, mode) {
     return { result: res.count ? "several" : "none" };
   }
   var t = res.pair.t, r = res.pair.r;
-  var why = pi_notSureWhy_(t, r);
-  if (why) {
-    _notifyAdmin(pi_pairText_("🟡 <b>Payment matches, but check it</b>", t, r) + "\n⚠️ " + _esc(why) +
-      "\nApprove by hand if it is right.", r.payment_id, undefined, { txn: pi_key_(t.txn_id) });
-    return { result: "manual_check", payment_id: r.payment_id, txn_id: t.txn_id };
-  }
+  var warns = pi_warnings_(t, r);
+  var warnText = warns.map(function (w) { return "\n⚠️ " + _esc(w); }).join("");
+  // Shadow: every exact number / transaction-ID pair goes out as "would approve"; problems show as warnings.
   if (mode !== "on") {
     _withLock(function () {
       var L2 = pi_ledger_(ss), row = L2.rows.filter(function (x) { return pi_sameId_(x.txn_id, t.txn_id); })[0];
       if (row) pi_setTxn_(L2, row._row, { note: "shadow: would approve " + r.payment_id });
     });
-    _notifyAdmin(pi_pairText_("👻 <b>Would auto-approve</b> (shadow mode)", t, r) + "\nTap Approve if this is right.", r.payment_id, undefined, { txn: pi_key_(t.txn_id) });
-    return { result: "shadow", payment_id: r.payment_id, txn_id: t.txn_id };
+    _notifyAdmin(pi_pairText_("👻 <b>Would auto-approve</b> (shadow mode)", t, r) + warnText + "\nTap Approve if this is right.", r.payment_id, undefined, { txn: pi_key_(t.txn_id) });
+    return { result: "shadow", payment_id: r.payment_id, txn_id: t.txn_id, warnings: warns.length };
+  }
+  // ON grants access with no tap, so any warning still stops it.
+  if (warns.length) {
+    _notifyAdmin(pi_pairText_("🟡 <b>Payment matches, but check it</b>", t, r) + warnText +
+      "\nApprove by hand if it is right.", r.payment_id, undefined, { txn: pi_key_(t.txn_id) });
+    return { result: "manual_check", payment_id: r.payment_id, txn_id: t.txn_id };
   }
   // ON: claim the txn first (so it can never pay twice), then approve through the owner's own path.
   var claimed = _withLock(function () {

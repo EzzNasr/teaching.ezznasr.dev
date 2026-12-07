@@ -1754,7 +1754,7 @@
     },
     {
       "id": "R-PAYIN-1",
-      "title": "Payment intake: real Vodafone/Orange/InstaPay SMS parsed, PayTxns ledger (one row per txn), balance chain per wallet, two-way matching (exactly one fit), shadow/on/off, wrong amount never approved, approval only via handleAdminDecidePayment, daily summary",
+      "title": "Payment intake: real Vodafone/Orange/InstaPay SMS parsed, PayTxns ledger (one row per txn), balance chain per wallet, two-way matching (exactly one fit; an exact paid-from number OR transaction ID pairs, amount is a warning), shadow/on/off, wrong amount never auto-approved in ON, approval only via handleAdminDecidePayment, daily summary",
       "status": "active",
       "owner": "integration",
       "cmd": [

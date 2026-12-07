@@ -97,7 +97,7 @@ const E = student('Nour');
 msgs.length = 0;
 const re = ask(E, '01066666666');
 t('wrong amount: not approved', !re.auto_approved && pay(re.payment_id).status === 'pending' && txn('000000000404').status === 'unused');
-t('wrong amount: owner told WRONG AMOUNT on that payment', msgs.some(m => /WRONG AMOUNT/.test(m.text) && m.pid === re.payment_id), msgs);
+t('wrong amount: owner told the amount differs on that payment', msgs.some(m => /WRONG AMOUNT|Amount differs/.test(m.text) && m.pid === re.payment_id), msgs);
 
 // ---- 7. balance chain break -> manual ------------------------------------------------------------------
 const F = student('Hana');
@@ -240,6 +240,33 @@ t('each offered SMS has its «already counted» button', waiting && JSON.stringi
 const code3 = require('fs').readFileSync(path.join(DIR, 'Code.gs'), 'utf8');
 t('Telegram router: sx: calls pi_closeSmsFromTelegram_ (approves nothing)', code3.indexOf('|fu|sx):(') !== -1 && code3.indexOf('if (m[1] === "sx") {\n        verdict = typeof pi_closeSmsFromTelegram_ === "function" ? pi_closeSmsFromTelegram_(m[2])') !== -1);
 t('_notifyAdmin sends buttons with no payment', code3.indexOf('} else if (opts && opts.rows && opts.rows.length) {\n      body.reply_markup = { inline_keyboard: opts.rows };') !== -1);
+
+// ---- 16. owner rule 2026-12-07: exact paid-from number OR transaction ID -> "would approve" in shadow -----------
+props.AUTO_APPROVE = 'shadow';
+notice(SMS.vfIn(80, '01077777001', '9001.00', '000000001601'));
+msgs.length = 0;
+const w1 = ask(student('Hala'), '01077777001', { txn_id: '999999999' });
+t('shadow: same number, wrong amount -> "Would auto-approve" with an amount warning',
+  msgs.some(m => /Would auto-approve/.test(m.text) && /Amount differs/.test(m.text) && m.pid === w1.payment_id), msgs);
+t('shadow: nothing approved or used', pay(w1.payment_id).status === 'pending' && txn('000000001601').status === 'unused');
+notice(SMS.vfIn(100, '01077777002', '9101.00', '000000001602'));
+msgs.length = 0;
+const w2 = ask(student('Dina'), '01099999999', { txn_id: '000000001602' });
+t('shadow: same transaction ID, other number -> "Would auto-approve", "Same transaction ID"',
+  msgs.some(m => /Would auto-approve/.test(m.text) && /Same transaction ID/.test(m.text) && m.pid === w2.payment_id), msgs);
+// one parent number, two SMS: the typed transaction ID picks the right one
+notice(SMS.vfIn(100, '01077777003', '9201.00', '000000001603'));
+notice(SMS.vfIn(100, '01077777003', '9301.00', '000000001604'));
+msgs.length = 0;
+const w3 = ask(student('Reem'), '01077777003', { txn_id: '000000001604' });
+t('shadow: two SMS from the same number, the transaction ID picks one',
+  msgs.some(m => /Would auto-approve/.test(m.text) && /000000001604/.test(m.text) && m.pid === w3.payment_id), msgs);
+// ON stays strict: a wrong amount is never approved without a tap
+props.AUTO_APPROVE = 'on';
+notice(SMS.vfIn(70, '01077777005', '9371.00', '000000001605'));
+const w4 = ask(student('Yara'), '01077777005', { txn_id: '000000001605' });
+t('ON: same number + txn but wrong amount -> not approved, check message', pay(w4.payment_id).status === 'pending' && txn('000000001605').status === 'unused');
+props.AUTO_APPROVE = 'shadow';
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
