@@ -5,18 +5,21 @@
    <div class="lessons"> ... </div></div></section> is written by the Quiz Maker
    (tools/quiz-maker-v2/modules/common.py, layout_grid_cards).
 
-     - each chapter heading gets its lesson count and a "seen" bar (n of m opened);
+     - each chapter heading gets its lesson count and a "watched" bar (n of m watched);
      - the hero gets the totals and one jump link per chapter;
-     - a lesson the student opened on this device gets a "seen" tick.
-   "Seen" is kept in this browser only (localStorage key handasa:seen), never sent anywhere.
+     - a lesson WATCHED on this device (at least 80 % of its video really played, set by
+       video.js under localStorage key handasa:watched) gets a "watched" tick; a lesson only
+       OPENED here (clicked, key handasa:seen) gets a weaker "opened" tag, never "watched".
+   Both are kept in this browser only, never sent anywhere.
    ========================================================================== */
 (function () {
   'use strict';
-  var KEY = 'handasa:seen';
+  var KEY = 'handasa:seen', WATCHED_KEY = 'handasa:watched';
 
-  function readSeen() {
-    try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; }
+  function readMap(key) {
+    try { return JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch (e) { return {}; }
   }
+  function readSeen() { return readMap(KEY); }
   function saveSeen(map) {
     try { localStorage.setItem(KEY, JSON.stringify(map)); } catch (e) { /* private mode: no ticks, nothing breaks */ }
   }
@@ -34,13 +37,14 @@
   function init() {
     var grid = document.querySelector('.lessons');
     if (!grid) return;
-    var seen = readSeen();
+    var seen = readSeen(), watched = readMap(WATCHED_KEY);
     var cards = grid.querySelectorAll('a.lesson');
 
-    // ---- seen ticks
+    // ---- watched ticks (>= 80 % played) and weaker "opened" tags
     for (var i = 0; i < cards.length; i++) {
-      var p = pathOf(cards[i]);
-      if (seen[p]) cards[i].classList.add('is-seen');
+      var p = pathOf(cards[i]).replace(/index\.html?$/i, '');
+      if (watched[p]) cards[i].classList.add('is-watched');
+      else if (seen[p]) cards[i].classList.add('is-opened');
     }
     grid.addEventListener('click', function (e) {
       var a = e.target && e.target.closest ? e.target.closest('a.lesson') : null;
@@ -50,14 +54,14 @@
       saveSeen(map);
     });
 
-    // ---- chapters: count, seen bar, jump links
+    // ---- chapters: count, watched bar, jump links
     var heads = grid.querySelectorAll('.chapter-head');
     var jump = document.querySelector('[data-grade-jump]');
     var chapters = [];
     for (var h = 0; h < heads.length; h++) {
       var head = heads[h], total = 0, done = 0, n = head.nextElementSibling;
       while (n && !n.classList.contains('chapter-head')) {
-        if (n.matches('a.lesson')) { total++; if (n.classList.contains('is-seen')) done++; }
+        if (n.matches('a.lesson')) { total++; if (n.classList.contains('is-watched')) done++; }
         n = n.nextElementSibling;
       }
       var num = (head.id.match(/chapter-(\d+)/) || [])[1];
@@ -67,7 +71,7 @@
       if (total) {
         var bar = make('span', 'ch-bar');
         bar.setAttribute('role', 'img');
-        bar.setAttribute('aria-label', 'Opened ' + done + ' of ' + total);
+        bar.setAttribute('aria-label', 'Watched ' + done + ' of ' + total);
         var fill = make('i');
         fill.style.width = Math.round(100 * done / total) + '%';
         bar.appendChild(fill);
@@ -81,7 +85,8 @@
 
     var stats = document.querySelector('[data-grade-stats]');
     if (stats && cards.length) {
-      var seenCount = grid.querySelectorAll('a.lesson.is-seen').length;
+      var seenCount = grid.querySelectorAll('a.lesson.is-watched').length;
+      var openedCount = grid.querySelectorAll('a.lesson.is-opened').length;
       stats.textContent = '';
       var s1 = make('span', 'gs-item'); s1.appendChild(make('b', null, String(cards.length))); s1.appendChild(document.createTextNode(' درس'));
       var real = chapters.filter(function (c) { return c.id !== 'intro'; }).length;
@@ -90,6 +95,10 @@
       if (seenCount) {
         var s3 = make('span', 'gs-item gs-seen'); s3.appendChild(make('b', null, seenCount + '/' + cards.length)); s3.appendChild(document.createTextNode(' شاهدتها'));
         stats.appendChild(s3);
+      }
+      if (openedCount) {
+        var s4 = make('span', 'gs-item gs-opened'); s4.appendChild(make('b', null, String(openedCount))); s4.appendChild(document.createTextNode(' فتحتها ولم تكملها'));
+        stats.appendChild(s4);
       }
       stats.hidden = false;
     }

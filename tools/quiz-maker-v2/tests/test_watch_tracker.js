@@ -13,13 +13,13 @@ function extract(file) {
 }
 function mem() { const m = {}; return { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, m }; }
 
-function rig(file, storage) {
+function rig(file, storage, onWatched) {
   const clock = { ms: 1000000 };
   const sends = [];
   const ctx = {};
   vm.createContext(ctx);
   vm.runInContext(extract(file) + '\nthis.make = makeWatchTracker; this.C = {B: WT_BUCKET_S, STEP: WT_MAX_STEP_S, EVERY: WT_SEND_EVERY_MS};', ctx);
-  const tr = ctx.make({ key: 'k', now: () => clock.ms, storage: storage || mem(), send: (p, d, u) => sends.push({ p, d, u }) });
+  const tr = ctx.make({ key: 'k', now: () => clock.ms, storage: storage || mem(), send: (p, d, u) => sends.push({ p, d, u }), watched: onWatched });
   // play from..to seconds of a `dur`-second video, one infoDelivery per `step` s of video time (0.5 s wall each at 1x)
   const play = (from, to, dur, step = 1) => {
     tr.onInfo({ playerState: 1, duration: dur, currentTime: from });
@@ -90,11 +90,33 @@ for (const [label, rel] of [['template', 'tools/quiz-maker-v2/assets_templates/v
   { const r = rig(file); r.tr.onInfo({ playerState: 2, duration: 600, currentTime: 50 }); r.tr.onInfo({ playerState: 3, currentTime: 55 });
     t(label + ': paused/buffering ticks cover nothing', r.tr.pct() === 0); }
 
+  // "watched" = at least 80 % really played (600 s video = 120 buckets of 5 s)
+  { let n = 0; const r = rig(file, null, () => n++); r.play(0, 470, 600);
+    t(label + ': 79 % played is not watched', r.tr.pct() === 79 && n === 0 && !r.tr.isWatched(), r.tr.pct() + ' / ' + n); }
+  { let n = 0; const r = rig(file, null, () => n++); r.play(0, 475, 600);
+    t(label + ': 80 % played is watched, reported once', r.tr.pct() === 80 && n === 1 && r.tr.isWatched(), r.tr.pct() + ' / ' + n);
+    r.play(475, 600, 600); t(label + ': watching on does not report watched again', n === 1, n); }
+  { let n = 0; const r = rig(file, null, () => n++); r.play(0, 60, 600);
+    r.tr.onInfo({ playerState: 1, duration: 600, currentTime: 590 }); r.play(590, 600, 600);
+    t(label + ': skipping ahead to the end does not make it watched', n === 0 && r.tr.pct() < 20, r.tr.pct()); }
+  { let n = 0; const r = rig(file, null, () => n++); r.tr.onInfo({ playerState: 1, duration: 600, currentTime: 0 });
+    for (let x = 30; x <= 600; x += 30) { r.clock.ms += 1000; r.tr.onInfo({ playerState: 1, duration: 600, currentTime: x }); }
+    t(label + ': dragging the bar along in 30 s jumps does not make it watched', n === 0, r.tr.pct()); }
+  { const store = mem(); let n1 = 0, n2 = 0, n3 = 0;
+    const a = rig(file, store, () => n1++); a.play(0, 300, 600); a.tr.onInfo({ playerState: 2 }); // 50 %, paused -> saved
+    const b = rig(file, store, () => n2++);
+    t(label + ': reload resumes coverage, still not watched at 50 %', b.tr.pct() === 50 && n2 === 0, b.tr.pct());
+    b.play(300, 475, 600); b.tr.onInfo({ playerState: 2 });
+    t(label + ': after the reload, playing on past 80 % makes it watched', n2 === 1 && b.tr.pct() >= 80, b.tr.pct() + ' / ' + n2);
+    const c = rig(file, store, () => n3++);
+    t(label + ': a later reload with 80 %+ saved reports watched right away', n3 === 1 && c.tr.isWatched(), n3); }
+
   // wiring in the shipped file
   const src = fs.readFileSync(file, 'utf8');
   t(label + ': only lesson-slot, signed-in, non-admin viewers are tracked', /info\.kind !== "lesson"/.test(src) && /session\.is_admin\) return null/.test(src));
   t(label + ': attendance data goes to record_watch with keepalive on page exit', /action: "record_watch"/.test(src) && /keepalive: true/.test(src) && /pagehide/.test(src) && /visibilitychange/.test(src));
   t(label + ': attachControls receives the slot info and session', /attachControls\(slot, frame, info, session\)/.test(src));
+  t(label + ': the watched line is 80 % and marks the lesson for the grade page', /WT_WATCHED_PCT = 80;/.test(src) && /watched: markLessonWatched/.test(src) && /"handasa:watched"/.test(src));
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

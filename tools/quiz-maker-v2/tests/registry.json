@@ -248,7 +248,7 @@
     },
     {
       "id": "R-E16",
-      "title": "video.js watch-coverage tracker",
+      "title": "video.js watch-coverage tracker; \"watched\" = at least 80 % really played (R-WATCH80-1): 79 % is not watched, 80 % is (reported once), skipping or dragging ahead does not count, a reload resumes coverage and reports watched right away once 80 %+ is saved, the lesson is marked for the grade page",
       "status": "active",
       "owner": "existing",
       "cmd": [
@@ -2056,7 +2056,7 @@
     },
     {
       "id": "R-GRADE-1",
-      "title": "Grade pages restyled (programming Senior 1/2, science Prep 3/Senior 1) in a browser at 390 and 1280 px, light and dark: subject theme (grade.css, teachers.css), hero with the grade name and that subject's teacher photo card from teachers.js, every Quiz Maker lesson card kept, chapter headings with lesson count and seen bar, hero totals and chapter jump links that land, a seen tick for lessons opened on this device, subscription banner above the lessons, RTL, no sideways scroll, no header blur or endless animation, reduced motion keeps cards still, JavaScript off keeps every card",
+      "title": "Grade pages restyled (programming Senior 1/2, science Prep 3/Senior 1) in a browser at 390 and 1280 px, light and dark: subject theme (grade.css, teachers.css), hero with the grade name and that subject's teacher photo card from teachers.js, every Quiz Maker lesson card kept, chapter headings with lesson count and seen bar, hero totals and chapter jump links that land, a \"watched\" tick only for lessons watched to 80 % on this device (video.js) and a weaker \"opened\" tag for lessons only clicked, chapter bars and hero totals counting watched lessons (R-WATCH80-2), subscription banner above the lessons, RTL, no sideways scroll, no header blur or endless animation, reduced motion keeps cards still, JavaScript off keeps every card",
       "status": "active",
       "owner": "refactor-2026-11",
       "needs": "playwright",

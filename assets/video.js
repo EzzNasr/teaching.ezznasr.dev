@@ -42,7 +42,7 @@
   "use strict";
 
   if (window.VideoSlot) return; // loaded twice — the first copy already did the work
-  window.__videoJsVersion = "v8-watch";
+  window.__videoJsVersion = "v9-watched80";
 
   var DRIVE_ENDPOINT = "https://script.google.com/macros/s/AKfycbzpyJWSI9aRseig5JBmydzo34ogfNYv9qQH1HrzIUGcgETF1rk4pE8qO8j7Hp3FrVjCvw/exec";
   var SESSION_KEY = "teaching_session";
@@ -536,12 +536,14 @@
   // bucket counts only when playback moved through it continuously (a jump of more
   // than 6 s between updates is a seek and covers nothing). pct = covered / total.
   // Reporting is best-effort and silent: it never blocks or breaks the player.
+  // "Watched" = at least WT_WATCHED_PCT % covered: cfg.watched() fires once when that is
+  // reached (also right away when a reload restores coverage already past it).
   // WATCH-TRACKER-BEGIN
-  var WT_BUCKET_S = 5, WT_MAX_STEP_S = 6, WT_SEND_EVERY_MS = 20000, WT_SAVE_EVERY_MS = 5000;
+  var WT_BUCKET_S = 5, WT_MAX_STEP_S = 6, WT_SEND_EVERY_MS = 20000, WT_SAVE_EVERY_MS = 5000, WT_WATCHED_PCT = 80;
 
-  // cfg: { key, now(), storage, send(pct, durationS, urgent) }
+  // cfg: { key, now(), storage, send(pct, durationS, urgent), watched() (optional) }
   function makeWatchTracker(cfg) {
-    var bits = [], dur = 0, last = null, sent = 0, playing = false;
+    var bits = [], dur = 0, last = null, sent = 0, playing = false, reached = false;
     var lastSendAt = 0, lastSaveAt = 0, dirty = false;
 
     try {
@@ -574,9 +576,15 @@
       var n = total(), a = Math.floor(from / WT_BUCKET_S), b = Math.floor(to / WT_BUCKET_S);
       for (var i = Math.max(a, 0); i <= b && i < n; i++) if (!bits[i]) { bits[i] = true; dirty = true; }
     }
+    function checkWatched(p) {
+      if (reached || p < WT_WATCHED_PCT) return;
+      reached = true;
+      try { if (cfg.watched) cfg.watched(); } catch (e) {}
+    }
     // Send only when pct grew by >= 1 since the last report. `urgent` = page is going away.
     function flush(urgent) {
       var p = pct();
+      checkWatched(p);
       if (dirty && (urgent || cfg.now() - lastSaveAt >= WT_SAVE_EVERY_MS)) save();
       if (p < 1 || p < sent + 1) return false;
       if (!urgent && cfg.now() - lastSendAt < WT_SEND_EVERY_MS) return false;
@@ -607,9 +615,25 @@
         flush(false);
       }
     }
-    return { onInfo: onInfo, flush: flush, pct: pct, isPlaying: function () { return playing; } };
+    checkWatched(pct()); // a reload restored coverage already past the line
+    return { onInfo: onInfo, flush: flush, pct: pct, isPlaying: function () { return playing; },
+             isWatched: function () { return reached; } };
   }
   // WATCH-TRACKER-END
+
+  // The grade page's "watched" tick (grade.js reads it): this browser only, keyed by the
+  // lesson page's path ("/.../lesson/", with any index.html dropped).
+  var WATCHED_KEY = "handasa:watched";
+  function markLessonWatched() {
+    try {
+      var p = location.pathname.replace(/index\.html?$/i, "");
+      if (!/\/$/.test(p) && !/\.html?$/i.test(p)) p += "/";
+      var map = JSON.parse(localStorage.getItem(WATCHED_KEY) || "{}") || {};
+      if (map[p]) return;
+      map[p] = 1;
+      localStorage.setItem(WATCHED_KEY, JSON.stringify(map));
+    } catch (e) {}
+  }
 
   // Wires a tracker to one lesson-slot player; null for admins, signed-out viewers and other slots.
   function startWatchTracking(info, session) {
@@ -621,6 +645,7 @@
       key: "vp-cov:" + session.student_id + ":" + info.lesson,
       now: function () { return Date.now(); },
       storage: store,
+      watched: markLessonWatched,
       send: function (p, d, urgent) {
         var payload = { action: "record_watch", lesson: info.lesson, pct: p, duration_s: d,
                         student_id: session.student_id, session_token: session.session_token };

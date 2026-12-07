@@ -48,10 +48,10 @@ def photo_of(subject):
     block = re.search(subject + r":\s*\{(.*?)\}", teachers_js, re.S).group(1)
     return re.search(r"photo:\s*'([^']+)'", block).group(1)
 
-def ctx_for(browser, width, theme="light", seen=None, **kw):
+def ctx_for(browser, width, theme="light", seen=None, watched=None, **kw):
     ctx = browser.new_context(viewport={"width": width, "height": 900}, **kw)
-    ctx.add_init_script("try{localStorage.setItem('teaching-theme',%s);localStorage.setItem('handasa:seen',%s)}catch(e){}"
-                        % (json.dumps(theme), json.dumps(json.dumps(seen or {}))))
+    ctx.add_init_script("try{localStorage.setItem('teaching-theme',%s);localStorage.setItem('handasa:seen',%s);localStorage.setItem('handasa:watched',%s)}catch(e){}"
+                        % (json.dumps(theme), json.dumps(json.dumps(seen or {})), json.dumps(json.dumps(watched or {}))))
     seal(ctx, allow=(base,))
     return ctx
 
@@ -61,10 +61,12 @@ with sync_playwright() as p:
         html = open(os.path.join(REPO, path, "index.html"), encoding="utf-8").read()
         slugs = CARD_RE.findall(html)
         first = "/" + path + slugs[0] + "/" if slugs else None
+        second = "/" + path + slugs[1] + "/" if len(slugs) > 1 else None
         for width in (390, 1280):
             for theme in ("light", "dark"):
                 tag = "%s %s %d %s" % (grade, subject, width, theme)
-                ctx = ctx_for(browser, width, theme, seen={first: 1} if first else {})
+                # first lesson: watched (>= 80 %, set by video.js) and opened; second: only opened
+                ctx = ctx_for(browser, width, theme, seen={k: 1 for k in (first, second) if k}, watched={first: 1} if first else {})
                 pg = ctx.new_page()
                 errors = []
                 pg.on("pageerror", lambda e: errors.append(str(e)))
@@ -90,7 +92,10 @@ with sync_playwright() as p:
                     jumps: [...document.querySelectorAll('[data-grade-jump] a')].map(a => a.getAttribute('href')),
                     jumpHidden: (q('[data-grade-jump]') || {}).hidden,
                     stats: (q('[data-grade-stats]') || {}).textContent || '',
-                    seen: [...document.querySelectorAll('.lessons a.lesson.is-seen')].map(a => a.getAttribute('href')),
+                    seen: [...document.querySelectorAll('.lessons a.lesson.is-watched')].map(a => a.getAttribute('href')),
+                    opened: [...document.querySelectorAll('.lessons a.lesson.is-opened')].map(a => a.getAttribute('href')),
+                    tags: [...document.querySelectorAll('.lessons a.lesson.is-watched, .lessons a.lesson.is-opened')].slice(0, 2).map(a => getComputedStyle(a, '::after').content),
+                    bars: [...document.querySelectorAll('.lessons .ch-bar')].map(b => b.getAttribute('aria-label')).join(' | '),
                     sub: !!q('#subscriptions'), subFirst: !!q('#subscriptions') && !!(q('#subscriptions').compareDocumentPosition(q('.lessons')) & 4), subjs: !!q('script[src*="subscribe.js"]'),
                     sw: document.documentElement.scrollWidth, vw: innerWidth,
                     blur: getComputedStyle(q('header')).backdropFilter, infinite: anims.length,
@@ -114,7 +119,13 @@ with sync_playwright() as p:
                 with_lessons = ["#" + h["id"] for h in info["heads"] if h["n"]]
                 check(tag + ": one jump link per chapter with lessons", info["jumps"] == with_lessons and info["jumpHidden"] is False, (info["jumps"], with_lessons))
                 check(tag + ": hero totals show the lesson count", str(len(slugs)) in info["stats"], info["stats"])
-                check(tag + ": the lesson opened before has a seen tick", info["seen"] == (["./" + slugs[0] + "/"] if slugs else []), info["seen"])
+                check(tag + ": only the lesson watched to 80 % has the watched tick", info["seen"] == (["./" + slugs[0] + "/"] if slugs else []), info["seen"])
+                check(tag + ": a lesson only opened gets the weaker 'opened' tag, never 'watched'",
+                      info["opened"] == (["./" + slugs[1] + "/"] if second else []) and all("شاهدته" not in t for t in info["tags"][1:]) and (not slugs or "شاهدته" in info["tags"][0]), (info["opened"], info["tags"]))
+                if slugs:
+                    check(tag + ": chapter bars count watched lessons only", "Watched 1 of" in info["bars"] and "Opened" not in info["bars"], info["bars"])
+                    check(tag + ": hero totals say 1 watched" + (" and 1 opened" if second else ""),
+                          ("1/%d" % len(slugs)) in info["stats"] and ((not second) or "1 فتحتها" in info["stats"]), info["stats"])
                 check(tag + ": the subscription banner is there, before the lessons", info["sub"] and info["subjs"] and info["subFirst"], (info["sub"], info["subjs"]))
                 check(tag + ": RTL page, Arabic heading RTL, Arabic teacher name marked", info["dir"] == "rtl" and info["arDir"] == "rtl" and info["nameAr"])
                 check(tag + ": no sideways scroll", info["sw"] <= info["vw"], (info["sw"], info["vw"]))

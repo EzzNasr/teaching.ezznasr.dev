@@ -117,8 +117,11 @@ html[data-theme="dark"] .grade-page .lessons .chapter-head::before{ color:#06152
 .grade-page .lesson p:empty{ display:none; }
 .grade-page .lesson .number{ background:color-mix(in srgb, var(--s1) 13%, var(--g-card)); color:var(--s-ink); }
 .grade-page .lesson .open{ margin-top:auto; padding:9px 15px; font-size:12.5px; }
-.grade-page .lesson.is-seen::after{ content:'\2713  شاهدته'; position:absolute; top:16px; inset-inline-end:14px; padding:2px 9px; border-radius:999px;
+/* watched = at least 80 % of the video played (video.js); opened = only clicked, a weaker grey tag */
+.grade-page .lesson.is-watched::after,
+.grade-page .lesson.is-opened::after{ content:'\2713  شاهدته'; position:absolute; top:16px; inset-inline-end:14px; padding:2px 9px; border-radius:999px;
   font:700 11px 'Cairo',sans-serif; color:var(--g-seen); background:color-mix(in srgb, var(--g-seen) 14%, var(--g-card)); }
+.grade-page .lesson.is-opened::after{ content:'فتحته'; color:var(--g-dim); background:color-mix(in srgb, var(--g-dim) 12%, var(--g-card)); }
 .grade-page .lessons .empty{ background:var(--g-card); border-color:var(--g-line); color:var(--g-dim); }
 
 /* ---- subscriptions: a banner between the hero and the lessons (subscribe.js draws .sp-*).
