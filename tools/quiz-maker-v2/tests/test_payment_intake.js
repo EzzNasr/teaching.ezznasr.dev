@@ -175,5 +175,13 @@ t('admin_list_payments: shadow "would approve" counts as the likely wallet', L1(
 const ov = (ctx.handleAdminAccessOverview({ token: props.ADMIN_TOKEN }).payments || []).find(p => p.payment_id === rb.payment_id) || {};
 t('admin_access_overview (the dashboard list) carries wallet + pay_method', ov.wallet === 'vf' && 'pay_method' in ov, ov);
 
+// ---- 14. SMS first, request later with nothing to confirm it (English SMS: no sender number) -------------
+props.REV_LESSON_PRICE_EGP = '100';
+notice(SMS.vfIn(100, '01044444444', '20249.00', '000000000909'));
+msgs.length = 0;
+const lateR = ask(student('Hady'), 'no number here', {});
+t('request after a same-amount SMS is reported to the owner (was silent)', msgs.some(m => /same amount is waiting/.test(m.text) && /amount only/.test(m.text) && m.pid === lateR.payment_id), msgs);
+t('...and is not approved', pay(lateR.payment_id).status === 'pending');
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

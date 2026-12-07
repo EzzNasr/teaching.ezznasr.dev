@@ -124,7 +124,7 @@
     },
     {
       id: "other", label: "طريقة تانية", color: "#63738a",
-      where: "اكتب رقم العملية أو الرقم المرجعي اللي في إيصال الدفع. لو مش لاقيه سيب الخانة فاضية، والمعلم هيراجع الدفع بنفسه.",
+      where: "اكتب رقم العملية أو الرقم المرجعي اللي في إيصال الدفع. الرقم ده مطلوب عشان نقدر نلاقي الدفع ونفعّل اشتراكك.",
     },
   ];
 
@@ -173,6 +173,18 @@
       if (row[2]) r.appendChild(el("span", { class: "pg-arrow", dir: "rtl" }, ["↑ انسخ الرقم ده"]));
     });
     return r;
+  }
+
+  // Both boxes are required: the mobile number the money was sent FROM, and the transaction ID on the receipt.
+  function pgDigits(v) {
+    return String(v == null ? "" : v).replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+      .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); }).replace(/\D/g, "");
+  }
+  function pgCheck(fromNum, txn) {
+    var p = pgDigits(fromNum).replace(/^20(?=1)/, "0").replace(/^(?=1[0125]\d{8}$)/, "0");
+    if (!/^01[0125]\d{8}$/.test(p)) return { field: "from", msg: "اكتب رقم الموبايل اللي اتحوّلت منه الفلوس (11 رقم، مثلاً 01012345678)." };
+    if (pgDigits(txn).length < 6) return { field: "txn", msg: "اكتب رقم العملية من إيصال الدفع. اختار طريقة الدفع فوق عشان نوريك مكانه." };
+    return null;
   }
 
   // Returns { node, method() }. Tapping a tab opens its guide; tapping it again closes it.
@@ -444,10 +456,10 @@
         dir: "auto",
         maxlength: "200",
         autocomplete: "off",
-        placeholder: "رقم التحويل",
-        "aria-label": "رقم التحويل",
+        placeholder: "رقم الموبايل اللي اتحوّل منه",
+        "aria-label": "رقم الموبايل اللي اتحوّل منه",
       });
-      // Optional: the transaction ID from the receipt SMS, so the payment can be matched (and approved) automatically.
+      // Required: the transaction ID from the receipt, so the payment can be matched (and approved) automatically.
       var txnInput = el("input", {
         class: "sp-input sp-txn",
         type: "text",
@@ -455,8 +467,8 @@
         maxlength: "40",
         inputmode: "numeric",
         autocomplete: "off",
-        placeholder: "رقم العملية من رسالة الإيصال (اختياري)",
-        "aria-label": "رقم العملية من رسالة الإيصال (اختياري)",
+        placeholder: "رقم العملية من إيصال الدفع",
+        "aria-label": "رقم العملية من إيصال الدفع",
       });
       var guide = payGuide(txnInput);
       var send = el("button", { class: "sp-btn", type: "button" }, ["اشترك"]);
@@ -470,9 +482,10 @@
 
       function submit() {
         var ref = input.value.trim();
-        if (!ref) {
-          say("اكتب رقم التحويل أولاً.", true);
-          input.focus();
+        var bad = pgCheck(ref, txnInput.value);
+        if (bad) {
+          say(bad.msg, true);
+          (bad.field === "txn" ? txnInput : input).focus();
           return;
         }
         var s = getSession();
@@ -491,7 +504,7 @@
           item_type: item.item_type,
           reference: ref,
         };
-        if (txnInput.value.trim()) payload.txn_id = txnInput.value.trim();
+        payload.txn_id = txnInput.value.trim();
         if (guide.method()) payload.pay_method = guide.method(); // ignored by the backend for now
         payload.seen_price = item.price; // only so the server can say "the price changed"; the real price is its own
         if (item.item_type === "chapter") payload.chapter = item.chapter;

@@ -366,11 +366,14 @@ function pi_reportUnclear_(focus, txns, rows, count) {
   }
   var r = rows.filter(function (x) { return x.payment_id === focus.payment_id; })[0];
   if (!r) return;
-  var near = txns.map(function (t) { return { t: t, f: pi_fit_(t, r) }; }).filter(function (x) { return x.f === "yes" || x.f === "wrong_amount"; });
+  var near = txns.map(function (t) { return { t: t, f: pi_fit_(t, r) }; }).filter(function (x) { return x.f; });
   if (!near.length) return;   // no SMS yet: the normal request message already went out
-  _notifyAdmin((count > 1 ? "🟠 <b>Request fits more than one SMS</b>" : "🟠 <b>Request: SMS found, WRONG AMOUNT</b>") +
+  var sure = near.some(function (x) { return x.f !== "amount_only"; });
+  if (sure) near = near.filter(function (x) { return x.f !== "amount_only"; });
+  _notifyAdmin((count > 1 ? "🟠 <b>Request fits more than one SMS</b>" : sure ? "🟠 <b>Request: SMS found, WRONG AMOUNT</b>"
+      : "🟡 <b>Request: an SMS with the same amount is waiting</b>\nNothing else confirms it (no matching transaction ID or number). Check, then approve by hand.") +
     "\n\n👤 " + _esc(r.name) + " · should pay " + _esc(pi_due_(r) === null ? "no price" : pi_due_(r) + " EGP") +
-    near.slice(0, 3).map(function (x) { return "\n• SMS " + pi_smsLine_(x.t); }).join(""),
+    near.slice(0, 3).map(function (x) { return "\n• SMS " + pi_smsLine_(x.t) + (x.f === "amount_only" ? " (amount only)" : ""); }).join(""),
     r.payment_id);
 }
 
