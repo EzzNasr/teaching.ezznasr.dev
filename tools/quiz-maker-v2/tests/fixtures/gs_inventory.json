@@ -12,7 +12,7 @@
   "tools/quiz-maker-v2/apps_script/Requirements.gs",
   "tools/quiz-maker-v2/apps_script/Revenue.gs"
  ],
- "count": 1221,
+ "count": 1224,
  "items": {
   "ATTACH_LIST_HEADERS": {
    "kind": "var",
@@ -1607,17 +1607,17 @@
   "_notifyAdmin": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "2c938dcfb94e0767"
+   "hash": "b9c237f8d2c006f8"
   },
   "_notifyQuiz": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "193126b6fa827d2f"
+   "hash": "f1cb509fed6836cd"
   },
   "_notifySubmission": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "02f74b370a7e8c21"
+   "hash": "667987c14af7a090"
   },
   "_p2AuditWrap": {
    "kind": "function",
@@ -2327,12 +2327,27 @@
   "_tgCall": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "af78411183c36018"
+   "hash": "b0ddcd7e85ba5c4b"
   },
   "_tgExecUrl_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
    "hash": "849b05d8d3e92a9d"
+  },
+  "_tgSubjectOfPayload_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "6511988c08133ff3"
+  },
+  "_tgTeacherSubjects_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "1168b0611c42934d"
+  },
+  "_tgUpdatesKeyFor_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "2709bdf830746b6e"
   },
   "_tidyOne": {
    "kind": "function",
@@ -4287,7 +4302,7 @@
   "handleReportPhotos": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "cb8f8b1cf745b240"
+   "hash": "cac7ccd95bcef0cb"
   },
   "handleRequestAccess": {
    "kind": "function",

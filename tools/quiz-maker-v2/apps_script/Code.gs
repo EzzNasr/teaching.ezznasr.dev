@@ -329,11 +329,13 @@ function _json(obj) {
 // nothing if either is missing. Never throws, so a Telegram outage can't fail a
 // student's request. Call it OUTSIDE _withLock.
 // paymentId (optional) adds Approve / Reject buttons under the message.
-function _notifyAdmin(text, paymentId) {
+// subject (optional, student updates only): a lesson path or subject; the owner's OWN lessons go to "My students".
+function _notifyAdmin(text, paymentId, subject) {
   try {
     var p = _props();
-    var botKey = _tgBotKeyFor_(paymentId);   // "" = main bot (unchanged); else the subject's own payments bot
-    var token = botKey ? p.getProperty("TELEGRAM_BOT_TOKEN_" + botKey.toUpperCase()) : p.getProperty("TELEGRAM_BOT_TOKEN");
+    // "" = main bot (unchanged); a subject = that subject's payments bot; "mine" = the owner's own students' updates
+    var botKey = paymentId ? _tgBotKeyFor_(paymentId) : _tgUpdatesKeyFor_(subject);
+    var token = botKey ? (p.getProperty("TELEGRAM_BOT_TOKEN_" + botKey.toUpperCase()) || (botKey === "mine" ? p.getProperty("TELEGRAM_BOT_TOKEN") : "")) : p.getProperty("TELEGRAM_BOT_TOKEN");
     var chat = _tgAdminIds(botKey).join(",");
     if (!token || !chat) return;
     var body = { text: String(text).slice(0, 3500), parse_mode: "HTML", disable_web_page_preview: true };
@@ -434,7 +436,7 @@ function _notifySubmission(payload, res) {
     var kind = "📝 <b>Homework submitted</b>";
     var how = payload.submission_type ? "\n📦 " + _esc(payload.submission_type) : "";
     _notifyAdmin(kind + "\n\n👤 " + _esc(payload.name || payload.student_id) +
-      "\n📘 " + _esc(lesson) + score + how);
+      "\n📘 " + _esc(lesson) + score + how, undefined, _tgSubjectOfPayload_(payload));
   } catch (err) {
     console.error("notifySubmission failed: " + err);
   }
@@ -447,7 +449,7 @@ function _notifyQuiz(payload, res) {
     var qs = Array.isArray(payload.questions) ? payload.questions : [];
     var score = _autoScoreLine(qs, payload.score, payload.total) + _writtenLine(qs, payload.photo_counts);
     _notifyAdmin("🧠 <b>Quiz completed</b>\n\n👤 " + _esc(payload.name || payload.student_id) +
-      "\n📘 " + _esc(_lessonWithTitle_(lesson, payload.quiz_title)) + score);
+      "\n📘 " + _esc(_lessonWithTitle_(lesson, payload.quiz_title)) + score, undefined, _tgSubjectOfPayload_(payload));
   } catch (err) {
     console.error("notifyQuiz failed: " + err);
   }
@@ -471,12 +473,13 @@ function handleReportPhotos(payload) {
   var lesson = _prettyLesson(payload.lesson_path || payload.lesson);
   var who = _esc(payload.name || student);
   var kind = payload.kind === "assignment" ? "Homework" : "Quiz";
+  var subj = _tgSubjectOfPayload_(payload);
   if (expected && got >= expected) {
-    _notifyAdmin("📷 <b>Photos received</b> " + got + "/" + expected + "\n\n👤 " + who + "\n📘 " + _esc(lesson) + " (" + kind + ")");
+    _notifyAdmin("📷 <b>Photos received</b> " + got + "/" + expected + "\n\n👤 " + who + "\n📘 " + _esc(lesson) + " (" + kind + ")", undefined, subj);
   } else {
     var why = String(payload.error || "").slice(0, 160);
     _notifyAdmin("⚠️ <b>Photos incomplete</b> " + got + "/" + expected + "\n\n👤 " + who + "\n📘 " + _esc(lesson) + " (" + kind + ")" +
-      (why ? "\n❗ " + _esc(why) : "") + "\nThe student can retry from the same page.");
+      (why ? "\n❗ " + _esc(why) : "") + "\nThe student can retry from the same page.", undefined, subj);
   }
   return { ok: true, received: got };
 }
@@ -509,9 +512,46 @@ function _tgAdminIds(botKey) {
     .split(",").map(function (x) { return x.trim(); }).filter(Boolean);
 }
 
+// "My students": updates (homework, quiz, photos) from the owner's OWN lessons = a subject no teacher has in
+// teacher_scope (Mr. Adam's science stays in the general Student Updates). Off until the owner sets
+// TELEGRAM_BOT_TOKEN_MINE (a separate bot) and/or TELEGRAM_ADMIN_CHAT_ID_MINE (a chat/group; the main bot sends
+// there when there is no MINE token). Unknown subject, or not set up: "" = the general Student Updates, so nothing is lost.
+function _tgUpdatesKeyFor_(subject) {
+  try {
+    var s = typeof p4_subjectOf === "function" ? p4_subjectOf(String(subject == null ? "" : subject)) : "";
+    if (!s) return "";
+    var p = _props();
+    if (!p.getProperty("TELEGRAM_BOT_TOKEN_MINE") && !p.getProperty("TELEGRAM_ADMIN_CHAT_ID_MINE")) return "";
+    return _tgTeacherSubjects_().indexOf(s) === -1 ? "mine" : "";
+  } catch (e) { return ""; }
+}
+
+// Subjects some teacher (not the owner) covers, from Students.teacher_scope. Cached 10 minutes.
+function _tgTeacherSubjects_() {
+  var cache = CacheService.getScriptCache(), hit = cache.get("tg:teacher_subjects");
+  if (hit) { try { return JSON.parse(hit); } catch (e) { /* re-read */ } }
+  var S = p4_readStudents_(), out = [];
+  for (var i = 1; i < S.values.length; i++) {
+    if (p4_roleOf_(S, i) !== "teacher") continue;
+    if (S.c.is_admin && _isTruthyFlag(p4_cell_(S, i, "is_admin"))) continue;
+    p4_scopeOf_(S, i).forEach(function (x) { if (out.indexOf(x) === -1) out.push(x); });
+  }
+  cache.put("tg:teacher_subjects", JSON.stringify(out), 600);
+  return out;
+}
+
+// The first of lesson_path / lesson / subject that names a known subject.
+function _tgSubjectOfPayload_(payload) {
+  var c = [payload && payload.lesson_path, payload && payload.lesson, payload && payload.subject];
+  for (var i = 0; i < c.length; i++) { var s = typeof p4_subjectOf === "function" ? p4_subjectOf(String(c[i] == null ? "" : c[i])) : ""; if (s) return s; }
+  return "";
+}
+
 function _tgCall(method, body, botKey) {
   var token = botKey && TG_SUBJECT_BOTS.indexOf(botKey) !== -1
     ? _props().getProperty("TELEGRAM_BOT_TOKEN_" + botKey.toUpperCase())
+    : botKey === "mine"
+    ? (_props().getProperty("TELEGRAM_BOT_TOKEN_MINE") || _props().getProperty("TELEGRAM_BOT_TOKEN"))
     : _props().getProperty("TELEGRAM_BOT_TOKEN");
   return UrlFetchApp.fetch("https://api.telegram.org/bot" + token + "/" + method, {
     method: "post", contentType: "application/json",

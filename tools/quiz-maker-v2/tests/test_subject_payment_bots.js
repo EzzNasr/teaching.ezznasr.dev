@@ -28,7 +28,7 @@ function build(props, pay, deployUrl) {
     'var Logger = { log: function(){} };',
     `var CacheService = { getScriptCache: function(){ var c = {}; return { get: function(k){ return k in c ? c[k] : null; }, put: function(k, v){ c[k] = v; } }; } };`,
     'var _cacheShared = CacheService.getScriptCache(); CacheService.getScriptCache = function(){ return _cacheShared; };',
-    ['_tgBotKeyFor_', '_tgAdminIds', '_tgCall', '_tgExecUrl_', 'tg_setSubjectWebhooks', '_notifyAdmin', 'handleTelegramUpdate'].map(pick).join('\n'),
+    ['_tgBotKeyFor_', '_tgUpdatesKeyFor_', '_tgAdminIds', '_tgCall', '_tgExecUrl_', 'tg_setSubjectWebhooks', '_notifyAdmin', 'handleTelegramUpdate'].map(pick).join('\n'),
   ].join('\n'), ctx);
   return { ctx, calls, decisions };
 }

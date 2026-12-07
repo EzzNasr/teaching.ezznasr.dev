@@ -1773,6 +1773,16 @@
       ]
     },
     {
+      "id": "R-TG-MINE-1",
+      "title": "My students: homework/quiz/photo pings from the owner's own lessons (subject no teacher covers) go to the MINE bot/chat; other teachers' lessons, unknown lessons, new students and payments unchanged; off until set up",
+      "status": "active",
+      "owner": "integration",
+      "cmd": [
+        "node",
+        "tests/test_my_students_updates.js"
+      ]
+    },
+    {
       "id": "R-DASH-WRITTEN-1",
       "title": "Dashboards show written answers with marks + teacher's note (no empty Correct answer), full marks = correct, partial = to review, pending is not a mistake",
       "status": "active",
