@@ -102,13 +102,13 @@ t('row: text rendered, contact log item is a custom quiz-marks ref', /7 من 10/
 r = as(W.T, { action: 'admin_fu2_tq_queue', quiz: QM, template: TPL });
 t('a double tap does not queue twice', r.ok && r.queued === 0 && /already/.test((r.skipped[0] || {}).reason || ''), J(r));
 r = as(W.T, { action: 'admin_fu2_tq_queue', quiz: QM, template: TPL, audience: 'students' });
-t('audience students: one more row, to the student\'s own number', r.ok && r.queued === 1 && outbox()[1].to === '20' + S1PHONE.slice(1), J(r) + J(outbox()[1]));
-t('bad audience / send_to refused', /audience/.test(as(W.T, { action: 'admin_fu2_tq_queue', quiz: QM, template: TPL, audience: 'x' }).error || '') &&
-  /send_to/.test(as(W.T, { action: 'admin_fu2_tq_queue', quiz: QM, template: TPL, send_to: 'everyone' }).error || ''));
-r = as(W.owner, { action: 'admin_fu2_tq_queue', quiz: QP, template: 'Hi {name}', audience: 'students', send_to: 'test' });
-t('owner may queue any quiz; teacher_id = owner', r.ok && r.queued === 1 && outbox()[2].teacher_id === 'owner', J(r));
+t('owner decision: parents only; audience students refused, nothing queued', /parents/.test(r.error || '') && outbox().length === 1, J(r));
+t('bad send_to refused', /send_to/.test(as(W.T, { action: 'admin_fu2_tq_queue', quiz: QM, template: TPL, send_to: 'everyone' }).error || ''));
+r = as(W.owner, { action: 'admin_fu2_tq_queue', quiz: QP, template: 'Hi {name}', send_to: 'test' });
+t('owner may queue any quiz; teacher_id = owner', r.ok && r.queued === 1 && outbox()[1].teacher_id === 'owner', J(r));
 r = as(B, { action: 'admin_fu2_tq_queue', quiz: QP, template: 'Hi {name}' });
-t('teacher B queues their own student\'s parent; teacher_id = teacher B', r.ok && r.queued === 1 && outbox()[3].teacher_id === C._phoneKey(BPHONE), J(r));
+t('teacher B on the same quiz: the same parent is not messaged twice', r.ok && r.queued === 0 && /already/.test((r.skipped[0] || {}).reason || ''), J(r));
+t('teacher B\'s rows would carry teacher B\'s id', C.fu2_tq_teacherId_({ kind: 'teacher', id: BPHONE }) === C._phoneKey(BPHONE));
 
 // ---------------------------------------------------------------- routing: sent only from the teacher's own number
 const tok = C.fu2_wa_setupDevice('ezz-main,adam-01');
@@ -120,7 +120,7 @@ t('test mode: the owner\'s quiz_marks row goes to WA_TEST_TO', c.items[0] && c.i
 setStudent(api, TPHONE, { wa_session: 'adam-01' });
 t('teacher A now shows a WhatsApp number', as(W.T, list).wa.ready === true);
 c = claim();
-t('after wa_session: teacher A\'s rows go out on adam-01, to the test number; teacher B\'s still wait', c.ok && c.items.length === 2 &&
-  c.items.every(x => x.session === 'adam-01' && x.to === '201099999999') && outbox()[3].status === 'queued', J(c));
+t('after wa_session: teacher A\'s row goes out on adam-01, to the test number', c.ok && c.items.length === 1 &&
+  c.items.every(x => x.session === 'adam-01' && x.to === '201099999999'), J(c));
 
 console.log('\n' + passes + ' passed, ' + fails + ' failed'); process.exit(fails ? 1 : 0);

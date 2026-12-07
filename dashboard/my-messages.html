@@ -182,8 +182,7 @@
     var bSend = el("button", { type: "button", class: "m-btn", text: "ابعت على واتساب", disabled: S.wa && S.wa.mode === "off", on: { click: function () { send(false, out, [bPrev, bSend]); } } });
     root.appendChild(el("div", { class: "m-card" }, [
       el("h2", { text: "٣. الرسالة" }),
-      el("div", { class: "m-row" }, [radio("aud", "parents", S.audience, "لولي الأمر", function (v) { S.audience = v; render(); }),
-        radio("aud", "students", S.audience, "للطالب نفسه", function (v) { S.audience = v; render(); })]),
+      el("p", { class: "m-note", text: "الرسالة بتروح لولي الأمر على رقمه المسجل." }),
       chips, ta,
       el("div", { class: "m-row" }, [radio("to", "test", S.sendTo, "تجربة الأول (لرقم التجربة)", function (v) { S.sendTo = v; }),
         radio("to", "parents", S.sendTo, "للناس فعلاً", function (v) { S.sendTo = v; })]),

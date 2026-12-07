@@ -20,8 +20,8 @@
 // Actions (routed by FollowupRouter.gs, admin_fu2_* prefix):
 //   admin_fu2_tq_quizzes  {}                                        -> {quizzes:[{id,title,subject,lesson,takers,last_date}], wa:{mode,ready}}
 //   admin_fu2_tq_marks    {quiz}                                    -> {quiz, rows:[{student_key,name,mark,out_of,percent,date,has_parent,has_phone}]}
-//   admin_fu2_tq_queue    {quiz, template, audience, send_to, students?, dry_run?}
-//                         audience "parents" (default) | "students"; send_to "test" (default) | "parents"
+//   admin_fu2_tq_queue    {quiz, template, send_to, students?, dry_run?}
+//                         always to the PARENT on record (owner decision 2026-12-07); send_to "test" (default) | "parents"
 //                         dry_run -> {preview:[{name,text}], skipped}; else -> the outbox answer {mode, queued, skipped}
 // =====================================================================================
 
@@ -146,7 +146,7 @@ function fu2_tq_queue_(payload) {
   if (!template) throw new Error("Write the message first.");
   if (template.length > FU2_TQ_TEMPLATE_MAX) throw new Error("The message is too long (" + FU2_TQ_TEMPLATE_MAX + " characters at most).");
   var audience = String(payload.audience || "parents").trim().toLowerCase();
-  if (audience !== "parents" && audience !== "students") throw new Error('audience must be "parents" or "students".');
+  if (audience !== "parents") throw new Error("Quiz marks go to the parents only.");   // owner decision 2026-12-07, same as the follow-ups
   var sendTo = String(payload.send_to || "test").trim().toLowerCase();
   if (sendTo !== "test" && sendTo !== "parents") throw new Error('send_to must be "test" or "parents".');
 
