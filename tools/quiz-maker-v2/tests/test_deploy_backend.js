@@ -26,7 +26,7 @@ const cmp = D.compare({ a: '1', b: '2' }, { a: '1', c: '3' });
 check('compare: names only on one side are reported', cmp.onlyA.join() === 'b' && cmp.onlyB.join() === 'c' && !cmp.equal);
 
 const realCfg = D.loadConfig();
-check('the real deploy.json loads (9 repo files + one generated Version)', realCfg.files.filter(f => f.repo).length === 9 && realCfg.files.some(f => f.generated === 'version'));
+check('the real deploy.json loads (one entry per .gs file + one generated Version)', realCfg.files.filter(f => f.repo).length === fs.readdirSync(path.join(__dirname, '..', 'apps_script')).filter(n => /\.gs$/.test(n)).length && realCfg.files.some(f => f.generated === 'version'));
 const rf = D.checkRepoFiles(realCfg);
 check('deploy.json lists exactly the .gs files in apps_script/', rf.ok, JSON.stringify(rf));
 check('the web-app deployment id in deploy.json is the endpoint the site calls',

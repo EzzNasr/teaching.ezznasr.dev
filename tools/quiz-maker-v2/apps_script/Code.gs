@@ -1564,6 +1564,9 @@ function doPost(e) {
       case "request_access":
         return _json(handleRequestAccess(payload));
 
+      case "payment_notice":                                                 // PaymentIntake.gs: forwarded Vodafone Cash SMS (per-phone key)
+        return _json(pi_handleNotice_(payload));
+
       case "admin_list_payments":
         return _json(_p2Post("p4_filter", handleAdminListPayments(payload), payload));
 
@@ -2900,6 +2903,7 @@ function handleRequestAccess(payload) {
   var res = _withLock(function () {
     var sheet = _sheetByName(ss, "Payments", PAYMENT_HEADERS);
     _ensureColumns(sheet, PAYMENT_HEADERS);
+    if (typeof pi_ensurePayCols_ === "function") pi_ensurePayCols_(sheet);   // PaymentIntake.gs: pay_txn_id column
     var pending = 0, dup = null;
     if (sheet.getLastRow() >= 2) {
       var c = _needCols(sheet, "Payments", PAYMENT_HEADERS);
@@ -2918,6 +2922,7 @@ function handleRequestAccess(payload) {
       payment_id: id, phone: phone, name: String(found.display_name == null ? "" : found.display_name),
       scope: lesson, reference: reference, note: note, status: "pending",
       created_at: _fmt(new Date(), TZ, true), decided_at: "",
+      pay_txn_id: typeof pi_cleanTxnRef_ === "function" ? pi_cleanTxnRef_(payload.txn_id) : "",
     });
     // Revenue.gs: write today's lesson price into the row's "amount" column (best effort, never blocks).
     if (typeof rev_stampLessonPrice_ === "function") rev_stampLessonPrice_(sheet, id);
@@ -2927,6 +2932,8 @@ function handleRequestAccess(payload) {
     var lessonPrice = typeof rev_lessonPrice_ === "function" ? rev_lessonPrice_() : null;
     _notifyAdmin("\ud83d\udcb3 <b>Payment request</b>\n\n\ud83d\udc64 " + _esc(found.display_name) + "\n\ud83d\udcf1 " + _esc(phone) +
       "\n\ud83d\udcd8 " + _esc(_prettyLesson(lesson)) + _paymentInfoLines({ scope: lesson, amount: lessonPrice }) + "\n\ud83e\uddfe Ref: " + _esc(reference), res.payment_id);
+    var auto = typeof pi_onNewRequest_ === "function" ? pi_onNewRequest_(res.payment_id) : null;   // PaymentIntake.gs: is the SMS already here?
+    if (auto && auto.result === "approved") res.auto_approved = true;
   }
   return res;
 }
@@ -3212,6 +3219,7 @@ function handleRequestSubscription(payload) {
 
     var sheet = _sheetByName(ss, "Payments", PAYMENT_HEADERS);
     _ensureColumns(sheet, PAYMENT_HEADERS);
+    if (typeof pi_ensurePayCols_ === "function") pi_ensurePayCols_(sheet);   // PaymentIntake.gs: pay_txn_id column
     var pendingSubs = 0, dup = null;
     if (sheet.getLastRow() >= 2) {
       var c = _needCols(sheet, "Payments", PAYMENT_HEADERS);
@@ -3232,12 +3240,15 @@ function handleRequestSubscription(payload) {
       payment_id: id, phone: phone, name: String(found.display_name == null ? "" : found.display_name),
       scope: scope, reference: reference, note: note, status: "pending",
       created_at: _fmt(new Date(), TZ, true), decided_at: "",
+      pay_txn_id: typeof pi_cleanTxnRef_ === "function" ? pi_cleanTxnRef_(payload.txn_id) : "",
     });
     return { ok: true, status: "pending", payment_id: id, scope: scope, note: note, price: price };
   });
   if (res && res.ok && res.status === "pending" && !res.duplicate) {
     _notifyAdmin("\ud83d\udd14 <b>Subscription request</b>\n\n\ud83d\udc64 " + _esc(found.display_name) + "\n\ud83d\udcf1 " + _esc(phone) +
       _paymentInfoLines(res) + "\n\ud83e\uddfe Ref: " + _esc(reference), res.payment_id);
+    var auto = typeof pi_onNewRequest_ === "function" ? pi_onNewRequest_(res.payment_id) : null;   // PaymentIntake.gs: is the SMS already here?
+    if (auto && auto.result === "approved") res.auto_approved = true;
   }
   return res;
 }

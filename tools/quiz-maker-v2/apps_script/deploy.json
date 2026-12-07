@@ -12,6 +12,7 @@
     { "repo": "FollowupWhatsApp.gs", "live": "FollowupWhatsApp" },
     { "repo": "Revenue.gs", "live": "Revenue.gs" },
     { "repo": "Packages.gs", "live": "Packages" },
+    { "repo": "PaymentIntake.gs", "live": "PaymentIntake" },
     { "generated": "version", "live": "Version" }
   ]
 }

@@ -1753,6 +1753,16 @@
       ]
     },
     {
+      "id": "R-PAYIN-1",
+      "title": "Payment intake: real Vodafone/Orange/InstaPay SMS parsed, PayTxns ledger (one row per txn), balance chain per wallet, two-way matching (exactly one fit), shadow/on/off, wrong amount never approved, approval only via handleAdminDecidePayment, daily summary",
+      "status": "active",
+      "owner": "integration",
+      "cmd": [
+        "node",
+        "tests/test_payment_intake.js"
+      ]
+    },
+    {
       "id": "R-PAYBOT-1",
       "title": "Per-subject payment bots: payment pings and Approve/Reject taps use the subject bot, webhook URL is always the live /exec with tg secret and bot=<subject>, main bot unchanged",
       "status": "active",

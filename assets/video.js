@@ -829,6 +829,18 @@
         });
         var send = el("button", { class: "vp-btn", type: "button" }, ["\u0627\u0634\u062A\u0631\u0643"]);
 
+        // Optional: the transaction ID from the receipt SMS, so the payment can be matched (and approved) automatically.
+        var txnInput = el("input", {
+          class: "vp-input vp-txn",
+          type: "text",
+          dir: "ltr",
+          maxlength: "40",
+          inputmode: "numeric",
+          autocomplete: "off",
+          placeholder: "رقم العملية من رسالة الإيصال (اختياري)",
+          "aria-label": "رقم العملية من رسالة الإيصال (اختياري)",
+        });
+
         function submit() {
           var ref = input.value.trim();
           if (!ref) {
@@ -849,9 +861,10 @@
             session_token: s.session_token,
             lesson: info.lesson,
             reference: ref,
+            txn_id: txnInput.value.trim(),
           }).then(
             function (r) {
-              if (r.status === "active") load();
+              if (r.status === "active" || r.auto_approved) load();
               else showPending(data);
             },
             function (err) {
@@ -871,6 +884,7 @@
         box.appendChild(el("p", { class: "vp-text" }, [intro]));
         payBlock(box, data, true);
         box.appendChild(el("div", { class: "vp-form" }, [input, send]));
+        box.appendChild(el("div", { class: "vp-form" }, [txnInput]));
         box.appendChild(el("p", { class: "vp-hint" }, ["\u0631\u0642\u0645 \u0627\u0644\u0639\u0645\u0644\u064A\u0629\u060C \u0623\u0648 \u0631\u0642\u0645 \u0627\u0644\u0647\u0627\u062A\u0641 \u0627\u0644\u0630\u064A \u062D\u0648\u0651\u0644\u062A \u0645\u0646\u0647."]));
       });
     }

@@ -340,6 +340,17 @@
         placeholder: "رقم التحويل",
         "aria-label": "رقم التحويل",
       });
+      // Optional: the transaction ID from the receipt SMS, so the payment can be matched (and approved) automatically.
+      var txnInput = el("input", {
+        class: "sp-input sp-txn",
+        type: "text",
+        dir: "ltr",
+        maxlength: "40",
+        inputmode: "numeric",
+        autocomplete: "off",
+        placeholder: "رقم العملية من رسالة الإيصال (اختياري)",
+        "aria-label": "رقم العملية من رسالة الإيصال (اختياري)",
+      });
       var send = el("button", { class: "sp-btn", type: "button" }, ["اشترك"]);
       var back_btn = el("button", { class: "sp-btn sp-ghost", type: "button" }, ["\u2190 رجوع"]);
       var status = el("p", { class: "sp-status", role: "status", "aria-live": "polite" });
@@ -372,6 +383,7 @@
           item_type: item.item_type,
           reference: ref,
         };
+        if (txnInput.value.trim()) payload.txn_id = txnInput.value.trim();
         payload.seen_price = item.price; // only so the server can say "the price changed"; the real price is its own
         if (item.item_type === "chapter") payload.chapter = item.chapter;
         else if (item.item_type === "package") payload.package = item.package;
@@ -397,6 +409,7 @@
 
       back.appendChild(pay);
       back.appendChild(el("div", { class: "sp-row" }, [input, send, back_btn]));
+      back.appendChild(el("div", { class: "sp-row" }, [txnInput]));
       back.appendChild(status);
       return back;
     }

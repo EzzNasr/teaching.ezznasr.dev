@@ -1,0 +1,166 @@
+// Payment intake (PaymentIntake.gs, module A of docs/plans/auto-approval-and-wa-senders.md). node tests/test_payment_intake.js
+// Parser on the owner's real SMS wordings (names, numbers and IDs blanked/changed), the payment_notice endpoint,
+// the ledger, the balance chain, two-way matching, shadow/on/off, InstaPay opt-in, the daily summary.
+const path = require('path'), crypto = require('crypto');
+const { load } = require('./harness');
+const DIR = path.join(__dirname, '..', 'apps_script');
+let pass = 0, fail = 0;
+const t = (n, ok, d) => { ok ? pass++ : fail++; console.log((ok ? 'PASS ' : 'FAIL ') + n + (ok ? '' : '  -> ' + JSON.stringify(d))); };
+const H = s => crypto.createHash('sha256').update(s).digest('hex');
+
+const KEY = 'iphone-key-0123456789abcdef';
+const env = load([path.join(DIR, 'Code.gs'), path.join(DIR, 'Revenue.gs'), path.join(DIR, 'PaymentIntake.gs')],
+  { props: { PAYMENT_SOURCE_KEYS: 'iphone:' + KEY + ',old:retired-key-but-still-long', REV_LESSON_PRICE_EGP: '100' } });
+const { ctx, post, getSS, props } = env;
+const msgs = [];
+ctx._notifyAdmin = (text, pid) => { msgs.push({ text: String(text), pid }); };
+const lastMsg = () => (msgs[msgs.length - 1] || { text: '' });
+
+// ---- 1. parser, on the real wordings (blanked) --------------------------------------------------------
+const SMS = {
+  vfIn: (amt, from, bal, id) => `تم استلام مبلغ ${amt} جنيه من رقم ${from} المسجل بإسم Student Parent على رقم محفظتك  01000000999.\nرصيدك الحالي: ${bal} جنيه\nتاريخ العملية: 12:12 26-11-30\nرقم العملية: ${id}\nتابع كل مصروفاتك من تاريخ المعاملات على أبلكيشن أنا فودافون http://vf.eg/vfcash`,
+  vfOut: `450  L.E were successfully transferred to 01200000001 the transfer fee is 2.25 LE, your current Vodafone Cash balance is 28.65 L.E.\nTransaction date: 26-12-06 16:49\nTransaction ID: 026500000001\nTransfer money to any wallet and get a chance to win an E-Shop voucher up to 1000 EGP! You will also get cashback up to 100 EGP.http://vf.eg/vfcash?id=money_transfer`,
+  orIn: `تم استلام مبلغ 300.00 جنيه من منى اسم الطالب-01277000002، رصيدك الحالي 465.92 جنية، رقم المعاملة 25000300000061.\n\nعرض مايتفوتش!\nوفّر 540 جنيه على اشتراك Yango Play\nادفع دلوقتي باورنچ كاش\nhttps://myo.orange.eg/YANGO\n\nلأي استفسار كلم 7770`,
+  orOut: `Successful money transfer of EGP 450.00 to 01200000001, transfer fee EGP 0.00, your current balance is EGP 15.92, transaction ID 25000300000043.\n\nAn offer you cant miss!\nSave EGP 540 on your Yango Play subscription\nGet 65% off a 6-month subscription for only EGP 300 instead of EGP 840\nPay now with Orange Cash\nFor any inquiries, call 7770`,
+  ipIn: (amt, ref) => `تم إضافة تحويل لحظي لحسابكم رقم xxx0000 بمبلغ ${amt} جم من STUDENT PARENT NAME رقم مرجعي ${ref} يوم 2026-12-05 الساعه 12:05 للمزيد اتصل علي 19888`,
+  ipOut: `تم تنفيذ تحويل لحظي من حسابكم رقم xxx0000 بمبلغ 100 جم إلى B*** E* Z** رقم مرجعي 415900000026 يوم 2026-12-04 الساعه 19:00 للمزيد اتصل ب 19888`,
+};
+let p = ctx.pi_parseSms_(SMS.vfIn(500, '01002000001', '550.90', '026336000050'));
+t('VF in: direction, wallet, amount, sender, txn, balance', p.ok && p.direction === 'in' && p.wallet === 'vf' && p.amount === 500 && p.from_phone === '01002000001' && p.txn_id === '026336000050' && p.balance === 550.9, p);
+p = ctx.pi_parseSms_(SMS.vfOut);
+t('VF out: amount is 450 (not the 2.25 fee, not the 1000 EGP promo), balance 28.65', p.ok && p.direction === 'out' && p.wallet === 'vf' && p.amount === 450 && p.balance === 28.65 && p.txn_id === '026500000001' && p.from_phone === '', p);
+p = ctx.pi_parseSms_(SMS.orIn);
+t('Orange in: sender after the name, جنية spelling, txn', p.ok && p.direction === 'in' && p.wallet === 'orange' && p.amount === 300 && p.from_phone === '01277000002' && p.balance === 465.92 && p.txn_id === '25000300000061', p);
+p = ctx.pi_parseSms_(SMS.orOut);
+t('Orange out: amount 450, balance 15.92 (promo prices ignored)', p.ok && p.direction === 'out' && p.wallet === 'orange' && p.amount === 450 && p.balance === 15.92, p);
+p = ctx.pi_parseSms_(SMS.ipIn(75, '480200000519'));
+t('InstaPay in: reference number, no balance, no phone', p.ok && p.direction === 'in' && p.wallet === 'instapay' && p.amount === 75 && p.txn_id === '480200000519' && p.balance === null && p.from_phone === '', p);
+p = ctx.pi_parseSms_(SMS.ipOut);
+t('InstaPay out', p.ok && p.direction === 'out' && p.amount === 100, p);
+t('unknown wording -> not read', !ctx.pi_parseSms_('Your bundle was renewed').ok);
+t('Arabic-Indic digits are read', ctx.pi_parseSms_('تم استلام مبلغ ١٠٠ جنيه من رقم ٠١٠١٢٣٤٥٦٧٨ رقم العملية ١٢٣٤٥٦٧٨').amount === 100);
+t('pi_selfTest passes', ctx.pi_selfTest() === 'ok');
+
+// ---- helpers for the endpoint ---------------------------------------------------------------------------
+const tab = n => getSS('STU').getSheetByName(n);
+const col = (sh, name) => { for (let c = 1; c <= 30; c++) if (sh.get(1, c) === name) return c; return 0; };
+const rowsOf = n => { const sh = tab(n); const out = []; if (!sh) return out; for (let r = 2; r <= sh.getLastRow(); r++) { const o = { _r: r }; for (let c = 1; c <= sh.getLastColumn(); c++) o[sh.get(1, c)] = sh.get(r, c); out.push(o); } return out; };
+const txn = id => rowsOf('PayTxns').find(r => String(r.txn_id) === id) || {};
+const pay = id => rowsOf('Payments').find(r => r.payment_id === id) || {};
+const notice = (text, key = KEY) => post({ action: 'payment_notice', source_key: key, text, received_at: '2026-12-07 10:00' });
+let n = 2;
+const student = name => { const phone = '0100000' + String(1000 + n++).slice(-4); const r = post({ action: 'register_student', phone, password_hash: H(name), display_name: name, year: 'Senior 1', parent_phone: '01100000009' }); return { student_id: r.student_id, session_token: r.session_token, phone }; };
+let L = 0;
+const ask = (s, reference, extra) => post(Object.assign({ action: 'request_access', lesson: 'programming/other/lesson-' + (++L), reference }, { student_id: s.student_id, session_token: s.session_token }, extra || {}));
+
+// ---- 2. endpoint basics -----------------------------------------------------------------------------------
+t('wrong key refused', notice(SMS.vfOut, 'nope-nope-nope-nope-nope').ok === false);
+t('missing key refused', post({ action: 'payment_notice', text: SMS.vfOut }).ok === false);
+let r = notice(SMS.vfOut);
+t('money-out SMS logged as ignored, chain start (first balance)', r.ok && r.status === 'ignored' && r.chain === 'start' && txn('026500000001').wallet === 'vf', r);
+t('default mode is shadow', r.mode === 'shadow', r);
+t('repeat of the same SMS -> duplicate, one ledger row', notice(SMS.vfOut).duplicate === true && rowsOf('PayTxns').length === 1);
+
+// ---- 3. shadow: would approve, does not approve ---------------------------------------------------------
+const A = student('Sara');
+const ra = ask(A, '01012345678');
+t('request stored with the lesson price 100', ra.ok && String(pay(ra.payment_id).amount) === '100', [ra, pay(ra.payment_id)]);
+msgs.length = 0;
+r = notice(SMS.vfIn(100, '01012345678', '128.65', '000000000101'));
+t('shadow: SMS in, chain ok, match reported as "shadow"', r.ok && r.chain === 'ok' && r.match === 'shadow' && r.payment_id === ra.payment_id, r);
+t('shadow: payment still pending, txn still unused', pay(ra.payment_id).status === 'pending' && txn('000000000101').status === 'unused');
+t('shadow: owner told "Would auto-approve" with that payment\'s buttons', /Would auto-approve/.test(lastMsg().text) && lastMsg().pid === ra.payment_id, lastMsg());
+
+// ---- 4. on: SMS after the request (typed transaction ID field) ----------------------------------------
+props.AUTO_APPROVE = 'on';
+const B = student('Omar');
+const rb = ask(B, 'paid by wallet', { txn_id: ' 0000-0000-0202 ' });
+t('typed txn ID stored cleaned in pay_txn_id', pay(rb.payment_id).pay_txn_id === '000000000202', pay(rb.payment_id));
+t('no SMS yet -> request stays pending', pay(rb.payment_id).status === 'pending' && !rb.auto_approved);
+msgs.length = 0;
+r = notice(SMS.vfIn(100, '01099999999', '228.65', '000000000202'));
+t('on: matched by transaction ID -> approved', r.match === 'approved' && pay(rb.payment_id).status === 'approved', [r, pay(rb.payment_id)]);
+t('on: txn marked used with the payment id', txn('000000000202').status === 'used' && txn('000000000202').payment_id === rb.payment_id);
+t('on: access granted through the normal path (Entitlements, source payment:<id>)', rowsOf('Entitlements').some(e => e.source === 'payment:' + rb.payment_id && e.phone === B.phone));
+t('on: owner told "Auto-approved"', /Auto-approved/.test(lastMsg().text));
+
+// ---- 5. on: request after the SMS (paid-from number in reference) ---------------------------------------
+r = notice(SMS.vfIn(100, '01055555555', '328.65', '000000000303'));
+t('SMS with no request -> "none", owner told', r.match === 'none' && /no request matches yet/.test(lastMsg().text), r);
+const D = student('Layla');
+const rd = ask(D, '+20 1055555555'.replace(/ /g, ''));
+t('request finds the waiting SMS -> auto_approved', rd.auto_approved === true && pay(rd.payment_id).status === 'approved' && txn('000000000303').status === 'used', [rd, pay(rd.payment_id)]);
+
+// ---- 6. wrong amount is never approved -------------------------------------------------------------------
+r = notice(SMS.vfIn(80, '01066666666', '408.65', '000000000404'));
+const E = student('Nour');
+msgs.length = 0;
+const re = ask(E, '01066666666');
+t('wrong amount: not approved', !re.auto_approved && pay(re.payment_id).status === 'pending' && txn('000000000404').status === 'unused');
+t('wrong amount: owner told WRONG AMOUNT on that payment', msgs.some(m => /WRONG AMOUNT/.test(m.text) && m.pid === re.payment_id), msgs);
+
+// ---- 7. balance chain break -> manual ------------------------------------------------------------------
+const F = student('Hana');
+const rf = ask(F, '01077777777');
+msgs.length = 0;
+r = notice(SMS.vfIn(100, '01077777777', '9999.00', '000000000505'));
+t('chain break: not approved, "manual_check"', r.chain === 'break' && r.match === 'manual_check' && pay(rf.payment_id).status === 'pending', r);
+t('chain break: owner asked to check, with buttons', /check it/.test(lastMsg().text) && /Balance check failed/.test(lastMsg().text) && lastMsg().pid === rf.payment_id, lastMsg());
+r = notice(SMS.vfIn(50, '01000000777', '10049.00', '000000000506'));
+t('chain continues from the new balance after a break', r.chain === 'ok', r);
+
+// ---- 8. two requests fit one SMS -> nothing automatic ---------------------------------------------------
+const G = student('Ali'), G2 = student('Mona');
+const rg = ask(G, '01088888888'), rg2 = ask(G2, '01088888888');
+msgs.length = 0;
+r = notice(SMS.vfIn(100, '01088888888', '10149.00', '000000000606'));
+t('two candidates: "several", none approved', r.match === 'several' && pay(rg.payment_id).status === 'pending' && pay(rg2.payment_id).status === 'pending', r);
+t('two candidates: owner told', /more than one request/.test(lastMsg().text));
+
+// ---- 9. first SMS of another wallet (Orange) = chain start = manual -------------------------------------
+const O = student('Tamer');
+const ro = ask(O, '01277000002', {});
+props.REV_LESSON_PRICE_EGP = '100';
+r = notice(SMS.orIn.replace('300.00', '100.00'));
+t('Orange chain is separate from Vodafone: first Orange SMS = start -> manual', r.chain === 'start' && r.match === 'manual_check' && pay(ro.payment_id).status === 'pending', r);
+
+// ---- 10. InstaPay: manual by default, opt-in when the reference was typed --------------------------------
+const I = student('Yara');
+const ri = ask(I, '480200000519');
+r = notice(SMS.ipIn(100, '480200000519'));
+t('InstaPay default: no balance -> manual', r.chain === 'none' && r.match === 'manual_check' && pay(ri.payment_id).status === 'pending', r);
+props.AUTO_APPROVE_INSTAPAY = 'yes';
+const I2 = student('Karim');
+const ri2 = ask(I2, '480200000777');
+t('InstaPay opt-in: request with the exact reference finds the SMS', (notice(SMS.ipIn(100, '480200000777')).match === 'approved') && pay(ri2.payment_id).status === 'approved', pay(ri2.payment_id));
+
+// ---- 11. unread SMS, off mode ---------------------------------------------------------------------------
+msgs.length = 0;
+r = notice('Vodafone Cash: some new wording we have never seen');
+t('unread: logged as unread, owner told', r.status === 'unread' && /could not read/.test(lastMsg().text), r);
+props.AUTO_APPROVE = 'off';
+const Z = student('Ziad');
+const rz = ask(Z, '01044444444');
+msgs.length = 0;
+r = notice(SMS.vfIn(100, '01044444444', '10249.00', '000000000707'));
+t('off: SMS logged, no matching, no messages', r.ok && r.mode === 'off' && !r.match && msgs.length === 0 && pay(rz.payment_id).status === 'pending' && txn('000000000707').status === 'unused', [r, msgs]);
+
+// ---- 12. daily summary ----------------------------------------------------------------------------------
+props.AUTO_APPROVE = 'shadow';
+post({ action: 'admin_decide_payment', token: 'tok', payment_id: ra.payment_id, decision: 'approve' });   // owner approves Sara by hand
+const sh = tab('PayTxns'), pays = tab('Payments');
+rowsOf('PayTxns').forEach(x => sh.set(x._r, col(sh, 'logged_at'), '2026-01-01 10:00:00'));
+rowsOf('Payments').forEach(x => pays.set(x._r, col(pays, 'created_at'), '2026-01-01 10:00:00'));
+msgs.length = 0;
+const sum = ctx.pi_dailySummary();
+t('summary closes the shadow txn the owner approved by hand', txn('000000000101').status === 'used' && txn('000000000101').payment_id === ra.payment_id, txn('000000000101'));
+t('summary lists old SMS and old requests', sum.txns >= 3 && sum.requests >= 4 && /more than 24 h/.test(lastMsg().text) && /Requests with no SMS/.test(lastMsg().text), [sum, lastMsg().text.slice(0, 200)]);
+t('ignored / used / unread SMS are not listed', !/000000000202|026500000001/.test(lastMsg().text));
+
+// ---- 13. wiring -----------------------------------------------------------------------------------------
+const code = require('fs').readFileSync(path.join(DIR, 'Code.gs'), 'utf8');
+t('request_subscription calls the same hook', (code.match(/pi_onNewRequest_\(res\.payment_id\)/g) || []).length === 2);
+t('only one grant path: PaymentIntake approves via handleAdminDecidePayment', !/_grantRaw\(/.test(require('fs').readFileSync(path.join(DIR, 'PaymentIntake.gs'), 'utf8')));
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
