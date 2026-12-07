@@ -7,7 +7,7 @@ const pick = n => { const i = src.indexOf('function ' + n + '('); let d = 0, j =
 const sent = [];
 const ctx = vm.createContext({ console, sent });
 vm.runInContext([pick('_esc'), pick('_prettyLesson'), pick('_autoScoreLine'), pick('_writtenLine'), pick('_lessonWithTitle_'), pick('_notifyQuiz'),
-  'function _notifyAdmin(m){ sent.push(m); }'].join('\n'), ctx);
+  'function _notifyAdmin(m){ sent.push(m); }', 'function _tgSubjectOfPayload_(){ return ""; }'].join('\n'), ctx);
 let pass = 0, fail = 0; const t = (n, ok, d) => { ok ? pass++ : fail++; console.log((ok ? 'PASS ' : 'FAIL ') + n + (ok ? '' : '  -> ' + JSON.stringify(d))); };
 const P = 'programming/baccalaureate/grade-2-secondary/chapter-2-lesson-3-incident-response-and-risk-management';
 ctx._notifyQuiz({ name: 'Ali', lesson_path: P, quiz_title: 'Chapter 2 Lesson 3 | Incident Response and Risk Management', score: 8, total: 10 }, { ok: true });
