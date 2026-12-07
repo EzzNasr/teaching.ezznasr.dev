@@ -2190,7 +2190,18 @@ function handleAdminGetAll(payload) {
     students: studentRows,
     quiz_results: _sheetValuesAsObjects(_quizResultsSheet()),
     submissions: _sheetValuesAsObjects(_submissionsSheet()),
+    attribution: _adminAttributionForOwner_(payload),
   };
+}
+
+// The owner's main dashboard only: which teacher has which student, per subject. Teachers never get it
+// (they already see only their own students), so it is left out for them. Any error: left out, page as before.
+function _adminAttributionForOwner_(payload) {
+  try {
+    var ctx = typeof p4_ctxFor_ === "function" ? p4_ctxFor_(payload) : null;
+    if (!ctx || ctx.kind !== "owner") return undefined;
+    return p4_attribution_();
+  } catch (e) { return undefined; }
 }
 
 // Owner only (not on any assistant/teacher allow list). A label for counting:
@@ -9109,6 +9120,59 @@ function p4_linkedSet_(ctx) {
   }
   c.set = set;
   return set;
+}
+
+// Who teaches whom, for the owner's main dashboard. Same rules as p4_linkedSet_, each sheet read once:
+// a row for a lesson in subject X (entitlement, quiz access, quiz result, submission, payment) gives the student X;
+// a member of a group a teacher owns is that teacher's. A teacher has a student who has any of the teacher's
+// subjects. The owner's subjects are the ones no teacher covers (admin rows skipped, as _tgTeacherSubjects_);
+// the owner has a student who has one of them, or who is nobody else's (no subject and no teacher's group).
+// -> { teachers: [{key:"owner", is_owner:true, name:"", subjects}, {key: phoneKey, name, subjects}],
+//      students: { phoneKey: { subjects: [...], teachers: ["owner", phoneKey, ...] } } }
+function p4_attribution_() {
+  var S = p4_readStudents_(), teachers = [], covered = {}, byId = {};
+  for (var i = 1; i < S.values.length; i++) {
+    if (p4_roleOf_(S, i) !== "teacher") continue;
+    if (S.c.is_admin && _isTruthyFlag(p4_cell_(S, i, "is_admin"))) continue;
+    var scope = p4_scopeOf_(S, i);
+    if (!scope.length) continue;
+    var id = p4_idOf_(S, i), key = _phoneKey(id);
+    if (!key || byId[p4_idKey_(id)]) continue;
+    var tc = { key: key, name: String(p4_cell_(S, i, "display_name") == null ? "" : p4_cell_(S, i, "display_name")).trim(), subjects: scope };
+    byId[p4_idKey_(id)] = tc; teachers.push(tc);
+    scope.forEach(function (x) { covered[x] = true; });
+  }
+  var mine = P4_SUBJECTS.filter(function (x) { return !covered[x]; });
+  var subj = {}, grp = {};
+  var addSubj = function (phone, lesson) {
+    var k = _phoneKey(phone), x = p4_subjectOf(String(lesson == null ? "" : lesson));
+    if (k && x) (subj[k] = subj[k] || {})[x] = true;
+  };
+  var ss = _ss(), ds = _dataSs();
+  p4_rows_(ss, "Entitlements").forEach(function (r) { addSubj(r.phone, r.scope); });
+  p4_rows_(ss, "QuizAccess").forEach(function (r) { addSubj(r.phone, r.lesson); });
+  p4_rows_(ds, "QuizResults").forEach(function (r) { addSubj(r.student_id, r.lesson); });
+  p4_rows_(ds, "Submissions").forEach(function (r) { addSubj(r.student_id, r.lesson); });
+  p4_rows_(ss, "Payments").forEach(function (r) { addSubj(r.phone, r.scope); });
+  var owners = {};   // read here, not through p4_ownersMap_, so the per-request ctx cache is left alone
+  p4_rows_(ss, "GroupOwners").forEach(function (r) { var gk = _groupKey(r.group); if (gk && !owners.hasOwnProperty(gk)) owners[gk] = p4_idKey_(r.owner_id); });
+  p4_rows_(ss, "Groups").forEach(function (r) {
+    var gk = _groupKey(r.group), k = _phoneKey(r.phone);
+    var tc = gk && k && owners.hasOwnProperty(gk) ? byId[owners[gk]] : null;
+    if (tc) (grp[k] = grp[k] || {})[tc.key] = true;
+  });
+  var out = {}, keys = {};
+  for (var j = 1; j < S.values.length; j++) { var sk = _phoneKey(S.values[j][S.c.phone - 1]); if (sk) keys[sk] = true; }
+  Object.keys(subj).concat(Object.keys(grp)).forEach(function (k) { keys[k] = true; });
+  Object.keys(keys).forEach(function (k) {
+    var has = subj[k] || {}, list = P4_SUBJECTS.filter(function (x) { return has[x]; }), who = [];
+    teachers.forEach(function (tc) {
+      if ((grp[k] && grp[k][tc.key]) || tc.subjects.some(function (x) { return has[x]; })) who.push(tc.key);
+    });
+    if (mine.some(function (x) { return has[x]; }) || !who.length) who.unshift("owner");
+    out[k] = { subjects: list, teachers: who };
+  });
+  return { teachers: [{ key: "owner", is_owner: true, name: "", subjects: mine }].concat(teachers), students: out };
 }
 
 // Array of phone keys (last 10 digits) linked to the caller. Used by S8 (stats) through typeof p4_linked_.

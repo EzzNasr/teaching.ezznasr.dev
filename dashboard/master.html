@@ -629,6 +629,10 @@ html[data-theme] .dash-loadbar-fill {
     animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition: none !important;
   }
 }
+/* Whose students / subject switch (owner only) */
+.ts-bars { display: flex; flex-direction: column; align-items: flex-start; }
+.ts-bars .dash-tabs { margin-bottom: 10px; }
+.ts-bars .ts-subjects { margin-bottom: 16px; }
 </style>
 <script src="/assets/theme.js" defer></script>
 </head>
@@ -1333,6 +1337,56 @@ html[data-theme] .dash-loadbar-fill {
     return "";
   }
 
+  // -- Who teaches whom (owner only) ------------------------------------------
+  // admin_get_all gives the owner an `attribution` (p4_attribution_ in Code.gs): per student, the subjects they
+  // have and the teachers who have them ("owner" = you: the subjects no teacher covers, plus anyone who is nobody
+  // else's). The teacher switch keeps only that teacher's students and only rows from that teacher's subjects, so
+  // your Senior 1 programming students and Mr. Adam's science students are never counted together. Teachers'
+  // own logins never get it (the server already gives them only their own), so for them nothing changes.
+  var TS_SUBJECTS = ["programming", "math", "science", "english"];
+  function tsSubjectOf(v) {
+    var seg = String(v == null ? "" : v).trim().toLowerCase().replace(/\\/g, "/").replace(/^\/+/, "").split("/")[0];
+    return TS_SUBJECTS.indexOf(seg) !== -1 ? seg : "";
+  }
+  // Same order as the backend's p4_subjectOf on the lesson; the row's own subject column only when the lesson says nothing.
+  function tsRowSubject(r) { return tsSubjectOf(r && r.lesson) || tsSubjectOf(r && r.subject); }
+  function tsTeacher(att, key) {
+    var list = (att && att.teachers) || [];
+    for (var i = 0; i < list.length; i++) if (list[i].key === key) return list[i];
+    return null;
+  }
+  function tsStudentInfo(att, phone) {
+    var k = phoneKey(phone);
+    return (att && att.students && att.students[k]) || { subjects: [], teachers: ["owner"] };
+  }
+  // key "" = everyone. A row whose lesson has no known subject is yours, as on the stats page.
+  function tsRowIn(att, key, r) {
+    var t = key ? tsTeacher(att, key) : null;
+    if (!t) return true;
+    var sub = tsRowSubject(r);
+    return sub ? t.subjects.indexOf(sub) !== -1 : !!t.is_owner;
+  }
+  function tsStudentIn(att, key, s) {
+    if (!key || !tsTeacher(att, key)) return true;
+    return tsStudentInfo(att, s && s.phone).teachers.indexOf(key) !== -1;
+  }
+  function tsStudentHasSubject(att, s, subject) {
+    if (!att || !subject || !s) return true;
+    return tsStudentInfo(att, s.phone).subjects.indexOf(subject) !== -1;
+  }
+  function tsLabel(t) { return t.is_owner ? "My students" : (t.name || "Teacher"); }
+  function tsTeacherNames(att, s) {
+    return tsStudentInfo(att, s && s.phone).teachers.map(function (k) { var t = tsTeacher(att, k); return t ? (t.is_owner ? "You" : (t.name || "Teacher")) : ""; }).filter(Boolean);
+  }
+  // Narrows the working lists to one teacher; everything below reads STATE.students / quizRows / subRows / catalog.
+  function tsApply(state) {
+    var att = state.attribution, key = state.teacher;
+    state.students = state.allStudents.filter(function (s) { return tsStudentIn(att, key, s); });
+    state.quizRows = state.allQuiz.filter(function (r) { return tsRowIn(att, key, r); });
+    state.subRows = state.allSubs.filter(function (r) { return tsRowIn(att, key, r); });
+    state.catalog = state.allCatalog.filter(function (c) { return tsRowIn(att, key, { subject: c.subject }); });
+  }
+
   // -- App state ------------------------------------------------------------
 
   var STATE = {
@@ -1348,6 +1402,9 @@ html[data-theme] .dash-loadbar-fill {
     filterYear: "",      // "" = all years | "Senior 1" | "Prep 3" | ... | NO_YEAR
     filterTrack: "",     // "" = all tracks/programmes (e.g. "baccalaureate")
     search: "",          // matched against lesson / quiz_title / question text
+    attribution: null,   // owner only: who teaches whom (see tsApply)
+    teacher: "",         // "" = everyone | "owner" = my students | a teacher's phone key
+    allStudents: [], allQuiz: [], allSubs: [], allCatalog: [],   // before the teacher switch
     activeTab: "sec-chapters", // which section tab is open below the filters
   };
 
@@ -1390,6 +1447,7 @@ html[data-theme] .dash-loadbar-fill {
   }
   function studentInScope(s) {
     var tab = STATE.filterYear;
+    if (!tsStudentHasSubject(STATE.attribution, s, STATE.filterSubject)) return false;
     if (tab.indexOf("st:") === 0) return statusOf(s) === tab.slice(3);
     return !statusOf(s) && yearMatches((s && s.year) || "");
   }
@@ -1493,6 +1551,45 @@ html[data-theme] .dash-loadbar-fill {
     }));
   }
 
+  // "My students · Mr. Adam · Everyone", then the subjects of whoever is picked. Owner only (needs the attribution).
+  function renderTeacherBar(onChange) {
+    var att = STATE.attribution;
+    if (!att || !att.teachers || att.teachers.length < 2) return null;
+    var tabs = att.teachers.map(function (t) { return [t.key, tsLabel(t), t.subjects]; }).concat([["", "Everyone", null]]);
+    var bar = el("div", { class: "dash-tabs ts-teachers", role: "tablist", "aria-label": "Whose students" }, tabs.map(function (t) {
+      var n = STATE.allStudents.filter(function (s) { return !statusOf(s) && tsStudentIn(att, t[0], s); }).length;
+      var btn = el("button", { class: "dash-tab" + (STATE.teacher === t[0] ? " is-active" : ""), type: "button", role: "tab",
+        "aria-selected": String(STATE.teacher === t[0]), title: t[2] ? (t[2].join(", ") || "no subject") : "all teachers" }, [
+        t[1] + (t[2] && t[2].length ? " \u00b7 " + t[2].join(", ") : ""), el("small", {}, [String(n)]),
+      ]);
+      btn.addEventListener("click", function () {
+        if (STATE.teacher === t[0]) return;
+        STATE.teacher = t[0];
+        STATE.filterPhone = "";
+        var mine = t[2] || TS_SUBJECTS;
+        if (STATE.filterSubject && mine.indexOf(STATE.filterSubject) === -1) STATE.filterSubject = "";
+        tsApply(STATE);
+        onChange();
+      });
+      return btn;
+    }));
+    var cur = tsTeacher(att, STATE.teacher);
+    var subjects = (cur ? cur.subjects : TS_SUBJECTS).slice();
+    var subTabs = [["", "All subjects"]].concat(subjects.map(function (x) { return [x, x.charAt(0).toUpperCase() + x.slice(1)]; }));
+    var subBar = el("div", { class: "dash-tabs ts-subjects", role: "tablist", "aria-label": "Subject" }, subTabs.map(function (t) {
+      var n = STATE.students.filter(function (s) { return !statusOf(s) && tsStudentHasSubject(att, s, t[0]); }).length;
+      var btn = el("button", { class: "dash-tab" + (STATE.filterSubject === t[0] ? " is-active" : ""), type: "button", role: "tab",
+        "aria-selected": String(STATE.filterSubject === t[0]) }, [t[1], el("small", {}, [String(n)])]);
+      btn.addEventListener("click", function () {
+        STATE.filterSubject = t[0];
+        if (STATE.filterPhone && !digitsInScope(STATE.filterPhone)) STATE.filterPhone = "";
+        onChange();
+      });
+      return btn;
+    }));
+    return el("div", { class: "ts-bars" }, [bar, subBar]);
+  }
+
   function renderDataNote() {
     var parts = [];
     if (STATE.dupQuiz) parts.push(STATE.dupQuiz + " duplicate quiz row" + (STATE.dupQuiz === 1 ? "" : "s"));
@@ -1526,7 +1623,7 @@ html[data-theme] .dash-loadbar-fill {
       if (s === STATE.filterSubject) opt.setAttribute("selected", "selected");
       subjectSelect.appendChild(opt);
     });
-    subjectSelect.addEventListener("change", function () { STATE.filterSubject = subjectSelect.value; onChange(); });
+    subjectSelect.addEventListener("change", function () { STATE.filterSubject = subjectSelect.value; (STATE.attribution ? onReset : onChange)(); });
 
     var tracks = distinctTracks();
     var trackSelect = el("select", { class: "dash-select" }, [el("option", { value: "" }, ["All tracks"])]);
@@ -1600,6 +1697,9 @@ html[data-theme] .dash-loadbar-fill {
           el("div", { class: "dash-row-sub" }, [maskPhone(r.phone) + (r.created_at ? " \u00b7 joined " + fmtWhen(r.created_at) : "")]),
         ]),
         el("div", { class: "dash-badge" }, [r.year || "No year"]),
+        STATE.attribution ? el("div", { class: "dash-badge ts-who", dir: "auto" }, [
+          (STATE.teacher ? "" : tsTeacherNames(STATE.attribution, r).join(" + ") + " \u00b7 ") +
+          (tsStudentInfo(STATE.attribution, r.phone).subjects.join(", ") || "no subject yet")]) : null,
         el("div", { class: "dash-badge" }, [r.quizzes + " quiz" + (r.quizzes === 1 ? "" : "zes")]),
         el("div", { class: "dash-score " + (r.avgPct === "\u2014" ? "is-mid" : "") }, [r.avgPct]),
         el("div", { class: "dash-badge" }, [r.submissions + " sub" + (r.submissions === 1 ? "" : "s")]),
@@ -1821,6 +1921,9 @@ html[data-theme] .dash-loadbar-fill {
           trail(["Phone " + (displayPhone(r.phone) || "\u2014"), "Parent " + (displayPhone(r.parent_phone) || "not on file"), r.created_at ? "Joined " + fmtWhen(r.created_at) : ""]),
         ]),
         el("div", { class: "dash-badge" }, [r.year || "No year"]),
+        STATE.attribution ? el("div", { class: "dash-badge ts-who", dir: "auto" }, [
+          (STATE.teacher ? "" : tsTeacherNames(STATE.attribution, r).join(" + ") + " \u00b7 ") +
+          (tsStudentInfo(STATE.attribution, r.phone).subjects.join(", ") || "no subject yet")]) : null,
         el("div", { class: "dash-badge" }, [r.quizzes + " quiz" + (r.quizzes === 1 ? "" : "zes")]),
         el("div", { class: "dash-score" }, [r.avgPct]),
         el("div", { class: "dash-badge" }, [r.submissions + " sub" + (r.submissions === 1 ? "" : "s")]),
@@ -1901,6 +2004,8 @@ html[data-theme] .dash-loadbar-fill {
     // (year tab, roster click, Clear filters) rebuilds from the top.
     function rerenderAll() {
       tabsSlot.innerHTML = "";
+      var who = renderTeacherBar(rerenderAll);
+      if (who) tabsSlot.appendChild(who);
       tabsSlot.appendChild(renderYearTabs(rerenderAll));
       statsSlot.innerHTML = "";
       statsSlot.appendChild(renderOverviewStats());
@@ -2009,20 +2114,23 @@ html[data-theme] .dash-loadbar-fill {
     ])
       .then(function (results) {
         var data = results[0];
-        STATE.students = data.students || [];
+        STATE.allStudents = data.students || [];
+        STATE.attribution = (data.attribution && data.attribution.teachers && data.attribution.students) ? data.attribution : null;
+        STATE.teacher = (STATE.attribution && STATE.attribution.teachers.length > 1) ? "owner" : "";
         var q = dedupeQuiz(data.quiz_results);
         var sb = dedupeSubs(data.submissions);
         var keepQ = q.rows.filter(function (r) { return !isExcluded(r.lesson); });
         var keepS = sb.rows.filter(function (r) { return !isExcluded(r.lesson); });
         STATE.excludedRows = (q.rows.length - keepQ.length) + (sb.rows.length - keepS.length);
-        STATE.quizRows = keepQ;
-        STATE.subRows = keepS;
+        STATE.allQuiz = keepQ;
+        STATE.allSubs = keepS;
         STATE.dupQuiz = q.dup;
         STATE.dupSubs = sb.dup;
         STATE.blankRows = q.blank + sb.blank;
-        STATE.catalog = results[1];
+        STATE.allCatalog = results[1];
         STATE.lessonPaths = results[2];
-        R.registerLessons(STATE.quizRows);
+        R.registerLessons(STATE.allQuiz);
+        tsApply(STATE);
         renderDashboard(session);
         addScopeBadge();
       })

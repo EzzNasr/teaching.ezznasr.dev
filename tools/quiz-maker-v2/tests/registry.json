@@ -2169,6 +2169,16 @@
         "node",
         "tests/test_no_filereader.js"
       ]
+    },
+    {
+      "id": "R-DASH-TEACHER-1",
+      "title": "Main dashboard: the owner's students apart from each teacher's (Mr. Adam), by subject; Senior 1 programming never counted under science or back; attribution only in the owner's admin_get_all",
+      "status": "active",
+      "owner": "dashboard-teacher-split-2026-12",
+      "cmd": [
+        "node",
+        "tests/test_dashboard_teacher_split.js"
+      ]
     }
   ]
 }
