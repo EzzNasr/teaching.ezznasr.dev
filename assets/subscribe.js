@@ -103,6 +103,8 @@
   // One tab per wallet; a tab opens a small MOCK receipt (fake values only, never a real
   // screenshot) with the transaction-number row highlighted, so the student knows what to copy
   // into the optional transaction-ID box. Same block in subscribe.js and video.js.
+  // Real app screenshots (edited: example amount, a made-up sender and transaction number), next to this script.
+  var PG_BASE = ((document.currentScript && document.currentScript.src) || "").replace(/[^/]*$/, "") + "pay-guide/";
   var PG_METHODS = [
     {
       id: "vf", label: "فودافون كاش", color: "#e60000", ltr: true,
@@ -113,13 +115,13 @@
     {
       id: "orange", label: "أورنج كاش", color: "#ff7900", ltr: true,
       where: "افتح تطبيق أورنج كاش ← المحفظة ← اضغط على العملية ← شاشة «Transaction Details». انسخ الرقم اللي جنب «Transaction ID» (14 رقم، بيبدأ بـ 2500).",
-      title: "Transaction Details",
+      title: "Transaction Details", img: "orange.jpg",
       rows: [["Amount", "150 EGP"], ["To", "01200000000"], ["Transaction ID", "25001234567890", 1], ["Date", "07/12/2026"]],
     },
     {
       id: "instapay", label: "إنستاباي", color: "#5b2a86", ltr: true,
       where: "بعد التحويل هتظهر شاشة «Approved Transaction» ← اضغط «More Details» ← انسخ الرقم اللي جنب «Reference» (12 رقم). موجود كمان في سجل المعاملات.",
-      title: "Approved Transaction · More Details",
+      title: "Approved Transaction · More Details", img: "instapay.jpg",
       rows: [["Amount", "150 EGP"], ["To", "name@instapay"], ["Reference", "123456789012", 1], ["Date", "07 Dec 2026"]],
     },
     {
@@ -155,7 +157,18 @@
       'html[data-theme="dark"] .pg-hit{background:rgba(255,196,0,.14)}' +
       ".pg-arrow{display:block;padding:5px 12px 8px;text-align:center;font-weight:800;font-size:12.5px;color:#b86e00;" +
       "font-family:'Cairo',var(--sans,system-ui,sans-serif)}" +
-      'html[data-theme="dark"] .pg-arrow{color:#ffc24d}';
+      'html[data-theme="dark"] .pg-arrow{color:#ffc24d}' +
+      ".pg-steps{display:flex;flex-direction:column;gap:14px;width:100%;box-sizing:border-box;text-align:right;direction:rtl;" +
+      "font-family:'Cairo',var(--sans,system-ui,sans-serif)}" +
+      ".pg-label{display:flex;flex-direction:column;gap:6px;margin:0;font-size:13px;font-weight:700;color:var(--ink,#10233f)}" +
+      ".pg-label input{width:100%;box-sizing:border-box;flex:none}" +
+      ".pg-num{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin-left:6px;border-radius:50%;" +
+      "background:var(--accent,#2f6fed);color:#fff;font-size:11.5px;font-weight:800;vertical-align:middle}" +
+      'html[data-theme="dark"] .pg-num{color:#0a1a32}' +
+      ".pg-steps .pg-go{align-self:stretch;margin-top:2px}" +
+      ".pg-ltr{unicode-bidi:isolate;font-weight:800;white-space:nowrap}" +
+      ".pg-shot{display:block;width:100%;max-width:290px;height:auto;margin:0 auto;border-radius:22px;" +
+      "border:1px solid var(--line,#d6e1ef);box-shadow:0 10px 28px rgba(16,35,63,.18)}";
     var style = el("style", { id: "pg-style" });
     style.appendChild(document.createTextNode(css));
     document.head.appendChild(style);
@@ -187,6 +200,30 @@
     return null;
   }
 
+  function pgNum(n) { return el("span", { class: "pg-num", "aria-hidden": "true" }, [String(n)]); }
+  // One labelled step: number, label text, then the input under it.
+  function pgField(n, text, input) { return el("label", { class: "pg-label" }, [el("span", {}, [pgNum(n), text]), input]); }
+
+  // The owner's payment text, easier to read: one sentence per line, wallet numbers and InstaPay
+  // addresses in bold and left-to-right (so "01275001758" and "name@instapay" never get scrambled).
+  function pgPayInfo(text) {
+    var out = [];
+    String(text || "").split(/\n|(?:\.\s+)/).forEach(function (line, i, all) {
+      line = line.trim();
+      if (!line) return;
+      if (out.length) out.push("\n");
+      var re = /(\+?\d[\d\s-]{8,}\d|[\w.\-]+@[\w.\-]+)/g, last = 0, m;
+      while ((m = re.exec(line))) {
+        if (m.index > last) out.push(line.slice(last, m.index));
+        out.push(el("b", { dir: "ltr", class: "pg-ltr" }, [m[0]]));
+        last = m.index + m[0].length;
+      }
+      if (last < line.length) out.push(line.slice(last));
+      if (i < all.length - 1 && !/[.:،؟!]$/.test(line)) out.push(".");
+    });
+    return out;
+  }
+
   // Returns { node, method() }. Tapping a tab opens its guide; tapping it again closes it.
   function payGuide(txnInput) {
     pgStyle();
@@ -206,12 +243,14 @@
         }
         panel.removeAttribute("hidden");
         panel.appendChild(el("p", { class: "pg-where" }, [m.where]));
-        if (m.rows) panel.appendChild(pgReceipt(m));      });
+        if (m.img && PG_BASE !== "pay-guide/") {
+          panel.appendChild(el("img", { class: "pg-shot", src: PG_BASE + m.img, alt: "مثال: مكان رقم العملية في " + m.label, loading: "lazy", width: "591", height: "1280" }));
+        } else if (m.rows) panel.appendChild(pgReceipt(m));      });
       return b;
     });
     buttons.forEach(function (b) { tabs.appendChild(b); });
     var node = el("div", { class: "pg", dir: "rtl" }, [
-      el("p", { class: "pg-q" }, ["دفعت إزاي؟ اختار عشان نوريك مكان رقم العملية"]),
+      el("p", { class: "pg-q" }, [pgNum(2), "دفعت إزاي؟ اختار عشان نوريك مكان رقم العملية"]),
       tabs,
       panel,
     ]);
@@ -449,7 +488,8 @@
     function buildBackFace(item) {
       var back = el("div", { class: "sp-face sp-face-back" });
       var due = item.item_type === "package" ? "المبلغ المطلوب: " + item.price + " جنيه\n" : "";
-      var pay = el("p", { class: "sp-pay-ar" }, [due + (item.pay_info || "")]);
+      pgStyle();
+      var pay = el("p", { class: "sp-pay-ar" }, pgPayInfo(due + (item.pay_info || "")));
       var input = el("input", {
         class: "sp-input",
         type: "text",
@@ -530,9 +570,13 @@
       });
 
       back.appendChild(pay);
-      back.appendChild(el("div", { class: "sp-row" }, [input, send, back_btn]));
-      back.appendChild(guide.node);
-      back.appendChild(el("div", { class: "sp-row" }, [txnInput]));
+      send.className += " pg-go";
+      back.appendChild(el("div", { class: "pg-steps" }, [
+        pgField(1, "رقم الموبايل اللي اتحوّلت منه الفلوس", input),
+        guide.node,
+        pgField(3, "رقم العملية من إيصال الدفع", txnInput),
+        el("div", { class: "sp-row" }, [send, back_btn]),
+      ]));
       back.appendChild(status);
       return back;
     }
