@@ -1124,6 +1124,54 @@
       "via": [],
       "filter": null,
       "fields": {}
+    },
+    {
+      "action": "payment_notice",
+      "rule": "O",
+      "needs": [],
+      "via": [],
+      "filter": null,
+      "fields": {}
+    },
+    {
+      "action": "admin_fu2_tq_quizzes",
+      "rule": "T",
+      "needs": [],
+      "via": [
+        "ses"
+      ],
+      "filter": null,
+      "fields": {}
+    },
+    {
+      "action": "admin_fu2_tq_marks",
+      "rule": "T",
+      "needs": [],
+      "via": [
+        "ses"
+      ],
+      "filter": null,
+      "fields": {}
+    },
+    {
+      "action": "admin_fu2_tq_queue",
+      "rule": "T",
+      "needs": [],
+      "via": [
+        "ses"
+      ],
+      "filter": null,
+      "fields": {}
+    },
+    {
+      "action": "admin_fu2_tq_template",
+      "rule": "T",
+      "needs": [],
+      "via": [
+        "ses"
+      ],
+      "filter": null,
+      "fields": {}
     }
   ]
 }
