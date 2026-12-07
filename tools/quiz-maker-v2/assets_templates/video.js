@@ -136,6 +136,7 @@
       'html[data-theme="dark"] .pg-num{color:#0a1a32}' +
       ".pg-steps .pg-go{align-self:stretch;margin-top:2px}" +
       ".pg-ltr{unicode-bidi:isolate;font-weight:800;white-space:nowrap}" +
+      ".pg-price{font-size:1.08em;font-weight:800}" +
       ".pg-shot{display:block;width:100%;max-width:290px;height:auto;margin:0 auto;border-radius:22px;" +
       "border:1px solid var(--line,#d6e1ef);box-shadow:0 10px 28px rgba(16,35,63,.18)}";
     var style = el("style", { id: "pg-style" });
@@ -177,10 +178,13 @@
   // addresses in bold and left-to-right (so "01275001758" and "name@instapay" never get scrambled).
   function pgPayInfo(text) {
     var out = [];
-    String(text || "").split(/\n|(?:\.\s+)/).forEach(function (line, i, all) {
+    // Each wallet ("... أو إنستاباي: ...") and the closing "بعد التحويل ..." also get their own line.
+    var t = String(text || "").replace(/\s+(أو)\s+/g, "\n$1 ").replace(/\s+(بعد التحويل)/g, "\n$1");
+    t.split(/\n|(?:\.\s+)/).forEach(function (line, i, all) {
       line = line.trim();
       if (!line) return;
       if (out.length) out.push("\n");
+      if (/^السعر/.test(line)) { out.push(el("b", { class: "pg-price" }, [line.replace(/[.]$/, "")])); return; }
       var re = /(\+?\d[\d\s-]{8,}\d|[\w.\-]+@[\w.\-]+)/g, last = 0, m;
       while ((m = re.exec(line))) {
         if (m.index > last) out.push(line.slice(last, m.index));
@@ -188,7 +192,6 @@
         last = m.index + m[0].length;
       }
       if (last < line.length) out.push(line.slice(last));
-      if (i < all.length - 1 && !/[.:،؟!]$/.test(line)) out.push(".");
     });
     return out;
   }
