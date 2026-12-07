@@ -268,7 +268,8 @@
       try { return decodeURIComponent(p); } catch (e) { return p; }
     });
     var last = parts.length ? parts[parts.length - 1] : "";
-    if (/\.html?$/i.test(last)) parts.pop();
+    // ".../lesson/quiz.html" and the clean address ".../lesson/quiz" are the same page: same key.
+    if (/\.html?$/i.test(last) || /^(quiz|assignment|index)$/i.test(last)) parts.pop();
     return parts.join("/");
   }
 

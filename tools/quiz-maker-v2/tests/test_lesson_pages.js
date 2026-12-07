@@ -26,7 +26,8 @@ for (const sub of ['programming', 'english', 'math'])
 
 const exists = rel => {   // rel: root-relative path without query/hash
   const p = path.join(root, decodeURIComponent(rel));
-  if (!fs.existsSync(p)) return false;
+  if (!fs.existsSync(p)) return !/\.[a-z0-9]+$/i.test(rel) && fs.existsSync(p + '.html');   // clean link: GitHub Pages serves page.html
+
   return fs.statSync(p).isDirectory() ? fs.existsSync(path.join(p, 'index.html')) : true;
 };
 const bad = [];
@@ -34,7 +35,7 @@ for (const dir of lessonDirs) {
   const key = path.relative(root, dir).split(path.sep).join('/'), slug = path.basename(dir);
   for (const file of ['index.html', 'quiz.html', 'assignment.html']) {
     const fp = path.join(dir, file); if (!fs.existsSync(fp)) continue;
-    const html = fs.readFileSync(fp, 'utf8'), id = key + '/' + file, own = SITE + '/' + key + '/' + (file === 'index.html' ? '' : file);
+    const html = fs.readFileSync(fp, 'utf8'), id = key + '/' + file, own = SITE + '/' + key + '/' + (file === 'index.html' ? '' : file.replace(/\.html$/, ''));   // clean URL
     const problems = [];
     const canon = /<link[^>]*rel="canonical"[^>]*href="([^"]*)"/.exec(html) || /<link[^>]*href="([^"]*)"[^>]*rel="canonical"/.exec(html);
     if (canon && canon[1] !== own) problems.push('canonical ' + canon[1]);

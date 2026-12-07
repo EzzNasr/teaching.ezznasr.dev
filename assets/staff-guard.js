@@ -179,7 +179,8 @@
     if (!root || !root.querySelectorAll || !role) return;
     Array.prototype.slice.call(root.querySelectorAll("a[href]")).forEach(function (a) {
       if (a.hasAttribute("data-home")) { a.setAttribute("href", homeOf(role)); return; }
-      var m = /^(?:\.\/|\/dashboard\/)?([a-z-]+)\.html(?:[?#].*)?$/.exec(a.getAttribute("href") || "");
+      // "revenue.html" and the clean "revenue" are the same page
+      var m = /^(?:\.\/|\/dashboard\/)?([a-z-]+)(?:\.html)?(?:[?#].*)?$/.exec(a.getAttribute("href") || "");
       if (!m || !PAGES[m[1]]) return;
       if (expand(PAGES[m[1]]).indexOf(role) === -1) { a.style.display = "none"; a.setAttribute("data-staff-hidden", "1"); }
     });

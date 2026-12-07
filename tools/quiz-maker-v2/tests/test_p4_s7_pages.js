@@ -407,7 +407,7 @@ function staticChecks() {
   ['dashboard/my-team.html'].forEach(f => t('static: ' + f + ' never writes innerHTML or html:', !/innerHTML\s*=|\bhtml:\s/.test(files[f])));
   const ds = asset('draft-store.js');
   t('static: draft-store.js uses sessionStorage and never localStorage', /sessionStorage/.test(ds) && !/localStorage/.test(ds.replace(/^\s*\/\*[\s\S]*?\*\//, '').replace(/\/\/.*$/gm, '').replace(/"[^"]*never localStorage[^"]*"/g, '')));
-  t('static: grading.html tells owner-only links apart (Team is data-owner-only, My team is data-teacher-only)', /<a href="team\.html" data-owner-only[ >]/.test(files['dashboard/grading.html']) && /<a href="my-team\.html" data-teacher-only[ >]/.test(files['dashboard/grading.html']));
+  t('static: grading.html tells owner-only links apart (Team is data-owner-only, My team is data-teacher-only)', /<a href="team(\.html)?" data-owner-only[ >]/.test(files['dashboard/grading.html']) && /<a href="my-team(\.html)?" data-teacher-only[ >]/.test(files['dashboard/grading.html']));
   t('static: staff-guard.js lists teacher-stats as owner-only', /"teacher-stats": \["admin"\]/.test(asset('staff-guard.js')));
   // assets that are mirrored by the Quiz Maker must stay in sync (none of these are)
   const mirrors = fs.readdirSync(path.join(SITE, 'tools', 'quiz-maker-v2', 'assets_templates'));
