@@ -33,7 +33,8 @@ var PI_TXN_HEADERS = ["txn_id", "source", "wallet", "direction", "amount", "from
 // status: unused | used | ignored (money out) | unread (parser could not read it)
 // chain:  ok | start (no earlier balance) | none (SMS shows no balance) | break — kept per source + wallet
 // txn_id: the ID in the SMS, or "H-<hash of the text>" when the SMS has none (then it is never auto-approved)
-var PI_PAY_EXTRA = ["pay_txn_id"];   // extra Payments column: the transaction ID the student typed (optional field)
+var PI_PAY_EXTRA = ["pay_txn_id", "pay_method"];   // extra Payments columns: the transaction ID the student typed, the wallet they picked (both optional)
+var PI_WALLET_NAMES = { vf: "Vodafone Cash", orange: "Orange Cash", instapay: "InstaPay", other: "other way" };
 var PI_MAX_TEXT = 1000;
 
 // ---------------------------------------------------------------------------------------------------------
@@ -96,6 +97,30 @@ function pi_sourceFor_(key) {
 // What a student typed as the transaction ID: letters/digits only, upper case, at most 40 chars.
 function pi_cleanTxnRef_(v) {
   return String(v == null ? "" : v).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 40);
+}
+
+function pi_walletName_(w) { return PI_WALLET_NAMES[String(w || "")] || ""; }
+// The "How did you pay?" pick from the request form: vf | orange | instapay | other, else "".
+function pi_cleanMethod_(v) { v = String(v == null ? "" : v).trim().toLowerCase(); return PI_WALLET_NAMES.hasOwnProperty(v) ? v : ""; }
+// "300 EGP via Orange Cash from 012… · txn 2500…" (HTML-escaped)
+function pi_smsLine_(t) {
+  var w = pi_walletName_(t.wallet);
+  return _esc(t.amount) + " EGP" + (w ? " via " + w : "") + " from " + _esc(t.from_phone || "?") + " · txn " + _esc(t.txn_id);
+}
+// payment_id -> wallet of the PayTxns row used for it (or the one shadow mode would use). For the dashboard. Never throws.
+function pi_walletByPayment_(ss) {
+  var out = {};
+  try {
+    var sh = (ss || _ss()).getSheetByName(PI_TXN_TAB);
+    if (!sh || sh.getLastRow() < 2) return out;
+    _sheetValuesAsObjects(sh).forEach(function (r) {
+      if (!r.wallet || String(r.direction) !== "in") return;
+      var pid = String(r.payment_id || "").trim();
+      if (!pid) { var m = /would approve (p[0-9a-f]+)/.exec(String(r.note || "")); if (m) pid = m[1]; }
+      if (pid && !out[pid]) out[pid] = String(r.wallet);
+    });
+  } catch (e) {}
+  return out;
 }
 
 function pi_sameAmount_(a, b) { return a !== null && b !== null && isFinite(a) && isFinite(b) && Math.abs(a - b) < 0.005; }
@@ -313,9 +338,9 @@ function pi_notSureWhy_(t, r) {
 
 function pi_pairText_(title, t, r) {
   return title + "\n\n👤 " + _esc(r.name) + " · " + _esc(r.phone) + "\n📘 " + _esc(_prettyLesson(String(r.scope || ""))) +
-    "\n💰 SMS: " + _esc(t.amount) + " EGP from " + _esc(t.from_phone || "?") + " · txn " + _esc(t.txn_id) +
+    "\n💰 SMS: " + pi_smsLine_(t) +
     "\n🧾 Request: " + _esc(pi_due_(r) === null ? "no price" : pi_due_(r) + " EGP") + " · ref " + _esc(r.reference || "") +
-    (r.pay_txn_id ? " · txn " + _esc(r.pay_txn_id) : "");
+    (r.pay_txn_id ? " · txn " + _esc(r.pay_txn_id) : "") + (pi_walletName_(r.pay_method) ? " · student says " + pi_walletName_(r.pay_method) : "");
 }
 
 // No sure pair: tell the owner what is most likely (on the subject's bot when there is a likely request).
@@ -329,7 +354,7 @@ function pi_reportUnclear_(focus, txns, rows, count) {
     var head = count > 1 ? "🟠 <b>Money in — more than one request fits</b>"
       : ranked.length && ranked[0].f === "wrong_amount" ? "🟠 <b>Money in — WRONG AMOUNT</b>"
       : "💵 <b>Money in — no request matches yet</b>";
-    var text = head + "\n\n💰 " + _esc(t.amount) + " EGP from " + _esc(t.from_phone || "?") + " · txn " + _esc(t.txn_id);
+    var text = head + "\n\n💰 " + pi_smsLine_(t);
     if (ranked.length) {
       text += "\n\nLikely:" + ranked.slice(0, 3).map(function (x) {
         return "\n• " + _esc(x.r.name) + " · " + _esc(_prettyLesson(String(x.r.scope || ""))) + " · " +
@@ -345,7 +370,7 @@ function pi_reportUnclear_(focus, txns, rows, count) {
   if (!near.length) return;   // no SMS yet: the normal request message already went out
   _notifyAdmin((count > 1 ? "🟠 <b>Request fits more than one SMS</b>" : "🟠 <b>Request: SMS found, WRONG AMOUNT</b>") +
     "\n\n👤 " + _esc(r.name) + " · should pay " + _esc(pi_due_(r) === null ? "no price" : pi_due_(r) + " EGP") +
-    near.slice(0, 3).map(function (x) { return "\n• SMS " + _esc(x.t.amount) + " EGP from " + _esc(x.t.from_phone || "?") + " · txn " + _esc(x.t.txn_id); }).join(""),
+    near.slice(0, 3).map(function (x) { return "\n• SMS " + pi_smsLine_(x.t); }).join(""),
     r.payment_id);
 }
 
@@ -376,10 +401,10 @@ function pi_dailySummary() {
   if (!oldTxns.length && !oldReqs.length) return { txns: 0, requests: 0 };
   var text = "📊 <b>Payments: open for more than 24 h</b>";
   if (oldTxns.length) text += "\n\n💵 SMS with no request (" + oldTxns.length + "):" + oldTxns.slice(0, 15).map(function (r) {
-    return "\n• " + _esc(r.amount) + " EGP from " + _esc(r.from_phone || "?") + " · txn " + _esc(r.txn_id) + " · " + _esc(String(r.logged_at).slice(0, 16));
+    return "\n• " + pi_smsLine_(r) + " · " + _esc(String(r.logged_at).slice(0, 16));
   }).join("");
   if (oldReqs.length) text += "\n\n🧾 Requests with no SMS (" + oldReqs.length + "):" + oldReqs.slice(0, 15).map(function (r) {
-    return "\n• " + _esc(r.name) + " · " + _esc(pi_due_(r) === null ? "no price" : pi_due_(r) + " EGP") + " · ref " + _esc(r.reference) + " · " + _esc(String(r.created_at).slice(0, 16));
+    return "\n• " + _esc(r.name) + " · " + _esc(pi_due_(r) === null ? "no price" : pi_due_(r) + " EGP") + " · ref " + _esc(r.reference) + (pi_walletName_(r.pay_method) ? " · " + pi_walletName_(r.pay_method) : "") + " · " + _esc(String(r.created_at).slice(0, 16));
   }).join("");
   _notifyAdmin(text);
   return { txns: oldTxns.length, requests: oldReqs.length };

@@ -2923,6 +2923,7 @@ function handleRequestAccess(payload) {
       scope: lesson, reference: reference, note: note, status: "pending",
       created_at: _fmt(new Date(), TZ, true), decided_at: "",
       pay_txn_id: typeof pi_cleanTxnRef_ === "function" ? pi_cleanTxnRef_(payload.txn_id) : "",
+      pay_method: typeof pi_cleanMethod_ === "function" ? pi_cleanMethod_(payload.pay_method) : "",
     });
     // Revenue.gs: write today's lesson price into the row's "amount" column (best effort, never blocks).
     if (typeof rev_stampLessonPrice_ === "function") rev_stampLessonPrice_(sheet, id);
@@ -3241,6 +3242,7 @@ function handleRequestSubscription(payload) {
       scope: scope, reference: reference, note: note, status: "pending",
       created_at: _fmt(new Date(), TZ, true), decided_at: "",
       pay_txn_id: typeof pi_cleanTxnRef_ === "function" ? pi_cleanTxnRef_(payload.txn_id) : "",
+      pay_method: typeof pi_cleanMethod_ === "function" ? pi_cleanMethod_(payload.pay_method) : "",
     });
     return { ok: true, status: "pending", payment_id: id, scope: scope, note: note, price: price };
   });
@@ -3262,11 +3264,13 @@ function handleAdminListPayments(payload) {
   }
   var sheet = _ss().getSheetByName("Payments");
   var rows = sheet && sheet.getLastRow() >= 2 ? _sheetValuesAsObjects(sheet) : [];
+  var wallets = typeof pi_walletByPayment_ === "function" ? pi_walletByPayment_() : {};   // PaymentIntake.gs: SMS wallet per payment
   var list = rows.map(function (r) {
     return { payment_id: String(r.payment_id || ""), phone: String(r.phone || ""), name: String(r.name || ""),
              scope: String(r.scope || ""), reference: String(r.reference || ""), note: String(r.note || ""),
              status: String(r.status || "").trim().toLowerCase(), created_at: String(r.created_at || ""),
-             decided_at: String(r.decided_at || ""), info: _paymentInfo(r) };
+             decided_at: String(r.decided_at || ""), info: _paymentInfo(r),
+             pay_method: String(r.pay_method || ""), wallet: wallets[String(r.payment_id || "").trim()] || "" };
   }).filter(function (p) { return want === "all" || p.status === want; }).reverse();
   return { ok: true, payments: list.slice(0, 300) };
 }
@@ -3512,11 +3516,13 @@ function handleAdminAccessOverview(payload) {
   }).sort(function (a, b) { return a.group.toLowerCase() < b.group.toLowerCase() ? -1 : 1; });
 
   var pSheet = ss.getSheetByName("Payments");
+  var wallets = typeof pi_walletByPayment_ === "function" ? pi_walletByPayment_(ss) : {};   // PaymentIntake.gs: SMS wallet per payment
   var payRows = (pSheet && pSheet.getLastRow() >= 2 ? _sheetValuesAsObjects(pSheet) : []).map(function (r) {
     return { payment_id: String(r.payment_id || "").trim(), phone: String(r.phone || ""), name: String(r.name || ""),
              scope: String(r.scope || "").trim().toLowerCase(), reference: String(r.reference || ""), note: String(r.note || ""),
              status: String(r.status || "").trim().toLowerCase(), created_at: String(r.created_at || ""),
-             decided_at: String(r.decided_at || ""), info: _paymentInfo(r) };
+             decided_at: String(r.decided_at || ""), info: _paymentInfo(r),
+             pay_method: String(r.pay_method || ""), wallet: wallets[String(r.payment_id || "").trim()] || "" };
   });
   var statusById = {};
   payRows.forEach(function (p) { if (p.payment_id) statusById[p.payment_id] = p.status; });

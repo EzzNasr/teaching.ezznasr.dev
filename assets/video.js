@@ -74,10 +74,10 @@
   // into the optional transaction-ID box. Same block in subscribe.js and video.js.
   var PG_METHODS = [
     {
-      id: "vf", label: "فودافون كاش", color: "#e60000",
-      where: "بعد ما تدفع هتوصلك رسالة من فودافون كاش (أو من تطبيق أنا فودافون ← تفاصيل العملية). انسخ «رقم العملية» (12 رقم، بيبدأ بـ 02).",
-      title: "Vodafone Cash · رسالة",
-      rows: [["تم تحويل", "150 جنيه"], ["إلى رقم", "01000000000"], ["رقم العملية", "021234567890", 1], ["رصيدك الحالي", "50.00 جنيه"]],
+      id: "vf", label: "فودافون كاش", color: "#e60000", ltr: true,
+      where: "بعد ما تحوّل هتظهر شاشة «Success» في تطبيق فودافون كاش. آخر سطر فيها جنب «Transaction ID» (12 رقم، بيبدأ بـ 02). نفس الرقم موجود كمان في رسالة فودافون كاش اللي بتوصلك بعد الدفع.",
+      title: "Vodafone Cash · Success",
+      rows: [["Transfer Amount", "EGP 150"], ["From", "01000000000"], ["To", "01200000000"], ["Fees", "EGP 0.75"], ["Transaction Date", "07 December 2026"], ["Transaction ID", "021234567890", 1]],
     },
     {
       id: "orange", label: "أورنج كاش", color: "#ff7900", ltr: true,

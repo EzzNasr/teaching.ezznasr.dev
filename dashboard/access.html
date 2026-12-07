@@ -961,6 +961,13 @@ html[data-theme] .ac-badge::before { content: ""; width: 6px; height: 6px; borde
 html[data-theme] .ac-badge.is-good, html[data-theme] .ac-chip.is-good { color: var(--mx-good); background: var(--mx-good-soft); border-color: transparent; }
 html[data-theme] .ac-badge.is-warn, html[data-theme] .ac-chip.is-warn { color: var(--mx-mid);  background: var(--mx-mid-soft);  border-color: transparent; }
 html[data-theme] .ac-badge.is-bad,  html[data-theme] .ac-chip.is-bad  { color: var(--mx-low);  background: var(--mx-low-soft);  border-color: transparent; }
+/* Payment method (wallet) badge: wallet colour dot; "(student)" = only what the student picked, not seen in an SMS yet */
+.ac-badge.ac-pay { color: var(--ink); text-transform: none; }
+html[data-theme] .ac-badge.ac-pay::before { opacity: 1; }
+.ac-pay-vf::before { background: #e60000 !important; }
+.ac-pay-orange::before { background: #ff7900 !important; }
+.ac-pay-instapay::before { background: #6a3a98 !important; }
+.ac-pay-guess { font-weight: 600; opacity: .85; }
 html[data-theme] .ac-badge.is-good::before, html[data-theme] .ac-badge.is-warn::before, html[data-theme] .ac-badge.is-bad::before { opacity: 1; }
 
 /* Cards */
@@ -1460,6 +1467,19 @@ html[data-theme] .ac-cq { margin-left: 22px; padding: 5px 12px; border-left: 2px
   }
   function badge(b) { return el("span", { class: "ac-badge " + b.cls }, [b.text]); }
 
+  // How the student paid: the wallet of the SMS matched to this request, else what the student picked on the form.
+  var WALLET_NAMES = { vf: "Vodafone Cash", orange: "Orange Cash", instapay: "InstaPay", other: "Other way" };
+  function methodBadge(p) {
+    if (WALLET_NAMES[p.wallet]) {
+      return el("span", { class: "ac-badge ac-pay ac-pay-" + p.wallet, title: "From the wallet SMS" }, [WALLET_NAMES[p.wallet]]);
+    }
+    if (WALLET_NAMES[p.pay_method]) {
+      return el("span", { class: "ac-badge ac-pay ac-pay-guess ac-pay-" + p.pay_method, title: "What the student picked (no SMS matched yet)" },
+        [WALLET_NAMES[p.pay_method] + " (student)"]);
+    }
+    return null;
+  }
+
   function whoBlock(name, phone, known) {
     return el("div", { class: "ac-who" }, [
       el("b", {}, [name || "Unknown student"]),
@@ -1925,7 +1945,8 @@ html[data-theme] .ac-cq { margin-left: 22px; padding: 5px 12px; border-left: 2px
     var have = activeAccessFor(d, p.phone, p.scope);
     var si = scopeInfo(p.scope);
     var card = el("div", { class: "ac-card", "data-payment": p.payment_id }, [
-      el("div", { class: "ac-top" }, [whoBlock(p.name, p.phone, p.known_student), badge(payBadge("pending"))]),
+      el("div", { class: "ac-top" }, [whoBlock(p.name, p.phone, p.known_student),
+        el("span", { class: "ac-top-badges" }, [methodBadge(p), " ", badge(payBadge("pending"))])]),
       el("div", { class: "ac-fields" }, [
         field("Wants to watch", si.title, si.sub),
         field("Payment reference", dash(p.reference)),
@@ -2211,7 +2232,7 @@ html[data-theme] .ac-cq { margin-left: 22px; padding: 5px 12px; border-left: 2px
       else accessText = p.status === "revoked" ? "Access removed" : "No access row found";
     }
     var asked = el("div", { class: "ac-who" }, [
-      el("b", {}, [si.title]),
+      el("b", {}, [si.title, " ", methodBadge(p)]),
       el("span", {}, ["ref " + dash(p.reference) + (p.info ? "  \u00b7  " + p.info.course + "  \u00b7  " + p.info.plan + (p.info.due ? "  \u00b7  " + p.info.due : "") : "") +
         (p.note && !(p.info && subScope(p.scope)) ? "  \u00b7  " + (subScope(p.scope) ? "amount " : "") + p.note : "") + "  \u00b7  #" + p.payment_id]),
     ]);

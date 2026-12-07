@@ -119,7 +119,7 @@ t('two candidates: owner told', /more than one request/.test(lastMsg().text));
 
 // ---- 9. first SMS of another wallet (Orange) = chain start = manual -------------------------------------
 const O = student('Tamer');
-const ro = ask(O, '01277000002', {});
+const ro = ask(O, '01277000002', { pay_method: ' Orange ' });
 props.REV_LESSON_PRICE_EGP = '100';
 r = notice(SMS.orIn.replace('300.00', '100.00'));
 t('Orange chain is separate from Vodafone: first Orange SMS = start -> manual', r.chain === 'start' && r.match === 'manual_check' && pay(ro.payment_id).status === 'pending', r);
@@ -161,6 +161,19 @@ t('ignored / used / unread SMS are not listed', !/000000000202|026500000001/.tes
 const code = require('fs').readFileSync(path.join(DIR, 'Code.gs'), 'utf8');
 t('request_subscription calls the same hook', (code.match(/pi_onNewRequest_\(res\.payment_id\)/g) || []).length === 2);
 t('only one grant path: PaymentIntake approves via handleAdminDecidePayment', !/_grantRaw\(/.test(require('fs').readFileSync(path.join(DIR, 'PaymentIntake.gs'), 'utf8')));
+
+// ---- 13. where the money came from: wallet in Telegram, method + wallet in the payments lists ---------------
+t('picked method stored cleaned in pay_method', pay(ro.payment_id).pay_method === 'orange', pay(ro.payment_id));
+t('unknown method stored empty', pay(ask(student('Nour'), 'x', { pay_method: 'bitcoin' }).payment_id).pay_method === '');
+t('Telegram names the wallet ("via Orange Cash")', ctx.pi_smsLine_({ amount: 300, wallet: 'orange', from_phone: '01200000000', txn_id: '25' }).indexOf('300 EGP via Orange Cash from') === 0);
+t('request line says what the student picked', /student says Orange Cash/.test(ctx.pi_pairText_('x', { amount: 1, wallet: 'vf', txn_id: '1' }, Object.assign({}, pay(ro.payment_id), { scope: 'a/b' }))));
+const listed = ctx.handleAdminListPayments({ token: props.ADMIN_TOKEN, status: 'all' }).payments;
+const L1 = id => listed.find(p => p.payment_id === id) || {};
+t('admin_list_payments: wallet of the SMS used for an approved request', L1(rb.payment_id).wallet === 'vf', L1(rb.payment_id));
+t('admin_list_payments: no SMS used -> wallet empty, student pick shown', L1(ro.payment_id).wallet === '' && L1(ro.payment_id).pay_method === 'orange', L1(ro.payment_id));
+t('admin_list_payments: shadow "would approve" counts as the likely wallet', L1(ra.payment_id).wallet === 'vf', L1(ra.payment_id));
+const ov = (ctx.handleAdminAccessOverview({ token: props.ADMIN_TOKEN }).payments || []).find(p => p.payment_id === rb.payment_id) || {};
+t('admin_access_overview (the dashboard list) carries wallet + pay_method', ov.wallet === 'vf' && 'pay_method' in ov, ov);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
