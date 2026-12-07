@@ -12,7 +12,7 @@
   "tools/quiz-maker-v2/apps_script/Requirements.gs",
   "tools/quiz-maker-v2/apps_script/Revenue.gs"
  ],
- "count": 1232,
+ "count": 1230,
  "items": {
   "ATTACH_LIST_HEADERS": {
    "kind": "var",
@@ -1068,11 +1068,6 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
    "hash": "b58be215f84998d2"
-  },
-  "_adminAttributionForOwner_": {
-   "kind": "function",
-   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "0b9bbdced4301743"
   },
   "_allLessonsFromGithub": {
    "kind": "function",
@@ -4107,7 +4102,7 @@
   "handleAdminGetAll": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "16346928c779aa94"
+   "hash": "9c0dff8b00a35be9"
   },
   "handleAdminGetQuizContent": {
    "kind": "function",
@@ -4613,11 +4608,6 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
    "hash": "396f0623b2b1b98c"
-  },
-  "p4_attribution_": {
-   "kind": "function",
-   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "366477f5b04a6da0"
   },
   "p4_cacheKey_": {
    "kind": "function",
