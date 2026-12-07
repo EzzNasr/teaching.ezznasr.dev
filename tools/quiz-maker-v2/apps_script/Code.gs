@@ -3016,7 +3016,8 @@ function handleRequestAccess(payload) {
   if (res && res.ok && res.status === "pending" && !res.duplicate) {
     var lessonPrice = typeof rev_lessonPrice_ === "function" ? rev_lessonPrice_() : null;
     _notifyAdmin("\ud83d\udcb3 <b>Payment request</b>\n\n\ud83d\udc64 " + _esc(found.display_name) + "\n\ud83d\udcf1 " + _esc(phone) +
-      "\n\ud83d\udcd8 " + _esc(_prettyLesson(lesson)) + _paymentInfoLines({ scope: lesson, amount: lessonPrice }) + "\n\ud83e\uddfe Ref: " + _esc(reference), res.payment_id);
+      "\n\ud83d\udcd8 " + _esc(_prettyLesson(lesson)) + _paymentInfoLines({ scope: lesson, amount: lessonPrice }) +
+      _payProofLines({ reference: reference, pay_txn_id: typeof pi_cleanTxnRef_ === "function" ? pi_cleanTxnRef_(payload.txn_id) : "", pay_method: typeof pi_cleanMethod_ === "function" ? pi_cleanMethod_(payload.pay_method) : "" }), res.payment_id);
     var auto = typeof pi_onNewRequest_ === "function" ? pi_onNewRequest_(res.payment_id) : null;   // PaymentIntake.gs: is the SMS already here?
     if (auto && auto.result === "approved") res.auto_approved = true;
   }
@@ -3086,6 +3087,15 @@ function _paymentInfoLines(row) {
   var i = _paymentInfo(row);
   return "\n\ud83d\udcda Subject: " + _esc(i.course) + "\n\ud83d\udce6 Subscription: " + _esc(i.plan) +
          "\n\ud83d\udcb0 Should have paid: " + _esc(i.due || "no price set");
+}
+
+// What the student typed on the payment form, as Telegram lines (row: reference, pay_txn_id, pay_method).
+function _payProofLines(row) {
+  var w = typeof pi_walletName_ === "function" ? pi_walletName_(row.pay_method) : "";
+  return "\n\n\ud83e\uddfe <b>Student wrote</b>" +
+    "\n\ud83d\udcf2 Paid from: " + _esc(row.reference || "\u2014") +
+    "\n\ud83d\udd22 Transaction ID: " + (row.pay_txn_id ? "<code>" + _esc(row.pay_txn_id) + "</code>" : "\u26a0\ufe0f none") +
+    "\n\ud83d\udcb3 Paid with: " + _esc(w || "not picked");
 }
 
 // A built-in card as it is sold now (Packages.gs keeps the edits); without that file, the default.
@@ -3333,7 +3343,8 @@ function handleRequestSubscription(payload) {
   });
   if (res && res.ok && res.status === "pending" && !res.duplicate) {
     _notifyAdmin("\ud83d\udd14 <b>Subscription request</b>\n\n\ud83d\udc64 " + _esc(found.display_name) + "\n\ud83d\udcf1 " + _esc(phone) +
-      _paymentInfoLines(res) + "\n\ud83e\uddfe Ref: " + _esc(reference), res.payment_id);
+      _paymentInfoLines(res) +
+      _payProofLines({ reference: reference, pay_txn_id: typeof pi_cleanTxnRef_ === "function" ? pi_cleanTxnRef_(payload.txn_id) : "", pay_method: typeof pi_cleanMethod_ === "function" ? pi_cleanMethod_(payload.pay_method) : "" }), res.payment_id);
     var auto = typeof pi_onNewRequest_ === "function" ? pi_onNewRequest_(res.payment_id) : null;   // PaymentIntake.gs: is the SMS already here?
     if (auto && auto.result === "approved") res.auto_approved = true;
   }
@@ -10505,7 +10516,7 @@ function p4tg_payment_(id) {
 function p4tg_paymentText_(p) {
   var sub = p.scope.indexOf("#") !== -1, label = typeof _prettyLesson === "function" ? _prettyLesson(p.scope) : p.scope;
   return "💳 <b>Payment request</b>\n\n👤 " + p4tg_esc_(p.name) + "\n📱 " + p4tg_esc_(p.phone) +
-    (sub ? "" : "\n📘 " + p4tg_esc_(label)) + _paymentInfoLines(p) + (p.note && !sub ? "\n📝 " + p4tg_esc_(p.note) : "") + "\n🧾 Ref: " + p4tg_esc_(p.reference);
+    (sub ? "" : "\n📘 " + p4tg_esc_(label)) + _paymentInfoLines(p) + (p.note && !sub ? "\n📝 " + p4tg_esc_(p.note) : "") + _payProofLines(p);
 }
 
 /* ---------------------------------------------------------------- owner ping */

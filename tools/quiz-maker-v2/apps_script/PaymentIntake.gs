@@ -348,10 +348,20 @@ function pi_notSureWhy_(t, r) {
 }
 
 function pi_pairText_(title, t, r) {
-  return title + "\n\n👤 " + _esc(r.name) + " · " + _esc(r.phone) + "\n📘 " + _esc(_prettyLesson(String(r.scope || ""))) +
-    "\n💰 SMS: " + pi_smsLine_(t) +
-    "\n🧾 Request: " + _esc(pi_due_(r) === null ? "no price" : pi_due_(r) + " EGP") + " · ref " + _esc(r.reference || "") +
-    (r.pay_txn_id ? " · txn " + _esc(r.pay_txn_id) : "") + (pi_walletName_(r.pay_method) ? " · student says " + pi_walletName_(r.pay_method) : "");
+  var info = typeof _paymentInfo === "function" ? _paymentInfo(r) : null;
+  var what = info ? info.course + (info.plan ? " · " + info.plan : "") : _prettyLesson(String(r.scope || ""));
+  var sameTxn = r.pay_txn_id && pi_sameId_(r.pay_txn_id, t.txn_id);
+  var sameFrom = t.from_phone && r.reference && pi_sameId_(_canonicalPhone(t.from_phone), _canonicalPhone(r.reference));
+  return title + "\n\n👤 " + _esc(r.name) + " · " + _esc(r.phone) + "\n📘 " + _esc(what) +
+    "\n\n📩 <b>SMS</b>" +
+    "\n💰 " + _esc(t.amount) + " EGP" + (pi_walletName_(t.wallet) ? " · " + pi_walletName_(t.wallet) : "") +
+    "\n📲 From: " + (t.from_phone ? _esc(_canonicalPhone(t.from_phone)) : t.wallet === "instapay" ? "not in InstaPay SMS" : "not in the SMS") +
+    "\n🔢 Transaction ID: <code>" + _esc(t.txn_id) + "</code>" +
+    "\n\n🧾 <b>Student wrote</b>" +
+    "\n💰 " + _esc(pi_due_(r) === null ? "no price" : pi_due_(r) + " EGP") + (pi_walletName_(r.pay_method) ? " · student says " + pi_walletName_(r.pay_method) : "") +
+    "\n📲 Paid from: " + _esc(r.reference || "—") +
+    "\n🔢 Transaction ID: " + (r.pay_txn_id ? "<code>" + _esc(r.pay_txn_id) + "</code>" : "none") +
+    "\n\n" + (sameTxn ? "✅ Same transaction ID" : sameFrom ? "✅ Same phone number" : "🔸 Matched on amount only");
 }
 
 // No sure pair: tell the owner what is most likely (on the subject's bot when there is a likely request).

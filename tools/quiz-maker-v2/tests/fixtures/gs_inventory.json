@@ -12,7 +12,7 @@
   "tools/quiz-maker-v2/apps_script/Requirements.gs",
   "tools/quiz-maker-v2/apps_script/Revenue.gs"
  ],
- "count": 1232,
+ "count": 1233,
  "items": {
   "ATTACH_LIST_HEADERS": {
    "kind": "var",
@@ -2013,6 +2013,11 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
    "hash": "cfb153d6938cc7d5"
+  },
+  "_payProofLines": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "965b2b065bf2b967"
   },
   "_paymentInfo": {
    "kind": "function",
@@ -4322,12 +4327,12 @@
   "handleRequestAccess": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "55f580b159e03217"
+   "hash": "65fab1122633c924"
   },
   "handleRequestSubscription": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "0f2ac38fefa93696"
+   "hash": "f9c3b43280b0b96a"
   },
   "handleResetPassword": {
    "kind": "function",
@@ -5437,7 +5442,7 @@
   "p4tg_paymentText_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "6067f8b7d4499a71"
+   "hash": "a3075dd7392cca78"
   },
   "p4tg_payment_": {
    "kind": "function",
@@ -5572,7 +5577,7 @@
   "pi_pairText_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/PaymentIntake.gs",
-   "hash": "10a37c2502e4aa8c"
+   "hash": "e4133a638a358008"
   },
   "pi_pair_": {
    "kind": "function",
