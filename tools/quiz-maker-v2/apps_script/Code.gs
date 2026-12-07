@@ -348,6 +348,8 @@ function _notifyAdmin(text, paymentId, subject, opts) {
         { text: "\ud83c\udf81 Free access", callback_data: "fr:" + paymentId + tail },
       ]] };
       if (opts && opts.rows && opts.rows.length) body.reply_markup.inline_keyboard = opts.rows.concat(body.reply_markup.inline_keyboard);
+    } else if (opts && opts.rows && opts.rows.length) {
+      body.reply_markup = { inline_keyboard: opts.rows };   // buttons with no payment (e.g. «SMS already counted»)
     }
     _tgAdminIds(botKey).forEach(function (id) {
       try {
@@ -609,7 +611,8 @@ function handleTelegramUpdate(e, update) {
 
     // ap:/rj: = payment approve/reject (payments bot); ad:/dd: = attendance device approve/deny (attendance bot, AttTelegram.gs).
     // FU2: fu: = follow-up notification buttons (snooze / done), handled by fu2_notify_telegramCallback_ (FollowupNotify.gs).
-    var m = /^(ap|rj|fr|ad|dd|fu):(\S+)$/.exec(String(cq.data));
+    // sx: = mark a forwarded SMS as already counted (PaymentIntake.gs); approves nothing.
+    var m = /^(ap|rj|fr|ad|dd|fu|sx):(\S+)$/.exec(String(cq.data));
     if (!m) return _json({ ok: true });
     var isAtt = m[1] === "ad" || m[1] === "dd";
     var isFu = m[1] === "fu";   // FU2:
@@ -631,7 +634,9 @@ function handleTelegramUpdate(e, update) {
     var chatId = cq.message && cq.message.chat ? cq.message.chat.id : cq.from.id;
     try {
       var verdict;
-      if (isFu) {   // FU2: returns the verdict line itself, never throws
+      if (m[1] === "sx") {
+        verdict = typeof pi_closeSmsFromTelegram_ === "function" ? pi_closeSmsFromTelegram_(m[2]) : "Not available.";
+      } else if (isFu) {   // FU2: returns the verdict line itself, never throws
         verdict = typeof fu2_notify_telegramCallback_ === "function" ? fu2_notify_telegramCallback_(cq) : "Not available.";
       } else if (isAtt) {
         verdict = att_decideFromTelegram_(m[2], approve);   // returns the verdict line itself, never throws

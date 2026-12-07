@@ -215,5 +215,31 @@ t('request without a transaction ID is refused, with an Arabic message', noTxn.o
 t('request with a transaction ID goes through', ask(student('Rana2'), '01012345678', { txn_id: '123456789' }).ok === true);
 props.PAY_TXN_OPTIONAL = 'yes';
 
+// ---- «already counted»: close every open SMS (editor) and one SMS from Telegram (sx:) ---------------------
+const sent = [];
+ctx._notifyAdmin = (text, pid, subject, opts) => { msgs.push({ text: String(text), pid }); sent.push({ text: String(text), pid, opts }); };
+const openIn = () => rowsOf('PayTxns').filter(r => r.status === 'unused' && r.direction === 'in');
+notice(SMS.ipIn(100, '480200009000'));
+const before = openIn().length;
+const all = ctx.pi_closeAllOpenSms();
+t('close all: every open money-in SMS is used, none left', before >= 1 && all.closed === before && openIn().length === 0, [before, all]);
+t('close all: no payment linked, a note says why', !txn('480200009000').payment_id && /already counted/.test(txn('480200009000').note), txn('480200009000'));
+t('close all: Telegram gets the list and the pending requests', /Open SMS closed: \d+/.test(lastMsg().text) && /Requests still pending: \d+/.test(lastMsg().text) && /480200009000/.test(lastMsg().text), lastMsg().text);
+t('close all: approves and rejects nothing', all.pending === ctx.pi_pendingRequests_(getSS('STU')).length);
+notice(SMS.ipIn(100, '480200009001')); notice(SMS.ipIn(100, '480200009002'));
+t('money-in with no request: «Already counted» button', sent.slice(-1)[0].opts && JSON.stringify(sent.slice(-1)[0].opts.rows).indexOf('sx:480200009002') !== -1, sent.slice(-1)[0]);
+let v = ctx.pi_closeSmsFromTelegram_('480200009001');
+t('sx: that SMS is used, no payment linked', txn('480200009001').status === 'used' && !txn('480200009001').payment_id && /already counted/.test(v), [txn('480200009001'), v]);
+t('sx: a second tap says it is already used', /already used/.test(ctx.pi_closeSmsFromTelegram_('480200009001')));
+t('sx: unknown SMS', /not found/.test(ctx.pi_closeSmsFromTelegram_('999999999999')));
+sent.length = 0;
+ask(student('Late Payer'), '01019999999', { txn_id: '777777777' });
+const waiting = sent.find(m => /same amount is waiting/.test(m.text));
+t('a new request is offered only the still-open SMS, never the closed one', waiting && /480200009002/.test(waiting.text) && !/480200009001/.test(waiting.text), sent.map(m => m.text));
+t('each offered SMS has its «already counted» button', waiting && JSON.stringify(waiting.opts.rows).indexOf('sx:480200009002') !== -1, waiting && waiting.opts);
+const code3 = require('fs').readFileSync(path.join(DIR, 'Code.gs'), 'utf8');
+t('Telegram router: sx: calls pi_closeSmsFromTelegram_ (approves nothing)', code3.indexOf('|fu|sx):(') !== -1 && code3.indexOf('if (m[1] === "sx") {\n        verdict = typeof pi_closeSmsFromTelegram_ === "function" ? pi_closeSmsFromTelegram_(m[2])') !== -1);
+t('_notifyAdmin sends buttons with no payment', code3.indexOf('} else if (opts && opts.rows && opts.rows.length) {\n      body.reply_markup = { inline_keyboard: opts.rows };') !== -1);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

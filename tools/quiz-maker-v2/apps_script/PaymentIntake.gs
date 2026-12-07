@@ -383,7 +383,8 @@ function pi_reportUnclear_(focus, txns, rows, count) {
       }).join("");
     } else text += "\nIf the student asks later, it will be matched then.";
     var pid1 = ranked.length === 1 || (ranked.length && ranked[0].f !== "amount_only") ? ranked[0].r.payment_id : undefined;
-    _notifyAdmin(text, pid1, undefined, pid1 ? { txn: pi_key_(t.txn_id) } : undefined);
+    var usedUp = [{ text: "🗑 Already counted / not a payment", callback_data: "sx:" + pi_key_(t.txn_id) }];
+    _notifyAdmin(text, pid1, undefined, pid1 ? { txn: pi_key_(t.txn_id), rows: [usedUp] } : { rows: [usedUp] });
     return;
   }
   var r = rows.filter(function (x) { return x.payment_id === focus.payment_id; })[0];
@@ -400,7 +401,8 @@ function pi_reportUnclear_(focus, txns, rows, count) {
     near.slice(0, 3).map(function (x, i) { return "\n" + (i + 1) + ". SMS " + pi_smsLine_(x.t) + (x.f === "amount_only" ? " (amount only)" : ""); }).join("") +
     "\n\nIf one of these is the payment, tap «Approve with SMS n» so that SMS is used up.",
     r.payment_id, undefined, { rows: near.slice(0, 3).map(function (x, i) {
-      return [{ text: "\u2705 Approve with SMS " + (i + 1), callback_data: "ap:" + r.payment_id + ":" + pi_key_(x.t.txn_id) }];
+      return [{ text: "✅ Approve with SMS " + (i + 1), callback_data: "ap:" + r.payment_id + ":" + pi_key_(x.t.txn_id) },
+              { text: "🗑 SMS " + (i + 1) + " already counted", callback_data: "sx:" + pi_key_(x.t.txn_id) }];
     }) });
 }
 
@@ -426,6 +428,44 @@ function pi_onDecided_(out, txnHint) {
       pi_setTxn_(L, pick[0]._row, { status: "used", payment_id: pid, note: "approved by hand " + _fmt(new Date(), TZ, true) });
     });
   } catch (e) { console.error("pi_onDecided_ failed: " + e); }
+}
+
+// Owner tapped «already counted» (sx:<txn>): that SMS is used up without approving anything, so it is never offered
+// for another request (money the owner already counted by hand, a payment from before the intake, a refund...).
+// Returns the verdict line for the Telegram message. Never throws.
+function pi_closeSmsFromTelegram_(txnKey) {
+  try {
+    return _withLock(function () {
+      var L = pi_ledger_(_ss()), row = L.rows.filter(function (r) { return pi_sameId_(r.txn_id, txnKey); })[0];
+      if (!row) return "⚠️ SMS not found.";
+      if (row.status !== "unused") return "ℹ️ This SMS was already " + row.status + ".";
+      pi_setTxn_(L, row._row, { status: "used", note: "already counted (owner, Telegram) " + _fmt(new Date(), TZ, true) });
+      return "🗑 SMS " + row.txn_id + " marked as already counted: it will not be suggested again.";
+    });
+  } catch (e) { return "⚠️ " + String(e.message || e).slice(0, 200); }
+}
+
+/** Editor: marks EVERY open money-in SMS as already counted (the owner checked that all of them were paid for and
+ *  counted), then sends the list to Telegram, with the requests still pending. Approves and rejects nothing. */
+function pi_closeAllOpenSms() {
+  var ss = _ss(), stamp = _fmt(new Date(), TZ, true);
+  var closed = _withLock(function () {
+    var L = pi_ledger_(ss), out = [];
+    L.rows.forEach(function (r) {
+      if (r.status !== "unused" || r.direction !== "in") return;
+      pi_setTxn_(L, r._row, { status: "used", note: "already counted (owner closed all open SMS) " + stamp });
+      out.push(r);
+    });
+    return out;
+  });
+  var pending = pi_pendingRequests_(ss);
+  _notifyAdmin("🗑 <b>Open SMS closed: " + closed.length + "</b>" +
+    closed.slice(0, 20).map(function (r) { return "\n• " + pi_smsLine_(r) + " · " + _esc(String(r.logged_at).slice(0, 16)); }).join("") +
+    (closed.length > 20 ? "\n… and " + (closed.length - 20) + " more" : "") +
+    "\n\nNone of these will be suggested for a request again." +
+    "\n\n🧾 Requests still pending: " + pending.length +
+    pending.slice(0, 10).map(function (r) { return "\n• " + _esc(r.name) + " · " + _esc(pi_due_(r) === null ? "no price" : pi_due_(r) + " EGP") + " · " + _esc(String(r.created_at).slice(0, 16)); }).join(""));
+  return { closed: closed.length, pending: pending.length };
 }
 
 function pi_hash_(s) {

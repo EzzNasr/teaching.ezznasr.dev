@@ -12,7 +12,7 @@
   "tools/quiz-maker-v2/apps_script/Requirements.gs",
   "tools/quiz-maker-v2/apps_script/Revenue.gs"
  ],
- "count": 1233,
+ "count": 1235,
  "items": {
   "ATTACH_LIST_HEADERS": {
    "kind": "var",
@@ -1612,7 +1612,7 @@
   "_notifyAdmin": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "feb91add6de26439"
+   "hash": "8c643a08fe0b2dbf"
   },
   "_notifyQuiz": {
    "kind": "function",
@@ -4342,7 +4342,7 @@
   "handleTelegramUpdate": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "33dead13676b48ae"
+   "hash": "924fc36b485f60c2"
   },
   "handleUpdateProfile": {
    "kind": "function",
@@ -5509,6 +5509,16 @@
    "file": "tools/quiz-maker-v2/apps_script/PaymentIntake.gs",
    "hash": "3288440694e105be"
   },
+  "pi_closeAllOpenSms": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/PaymentIntake.gs",
+   "hash": "4332ea45dee181c9"
+  },
+  "pi_closeSmsFromTelegram_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/PaymentIntake.gs",
+   "hash": "199d59e8b80916ae"
+  },
   "pi_dailySummary": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/PaymentIntake.gs",
@@ -5602,7 +5612,7 @@
   "pi_reportUnclear_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/PaymentIntake.gs",
-   "hash": "7140682ddce8dca0"
+   "hash": "221a3e8e36672418"
   },
   "pi_requireTxn_": {
    "kind": "function",
