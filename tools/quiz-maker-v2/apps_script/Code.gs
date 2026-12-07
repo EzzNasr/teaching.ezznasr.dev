@@ -2381,13 +2381,23 @@ function _findLessonRow(sheet, lesson) {
 // treated as locked until fixed, rather than quietly opening every lesson.
 function _lessonLockedNow(lesson) {
   var sheet = _ss().getSheetByName("Lessons");
-  if (!sheet) return false;
+  if (!sheet) return _teacherLessonDefaultLocked_(lesson);
   try {
     var found = _findLessonRow(sheet, lesson);
-    return !!(found && found.locked);
+    return found ? !!found.locked : _teacherLessonDefaultLocked_(lesson);
   } catch (e) {
     return true;
   }
+}
+
+// 2026-12-07: a lesson with NO row is open, except in a subject another teacher teaches (Students.teacher_scope,
+// e.g. Mr. Adam's science): those start LOCKED, so a teacher's new lesson is never free by accident. An explicit
+// Lessons row (Open it / Lock it on access.html) always wins. Owner-only subjects keep the old "no row = open".
+function _teacherLessonDefaultLocked_(lesson) {
+  try {
+    var s = typeof p4_subjectOf === "function" ? p4_subjectOf(String(lesson || "")) : "";
+    return !!s && _tgTeacherSubjects_().indexOf(s) !== -1;
+  } catch (e) { return false; }
 }
 
 function _isLessonLocked(rawLesson) {

@@ -1783,6 +1783,16 @@
       ]
     },
     {
+      "id": "R-LOCK-TEACHER-1",
+      "title": "Lessons in a subject a teacher teaches (teacher_scope, e.g. Mr. Adam's science) are LOCKED when they have no Lessons row; explicit rows win; owner-only subjects keep no row = open",
+      "status": "active",
+      "owner": "integration",
+      "cmd": [
+        "node",
+        "tests/test_teacher_lesson_lock.js"
+      ]
+    },
+    {
       "id": "R-DASH-WRITTEN-1",
       "title": "Dashboards show written answers with marks + teacher's note (no empty Correct answer), full marks = correct, partial = to review, pending is not a mistake",
       "status": "active",

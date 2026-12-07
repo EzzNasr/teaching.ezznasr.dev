@@ -12,7 +12,7 @@
   "tools/quiz-maker-v2/apps_script/Requirements.gs",
   "tools/quiz-maker-v2/apps_script/Revenue.gs"
  ],
- "count": 1228,
+ "count": 1229,
  "items": {
   "ATTACH_LIST_HEADERS": {
    "kind": "var",
@@ -1532,7 +1532,7 @@
   "_lessonLockedNow": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "30acc4b646c830e1"
+   "hash": "bd7084f5cf6baa0b"
   },
   "_lessonPath": {
    "kind": "function",
@@ -2313,6 +2313,11 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
    "hash": "1d1c74b1f22520a8"
+  },
+  "_teacherLessonDefaultLocked_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "accbf81246b7d552"
   },
   "_tgAdminIds": {
    "kind": "function",
