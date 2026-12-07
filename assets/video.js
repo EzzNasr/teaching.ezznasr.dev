@@ -131,6 +131,7 @@
       "font-family:'Cairo',var(--sans,system-ui,sans-serif)}" +
       ".pg-label{display:flex;flex-direction:column;gap:6px;margin:0;font-size:13px;font-weight:700;color:var(--ink,#10233f)}" +
       ".pg-label input{width:100%;box-sizing:border-box;flex:none}" +
+      ".pg-label[hidden]{display:none}" +
       ".pg-num{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin-left:6px;border-radius:50%;" +
       "background:var(--accent,#2f6fed);color:#fff;font-size:11.5px;font-weight:800;vertical-align:middle}" +
       'html[data-theme="dark"] .pg-num{color:#0a1a32}' +
@@ -166,13 +167,18 @@
   function pgCheck(fromNum, txn) {
     var p = pgDigits(fromNum).replace(/^20(?=1)/, "0").replace(/^(?=1[0125]\d{8}$)/, "0");
     if (!/^01[0125]\d{8}$/.test(p)) return { field: "from", msg: "اكتب رقم الموبايل اللي اتحوّلت منه الفلوس (11 رقم، مثلاً 01012345678)." };
-    if (pgDigits(txn).length < 6) return { field: "txn", msg: "اكتب رقم العملية من إيصال الدفع. اختار طريقة الدفع فوق عشان نوريك مكانه." };
+    if (pgDigits(txn).length < 6) return { field: "txn", msg: "اختار طريقة الدفع (خطوة 2)، وبعدين اكتب رقم العملية من إيصال الدفع." };
     return null;
   }
 
   function pgNum(n) { return el("span", { class: "pg-num", "aria-hidden": "true" }, [String(n)]); }
   // One labelled step: number, label text, then the input under it.
-  function pgField(n, text, input) { return el("label", { class: "pg-label" }, [el("span", {}, [pgNum(n), text]), input]); }
+  // hide = true: the step stays hidden until a payment method is picked (the transaction-ID step).
+  function pgField(n, text, input, hide) {
+    var lab = el("label", { class: "pg-label" }, [el("span", {}, [pgNum(n), text]), input]);
+    if (hide) lab.setAttribute("hidden", "");
+    return lab;
+  }
 
   // The owner's payment text, easier to read: one sentence per line, wallet numbers and InstaPay
   // addresses in bold and left-to-right (so "01275001758" and "name@instapay" never get scrambled).
@@ -206,6 +212,8 @@
       var b = el("button", { class: "pg-tab", type: "button", role: "tab", "aria-selected": "false" }, [dot, m.label]);
       b.addEventListener("click", function () {
         chosen = chosen === m.id ? "" : m.id;
+        var step = txnInput.parentNode;   // the "3. transaction ID" step shows only once a method is picked
+        if (step && /pg-label/.test(step.className || "")) { if (chosen) step.removeAttribute("hidden"); else step.setAttribute("hidden", ""); }
         buttons.forEach(function (x, i) {
           x.setAttribute("aria-selected", PG_METHODS[i].id === chosen ? "true" : "false");
         });
@@ -1053,7 +1061,7 @@
         box.appendChild(el("div", { class: "pg-steps" }, [
           pgField(1, "رقم الموبايل اللي اتحوّلت منه الفلوس", input),
           guide.node,
-          pgField(3, "رقم العملية من إيصال الدفع", txnInput),
+          pgField(3, "رقم العملية من إيصال الدفع", txnInput, true),
           send,
         ]));
       });
