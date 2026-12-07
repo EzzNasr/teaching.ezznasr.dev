@@ -1773,6 +1773,16 @@
       ]
     },
     {
+      "id": "R-DASH-WRITTEN-1",
+      "title": "Dashboards show written answers with marks + teacher's note (no empty Correct answer), full marks = correct, partial = to review, pending is not a mistake",
+      "status": "active",
+      "owner": "integration",
+      "cmd": [
+        "node",
+        "tests/test_dash_written.js"
+      ]
+    },
+    {
       "id": "R-WA-B2-1",
       "title": "WhatsApp B2: a teacher queues their own students' quiz marks (own subjects and linked students only, one foreign student refuses the whole request, test first, teacher_id on the row, sent only from the teacher's own number)",
       "status": "active",

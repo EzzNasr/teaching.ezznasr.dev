@@ -246,6 +246,8 @@ details[open] > summary .rv-caret { transform: rotate(45deg); }
 /* One question card */
 .q-card { margin-top: 10px; padding: 14px 16px; border: 1px solid var(--d-line); border-left: 3px solid var(--d-bad); border-radius: var(--d-r-md); background: var(--d-surface); }
 .q-card.is-ok { border-left-color: var(--d-good); }
+.q-card.is-partial { border-left-color: var(--d-warn); }
+.q-card.is-pending { border-left-color: var(--d-ink-3); }
 .q-where { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0 0 9px; color: var(--d-ink-3); font-size: 12px; font-weight: 600; }
 .q-where i { width: 3px; height: 3px; border-radius: 50%; background: var(--d-line-2); font-style: normal; }
 .q-where .q-when { margin-left: auto; font-weight: 600; }
@@ -257,6 +259,10 @@ details[open] > summary .rv-caret { transform: rotate(45deg); }
 .q-ans > span:last-child { overflow-wrap: anywhere; white-space: pre-wrap; color: var(--d-ink); font-weight: 600; }
 .q-ans.is-your { background: var(--d-bad-soft); } .q-ans.is-your > span:first-child { color: var(--d-bad); }
 .q-ans.is-right { background: var(--d-good-soft); } .q-ans.is-right > span:first-child { color: var(--d-good); }
+.q-ans.is-marks { background: var(--d-good-soft); } .q-ans.is-marks > span:first-child { color: var(--d-good); }
+.q-ans.is-marks.is-part { background: var(--d-warn-soft); } .q-ans.is-marks.is-part > span:first-child { color: var(--d-warn); }
+.q-ans.is-note { background: var(--d-subtle); } .q-ans.is-note > span:first-child { color: var(--d-accent); }
+.q-ans.is-wait { background: var(--d-subtle); } .q-ans.is-wait > span:first-child { color: var(--d-ink-3); }
 .q-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 11px; }
 
 /* ---------- Attempt rows (history) ---------- */

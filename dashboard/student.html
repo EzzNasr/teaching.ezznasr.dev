@@ -285,6 +285,8 @@ window.PageLang = (function () {
       noMistakes: function () { return "مفيش غلطات هنا — شغل ممتاز!"; },
       chip: function (n) { return n ? n + " للمراجعة" : "كله تمام"; },
       lastMissed: "آخر غلطة: ", yourAnswer: "إجابتك", correctAnswer: "الإجابة الصح",
+      marks: "الدرجة", teacherNote: "ملاحظة المدرس", fullMarks: "الدرجة كاملة", partial: "جزء من الدرجة",
+      waiting: function (max) { return "مستنية تصحيح المدرس (من " + max + ")"; },
       missedTimes: function (n) { return "غلطت فيه " + n + " مرات"; },
       quizPct: function (p) { return "كويز " + p + "%"; }, assignScore: function (c, t) { return "واجب " + c + "/" + t; },
       meterTitle: function (c, t) { return c + " من " + t + " إجابة صح في الكويزات"; },
@@ -302,10 +304,14 @@ window.PageLang = (function () {
       question: q.question || q.prompt || x("(سؤال بدون عنوان)", "(untitled question)"),
       chosen: q.your_answer !== undefined ? q.your_answer : q.chosen,
       correct: q.correct_answer,
-      ok: q.is_correct !== undefined ? isTruthyFlag(q.is_correct) : false,
+      ok: (q.type === "written" && q.awarded !== undefined && q.awarded !== null && q.awarded !== "") ? Number(q.awarded) >= (Number(q.max) || 1)
+        : q.is_correct !== undefined ? isTruthyFlag(q.is_correct) : false,
       chapter: (q.chapter === undefined || q.chapter === null || q.chapter === "") ? "" : String(q.chapter),
       type: q.type || "",
       group: "", label: "",
+      // written (teacher-graded) answers: marks + note once graded; pending until then (never a mistake)
+      awarded: q.awarded, max: q.max, note: q.note || "",
+      pending: q.type === "written" && isTruthyFlag(q.pending) && (q.awarded === undefined || q.awarded === null || q.awarded === ""),
     };
   }
 
@@ -339,9 +345,16 @@ window.PageLang = (function () {
       box.appendChild(el("div", { class: "dash-detail-h" }, [x("مفيش تفاصيل محفوظة لأسئلة المحاولة دي.", "No question details saved for this attempt.")]));
       return box;
     }
-    var wrong = items.filter(function (q) { return !q.ok; });
+    var pending = items.filter(function (q) { return q.pending; });
+    var wrong = items.filter(function (q) { return !q.ok && !q.pending; });
     var right = items.filter(function (q) { return q.ok; });
-    var of = total || items.length;
+    // total is in MARKS; once a written answer is in the list, count questions instead (pending ones aside)
+    var hasWritten = items.some(function (q) { return q.type === "written"; });
+    var of = hasWritten ? items.length - pending.length : (total || items.length);
+    if (pending.length) {
+      box.appendChild(el("div", { class: "dash-detail-h" }, [x("مستنية تصحيح المدرس: " + pending.length, "Waiting for your teacher to grade: " + pending.length)]));
+      appendItems(box, pending);
+    }
     box.appendChild(el("div", { class: "dash-detail-h" }, [wrong.length ? x("غلطات: " + wrong.length + " من " + of, "Missed: " + wrong.length + " of " + of) : x("كل الإجابات (" + of + ") صح", "All " + of + " answers correct")]));
     appendItems(box, wrong);
     if (right.length) {

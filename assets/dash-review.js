@@ -32,6 +32,8 @@
       noMistakes: function (mode) { return mode === "master" ? "No missed questions in this view." : "No mistakes here \u2014 nice work."; },
       chip: function (n, mode) { return n ? n + (mode === "master" ? " missed" : " to review") : (mode === "master" ? "No misses" : "All clear"); },
       lastMissed: "Last missed ", yourAnswer: "Your answer", correctAnswer: "Correct answer",
+      marks: "Marks", teacherNote: "Teacher’s note", fullMarks: "full marks", partial: "partial",
+      waiting: function (max) { return "Waiting for grading (out of " + max + ")"; },
       missedTimes: function (n) { return "Missed " + n + " times"; },
       quizPct: function (p) { return "Quiz " + p + "%"; }, assignScore: function (c, t) { return "Assignment " + c + "/" + t; },
       meterTitle: function (c, t) { return c + " of " + t + " quiz answers correct"; },
@@ -415,7 +417,27 @@
 
     // One question inside a single attempt's detail panel. The attempt row
     // above it already says which quiz and when, so no location line here.
+    // A written (teacher-graded) answer: its marks and the teacher's note, never a "Correct answer" row
+    // (there is no single right text). Pending = photo sent, not graded yet; it is not a mistake.
+    function writtenQuestion(q) {
+      var max = Number(q.max) || 1;
+      var graded = q.awarded !== undefined && q.awarded !== null && q.awarded !== "" && !q.pending;
+      var aw = graded ? Number(q.awarded) || 0 : 0;
+      var full = graded && aw >= max, part = graded && aw > 0 && aw < max;
+      var state = q.pending ? " is-pending" : full ? " is-ok" : part ? " is-partial" : "";
+      var card = el("div", { class: "q-card" + state });
+      if (q.chapter) card.appendChild(el("div", { class: "q-where" }, [el("span", {}, [T.chapter + " " + q.chapter])]));
+      card.appendChild(el("p", { class: "q-text", dir: "auto" }, [q.question]));
+      card.appendChild(answerRow(q.pending ? "is-wait" : full ? "is-right" : "is-your", T.yourAnswer, cleanAns(q.chosen, q.type)));
+      if (q.pending) card.appendChild(answerRow("is-wait", T.marks, T.waiting(max)));
+      else if (graded) card.appendChild(answerRow("is-marks" + (full ? "" : " is-part"), T.marks,
+        aw + " / " + max + (full ? "  ✓ " + T.fullMarks : part ? "  · " + T.partial : "")));
+      if (q.note) card.appendChild(answerRow("is-note", T.teacherNote, q.note));
+      return card;
+    }
+
     function attemptQuestion(q) {
+      if (q.type === "written") return writtenQuestion(q);
       var sp = splitMatch(q.question, q.type);
       var ok = !!q.ok;
       var card = el("div", { class: "q-card" + (ok ? " is-ok" : "") });

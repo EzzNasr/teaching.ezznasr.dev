@@ -894,10 +894,14 @@ html[data-theme] .dash-loadbar-fill {
       question: q.question || q.prompt || "(untitled question)",
       chosen: q.your_answer !== undefined ? q.your_answer : q.chosen,
       correct: q.correct_answer,
-      ok: q.is_correct !== undefined ? isTruthyFlag(q.is_correct) : false,
+      ok: (q.type === "written" && q.awarded !== undefined && q.awarded !== null && q.awarded !== "") ? Number(q.awarded) >= (Number(q.max) || 1)
+        : q.is_correct !== undefined ? isTruthyFlag(q.is_correct) : false,
       chapter: (q.chapter === undefined || q.chapter === null || q.chapter === "") ? "" : String(q.chapter),
       type: q.type || "",
       group: "", label: "",
+      // written (teacher-graded) answers: marks + note once graded; pending until then (never a mistake)
+      awarded: q.awarded, max: q.max, note: q.note || "",
+      pending: q.type === "written" && isTruthyFlag(q.pending) && (q.awarded === undefined || q.awarded === null || q.awarded === ""),
     };
   }
 
@@ -938,9 +942,16 @@ html[data-theme] .dash-loadbar-fill {
       box.appendChild(el("div", { class: "dash-detail-h" }, ["No per-question detail was saved for this attempt."]));
       return box;
     }
-    var wrong = items.filter(function (q) { return !q.ok; });
+    var pending = items.filter(function (q) { return q.pending; });
+    var wrong = items.filter(function (q) { return !q.ok && !q.pending; });
     var right = items.filter(function (q) { return q.ok; });
-    var of = total || items.length;
+    // total is in MARKS; once a written answer is in the list, count questions instead (pending ones aside)
+    var hasWritten = items.some(function (q) { return q.type === "written"; });
+    var of = hasWritten ? items.length - pending.length : (total || items.length);
+    if (pending.length) {
+      box.appendChild(el("div", { class: "dash-detail-h" }, ["Waiting for grading: " + pending.length]));
+      appendItems(box, pending);
+    }
     box.appendChild(el("div", { class: "dash-detail-h" }, [wrong.length ? (wrong.length + " wrong of " + of) : ("All " + of + " correct")]));
     appendItems(box, wrong);
     if (right.length) {
