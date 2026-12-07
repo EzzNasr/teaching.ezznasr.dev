@@ -25,17 +25,67 @@ incoming payment of that wallet goes to manual once, then the chain continues.
 
 ## 2. iPhone (Shortcuts)
 
-1. Shortcuts → Automation → **+** → **Message**.
-2. Sender: the wallet's sender name exactly as Messages shows it (Vodafone Cash, Orange Cash, your bank for InstaPay).
-   Make one automation per sender. Choose **Run Immediately** (turn off "Notify When Run" if you like).
-3. Action **Get Contents of URL**:
-   - URL: the web app `/exec` URL (the same one the site uses).
-   - Method: **POST**. Request Body: **JSON**, four fields:
-     - `action` (Text) = `payment_notice`
-     - `source_key` (Text) = your iphone key
-     - `text` (Text) = **Shortcut Input → Content** (the message text)
-     - `received_at` (Text) = **Current Date**
-4. Test: send yourself a small amount, check the `PayTxns` tab has a new row.
+You make **one shortcut** that sends a text to the backend, then a few **automations** that hand it every wallet SMS.
+That way you can test the shortcut by hand, and every automation uses the same one.
+
+### 2a. The shortcut "Forward payment SMS"
+
+1. Open **Shortcuts** → **Shortcuts** tab → **+** (top right). Rename it (tap the name at the top) to
+   `Forward payment SMS`.
+2. Tap the **(i)** / settings button → turn on **Show in Share Sheet** → under **Share Sheet Types** keep only
+   **Text**. Back in the editor, the first line now reads *Receive **Text** from **Share Sheet***: tap
+   **If there's no input** → choose **Ask For** → **Text** (this is what lets you test it by hand).
+3. Add the action **Format Date** (search "Format Date"). Date = **Current Date**, Date Format = **ISO 8601**.
+4. Add the action **Get Contents of URL**.
+   - URL: `https://script.google.com/macros/s/AKfycbzpyJWSI9aRseig5JBmydzo34ogfNYv9qQH1HrzIUGcgETF1rk4pE8qO8j7Hp3FrVjCvw/exec`
+   - Tap **Show More** (the arrow). Method: **POST**. Headers: none. Request Body: **JSON**.
+   - Tap **Add new field** → **Text** four times and fill them in (key on the left, value on the right):
+
+     | Key | Value |
+     |---|---|
+     | `action` | `payment_notice` |
+     | `source_key` | your 16-character iPhone key (exactly as in `PAYMENT_SOURCE_KEYS`, without `iphone:`) |
+     | `text` | the blue variable **Shortcut Input** (tap the value box → pick it from the variable bar above the keyboard) |
+     | `received_at` | the blue variable **Formatted Date** |
+
+5. While testing, add **Show Result** at the end (it shows the backend's answer). Delete it once everything works.
+6. **Test it now:** tap ▶. Paste one real payment SMS you already have (from Messages: long-press → Copy).
+   The answer should start with `{"ok":true`, and the `PayTxns` tab gets a new row.
+   - `Unknown source` → the key in `source_key` does not match `PAYMENT_SOURCE_KEYS`.
+   - An HTML page / error → the URL or Method is wrong.
+   - Pasting the same SMS again is harmless (one row per transaction number).
+
+### 2b. The automations (they run by themselves)
+
+iOS can only filter wallet SMS by **words in the message** (the "Sender" box needs a contact, and wallet senders are
+names, not numbers). Make one automation per phrase below. If two automations catch the same SMS it is sent twice,
+which is harmless.
+
+| Automation | "Message Contains" | Catches |
+|---|---|---|
+| 1 | `رصيدك` | Vodafone Cash and Orange Cash, in and out (Arabic) |
+| 2 | `balance` | Vodafone Cash and Orange Cash money out (English) |
+| 3 | `تحويل لحظي` | InstaPay to/from your bank account |
+
+For each one:
+
+1. **Shortcuts** → **Automation** tab → **+** (or **New Automation**) → **Message**.
+2. **Message Contains** → type the phrase from the table. Leave Sender empty.
+3. Choose **Run Immediately** (not "Run After Confirmation"), and turn **Notify When Run** off. Tap **Next**.
+4. Tap **New Blank Automation** → add the action **Run Shortcut** → pick **Forward payment SMS**.
+5. Tap the arrow on that action → **Input** → choose the blue variable **Shortcut Input**, then tap it once more and
+   pick **Content** (so the shortcut gets the message text, not the whole message). Tap **Done**.
+
+### 2c. Check it end to end
+
+1. Ask someone to send you a small amount (or send 1 EGP from another wallet).
+2. Within a minute the `PayTxns` tab should show a row with the amount, the sender's number and the transaction number.
+3. If no row appears: open **Shortcuts** → **Automation**, check the automation is on and set to **Run Immediately**,
+   then test the shortcut by hand again (2a step 6).
+
+**Keep in mind:** this works only while your iPhone is on and has internet. A missed SMS approves nobody: that payment
+waits for your normal Approve tap on Telegram, as before. You can also forward a missed SMS later by hand:
+long-press it in Messages → **Copy** → run **Forward payment SMS** → paste.
 
 ## 3. Android (MacroDroid)
 
