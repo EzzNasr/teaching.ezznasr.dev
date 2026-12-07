@@ -57,7 +57,7 @@ with sync_playwright() as p:
         pg.goto(URL + "#/course/" + "science%2Fsecondary%2Fgrade-1-secondary")
         pg.wait_for_selector("table.m-table a")
         txt = pg.inner_text("main")
-        check(tag + "course page: lessons with price, videos and visible", "Energy" in txt and "60 ج.م" in txt and "مخفي" in txt and "أيوه" in txt, txt[:300])
+        check(tag + "course page: lessons with price, videos and access (Locked (paid) / Open)", "Energy" in txt and "60 ج.م" in txt and "مقفول (مدفوع)" in txt and "مفتوح" in txt and "مخفي" not in txt and "ظاهر للطلاب" not in txt, [w for w in ("Energy","60 ج.م","مقفول (مدفوع)","مفتوح") if w not in txt] + [w for w in ("مخفي","ظاهر للطلاب") if w in txt])
         check(tag + "course page: breadcrumb back to all courses", pg.locator(".m-crumbs a[href='#/']").count() == 1)
         check(tag + "no sideways scroll (course)", pg.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"))
         pg.locator("table.m-table a").first.click()

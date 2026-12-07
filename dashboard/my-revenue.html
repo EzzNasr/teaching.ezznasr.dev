@@ -241,9 +241,9 @@
       bar([{ text: "كل الكورسات", href: "#/" }, { text: courseName(key), data: true }]),
       el("div", { class: "m-cards" }, [stat("الدروس", count(co.lessons)), stat("الفيديوهات", count(co.videos)), stat("مبيعات الدروس", money(co.sales.amount), tr("{0} عملية شراء", [co.sales.count])),
         stat("الاشتراكات", money(co.subscriptions.amount), tr("{0} اشتراك", [co.subscriptions.count])), stat("الإجمالي", money(co.total.amount))]),
-      el("section", { class: "m-card" }, [el("h2", { text: "الدروس" }), table(["الدرس", "السعر", "الفيديوهات", "ظاهر للطلاب", "المبيعات"], lessons.map(function (l) {
+      el("section", { class: "m-card" }, [el("h2", { text: "الدروس" }), table(["الدرس", "السعر", "الفيديوهات", "الوصول", "المبيعات"], lessons.map(function (l) {
         return [{ node: el("a", { href: "#/lesson/" + encodeURIComponent(l.key) }, [data(lessonName(l.key))]) }, { num: true, text: money(l.price) }, { num: true, text: count(l.videos) },
-          { node: el("span", { class: "m-chip" + (l.visible ? "" : " off"), text: l.visible ? tr("أيوه") : tr("مخفي") }) }, { num: true, text: money(l.sales.amount) }];
+          { node: el("span", { class: "m-chip" + (l.visible ? "" : " off"), text: l.visible ? tr("مفتوح") : tr("مقفول (مدفوع)") }) }, { num: true, text: money(l.sales.amount) }];
       }), "مفيش دروس في الكورس ده.")])
     ];
   }
@@ -254,7 +254,7 @@
     return [
       bar([{ text: "كل الكورسات", href: "#/" }, { text: courseName(l.course), href: "#/course/" + encodeURIComponent(l.course), data: true }, { text: lessonName(key), data: true }]),
       el("div", { class: "m-cards" }, [stat("الفيديوهات", count(l.videos), tr("{0} للمشتركين بس · {1} مجاني", [l.paid_videos, Math.max(0, l.videos - l.paid_videos)])), stat("السعر", money(l.price)), stat("المبيعات", money(l.sales.amount), tr("{0} عملية شراء", [l.sales.count])),
-        stat("مستنية موافقة", count(l.pending)), stat("ظاهر للطلاب", l.visible ? tr("أيوه") : tr("مخفي"))]),
+        stat("مستنية موافقة", count(l.pending)), stat("الوصول", l.visible ? tr("مفتوح") : tr("مقفول (مدفوع)"))]),
       el("section", { class: "m-card" }, [el("h2", { text: "آخر المشتريات" }), purchasesTable(bought.slice(0, 20))])
     ];
   }
@@ -285,8 +285,8 @@
       "@media print{body{padding:0}.noprint{display:none}}";
     var lessonsByCourse = d.courses.map(function (co) {
       var ls = d.lessons.filter(function (l) { return l.course === co.key; });
-      return "<h2>" + esc(courseName(co.key)) + "</h2><table><thead>" + th(["الدرس", "السعر", "الفيديوهات", "ظاهر للطلاب", "عمليات الشراء", "المبيعات"]) + "</thead><tbody>" +
-        rows(ls.map(function (l) { return [lessonName(l.key), { t: money(l.price) }, { t: count(l.videos) }, l.visible ? tr("أيوه") : tr("مخفي"), { t: count(l.sales.count) }, { t: money(l.sales.amount) }]; })) +
+      return "<h2>" + esc(courseName(co.key)) + "</h2><table><thead>" + th(["الدرس", "السعر", "الفيديوهات", "الوصول", "عمليات الشراء", "المبيعات"]) + "</thead><tbody>" +
+        rows(ls.map(function (l) { return [lessonName(l.key), { t: money(l.price) }, { t: count(l.videos) }, l.visible ? tr("مفتوح") : tr("مقفول (مدفوع)"), { t: count(l.sales.count) }, { t: money(l.sales.amount) }]; })) +
         (co.subscriptions.count ? rows([[tr("اشتراكات (فصل / ترم)"), { t: "" }, { t: "" }, "", { t: count(co.subscriptions.count) }, { t: money(co.subscriptions.amount) }]]) : "") +
         "</tbody><tfoot><tr><td>" + T("إجمالي الكورس") + "</td><td></td><td class=\"n\">" + esc(count(co.videos)) + "</td><td></td><td class=\"n\">" + esc(count(co.total.count)) + "</td><td class=\"n\">" + esc(money(co.total.amount)) + "</td></tr></tfoot></table>";
     }).join("");
