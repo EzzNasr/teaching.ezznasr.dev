@@ -10,7 +10,7 @@ const H = s => crypto.createHash('sha256').update(s).digest('hex');
 
 const KEY = 'iphone-key-0123456789abcdef';
 const env = load([path.join(DIR, 'Code.gs'), path.join(DIR, 'Revenue.gs'), path.join(DIR, 'PaymentIntake.gs')],
-  { props: { PAYMENT_SOURCE_KEYS: 'iphone:' + KEY + ',old:retired-key-but-still-long', REV_LESSON_PRICE_EGP: '100' } });
+  { props: { PAYMENT_SOURCE_KEYS: 'iphone:' + KEY + ',old:retired-key-but-still-long', REV_LESSON_PRICE_EGP: '100', PAY_TXN_OPTIONAL: 'yes' } });
 const { ctx, post, getSS, props } = env;
 const msgs = [];
 ctx._notifyAdmin = (text, pid) => { msgs.push({ text: String(text), pid }); };
@@ -182,6 +182,38 @@ msgs.length = 0;
 const lateR = ask(student('Hady'), 'no number here', {});
 t('request after a same-amount SMS is reported to the owner (was silent)', msgs.some(m => /same amount is waiting/.test(m.text) && /amount only/.test(m.text) && m.pid === lateR.payment_id), msgs);
 t('...and is not approved', pay(lateR.payment_id).status === 'pending');
+
+// ---- 15. owner report 2026-12-07: IDs lose their leading 0 in the sheet; hand approvals; required txn -------------
+t('IDs compare with or without the leading 0 the sheet drops', ctx.pi_sameId_('026573323383', 26573323383) && ctx.pi_sameId_(' 0265-7332-3383 ', '026573323383') && !ctx.pi_sameId_('', ''));
+t('a typed 026… still fits an SMS stored as the number 26…', ctx.pi_fit_({ txn_id: 26573323383, amount: 100, from_phone: '' }, { pay_txn_id: '026573323383', amount: 100, reference: 'x' }) === 'yes');
+t('SMS line shows the sender with its 0 back', /from 01277741670/.test(ctx.pi_smsLine_({ amount: 1, wallet: 'orange', from_phone: 1277741670, txn_id: '1' })));
+// hand approval uses up the SMS the owner picked on the button
+props.AUTO_APPROVE = 'shadow';
+notice(SMS.vfIn(100, '01033333333', '20349.00', '000000001001'));
+const hand = ask(student('Maram'), 'no match', {});
+msgs.length = 0;
+ctx.handleAdminDecidePayment({ token: props.ADMIN_TOKEN, payment_id: hand.payment_id, decision: 'approve', txn_hint: '1001' });
+t('approve with "SMS n" button: that SMS is used, linked to the payment', txn('000000001001').status === 'used' && txn('000000001001').payment_id === hand.payment_id, txn('000000001001'));
+// hand approval with no button: the one SMS that fits by typed txn ID is used up
+notice(SMS.vfIn(100, '01022222222', '20449.00', '000000001002'));
+const hand2 = ask(student('Mona'), 'x', { txn_id: '000000001002' });
+ctx.handleAdminDecidePayment({ token: props.ADMIN_TOKEN, payment_id: hand2.payment_id, decision: 'approve' });
+t('plain Approve: the SMS that fits by transaction ID is used up', txn('000000001002').status === 'used' && txn('000000001002').payment_id === hand2.payment_id, txn('000000001002'));
+// reject never uses an SMS
+notice(SMS.vfIn(100, '01011111111', '20549.00', '000000001003'));
+const hand3 = ask(student('Lina'), 'x', { txn_id: '000000001003' });
+ctx.handleAdminDecidePayment({ token: props.ADMIN_TOKEN, payment_id: hand3.payment_id, decision: 'reject' });
+t('Reject leaves the SMS unused', txn('000000001003').status === 'unused');
+// the request message says what the student wrote and offers one button per SMS
+const code2 = require('fs').readFileSync(path.join(DIR, 'Code.gs'), 'utf8');
+t('Telegram tap "ap:<payment>:<txn>" passes the SMS to the decision', /txn_hint: String\(m\[2\]\)\.split\(":"\)\[1\]/.test(code2) && /pi_onDecided_\(res, payload\.txn_hint\)/.test(code2));
+t('IDs and phones are written as plain text', /txn_id: 1, from_phone: 1, pay_txn_id: 1/.test(code2));
+// the backend refuses a request without a transaction ID (old cached pages)
+props.PAY_TXN_OPTIONAL = '';
+const noTxn = ask(student('Rana'), '01012345678', {});
+t('request without a transaction ID is refused, with an Arabic message', noTxn.ok === false && /رقم العملية/.test(noTxn.error || noTxn.message || JSON.stringify(noTxn)), noTxn);
+t('request with a transaction ID goes through', ask(student('Rana2'), '01012345678', { txn_id: '123456789' }).ok === true);
+props.PAY_TXN_OPTIONAL = 'yes';
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

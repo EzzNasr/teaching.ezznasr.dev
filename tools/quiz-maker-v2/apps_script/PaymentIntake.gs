@@ -99,13 +99,25 @@ function pi_cleanTxnRef_(v) {
   return String(v == null ? "" : v).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 40);
 }
 
+// IDs are compared by key: the sheet may have turned "026573323383" into the number 26573323383 (leading 0 lost).
+function pi_key_(v) { var s = pi_cleanTxnRef_(v); return /^\d+$/.test(s) ? s.replace(/^0+(?=\d)/, "") : s; }
+function pi_sameId_(a, b) { var x = pi_key_(a); return x !== "" && x === pi_key_(b); }
+
+// request_access / request_subscription: the transaction ID is required (Script Property PAY_TXN_OPTIONAL=yes turns this off).
+function pi_requireTxn_(payload) {
+  if (String(_props().getProperty("PAY_TXN_OPTIONAL") || "").trim().toLowerCase() === "yes") return;
+  if (pi_cleanTxnRef_(payload && payload.txn_id).length < 6) {
+    throw new Error("اكتب رقم العملية من إيصال الدفع. لو الخانة مش ظاهرة، حدّث الصفحة. / Enter the transaction ID from your receipt (refresh the page if you don't see the box).");
+  }
+}
+
 function pi_walletName_(w) { return PI_WALLET_NAMES[String(w || "")] || ""; }
 // The "How did you pay?" pick from the request form: vf | orange | instapay | other, else "".
 function pi_cleanMethod_(v) { v = String(v == null ? "" : v).trim().toLowerCase(); return PI_WALLET_NAMES.hasOwnProperty(v) ? v : ""; }
 // "300 EGP via Orange Cash from 012… · txn 2500…" (HTML-escaped)
 function pi_smsLine_(t) {
   var w = pi_walletName_(t.wallet);
-  return _esc(t.amount) + " EGP" + (w ? " via " + w : "") + " from " + _esc(t.from_phone || "?") + " · txn " + _esc(t.txn_id);
+  return _esc(t.amount) + " EGP" + (w ? " via " + w : "") + " from " + _esc(t.from_phone ? _canonicalPhone(t.from_phone) : "?") + " · txn " + _esc(t.txn_id);
 }
 // payment_id -> wallet of the PayTxns row used for it (or the one shadow mode would use). For the dashboard. Never throws.
 function pi_walletByPayment_(ss) {
@@ -152,8 +164,7 @@ function pi_studentClaims_(row) {
 // paid-from number fits but the amount does not), "amount_only" (same amount, nothing else), else "".
 function pi_fit_(txn, row) {
   var c = pi_studentClaims_(row);
-  var tid = pi_cleanTxnRef_(txn.txn_id);
-  var who = (tid && c.txns.indexOf(tid) !== -1) || (txn.from_phone && c.phones.some(function (p) { return _phonesMatch(p, txn.from_phone); }));
+  var who = c.txns.some(function (x) { return pi_sameId_(x, txn.txn_id); }) || (txn.from_phone && c.phones.some(function (p) { return _phonesMatch(p, txn.from_phone); }));
   var amt = pi_sameAmount_(pi_due_(row), Number(txn.amount));
   return who && amt ? "yes" : who ? "wrong_amount" : amt ? "amount_only" : "";
 }
@@ -163,10 +174,10 @@ function pi_fit_(txn, row) {
 function pi_pair_(txns, rows, focus) {
   var fits = [];
   txns.forEach(function (t) { rows.forEach(function (r) { if (pi_fit_(t, r) === "yes") fits.push({ t: t, r: r }); }); });
-  var hits = fits.filter(function (f) { return focus.txn_id ? f.t.txn_id === focus.txn_id : f.r.payment_id === focus.payment_id; });
+  var hits = fits.filter(function (f) { return focus.txn_id ? pi_sameId_(f.t.txn_id, focus.txn_id) : f.r.payment_id === focus.payment_id; });
   if (hits.length !== 1) return { pair: null, count: hits.length };
   var h = hits[0];
-  var others = fits.filter(function (f) { return f !== h && (f.t.txn_id === h.t.txn_id || f.r.payment_id === h.r.payment_id); });
+  var others = fits.filter(function (f) { return f !== h && (pi_sameId_(f.t.txn_id, h.t.txn_id) || f.r.payment_id === h.r.payment_id); });
   return others.length ? { pair: null, count: 1 + others.length } : { pair: h, count: 1 };
 }
 
@@ -232,7 +243,7 @@ function pi_handleNotice_(payload) {
   var logged = _withLock(function () {
     var L = pi_ledger_(ss);
     var id = p.ok && p.txn_id ? p.txn_id : "H-" + pi_hash_(text);   // no txn ID -> the same text is still logged once
-    if (L.rows.some(function (r) { return r.txn_id === id; })) return { duplicate: true, txn_id: id };
+    if (L.rows.some(function (r) { return pi_sameId_(r.txn_id, id); })) return { duplicate: true, txn_id: id };
     var chain = "none", status = !p.ok ? "unread" : p.direction === "out" ? "ignored" : "unused";
     if (p.ok && p.balance !== null) {
       var last = null;
@@ -292,20 +303,20 @@ function pi_tryMatch_(ss, focus, mode) {
   var why = pi_notSureWhy_(t, r);
   if (why) {
     _notifyAdmin(pi_pairText_("🟡 <b>Payment matches, but check it</b>", t, r) + "\n⚠️ " + _esc(why) +
-      "\nApprove by hand if it is right.", r.payment_id);
+      "\nApprove by hand if it is right.", r.payment_id, undefined, { txn: pi_key_(t.txn_id) });
     return { result: "manual_check", payment_id: r.payment_id, txn_id: t.txn_id };
   }
   if (mode !== "on") {
     _withLock(function () {
-      var L2 = pi_ledger_(ss), row = L2.rows.filter(function (x) { return x.txn_id === t.txn_id; })[0];
+      var L2 = pi_ledger_(ss), row = L2.rows.filter(function (x) { return pi_sameId_(x.txn_id, t.txn_id); })[0];
       if (row) pi_setTxn_(L2, row._row, { note: "shadow: would approve " + r.payment_id });
     });
-    _notifyAdmin(pi_pairText_("👻 <b>Would auto-approve</b> (shadow mode)", t, r) + "\nTap Approve if this is right.", r.payment_id);
+    _notifyAdmin(pi_pairText_("👻 <b>Would auto-approve</b> (shadow mode)", t, r) + "\nTap Approve if this is right.", r.payment_id, undefined, { txn: pi_key_(t.txn_id) });
     return { result: "shadow", payment_id: r.payment_id, txn_id: t.txn_id };
   }
   // ON: claim the txn first (so it can never pay twice), then approve through the owner's own path.
   var claimed = _withLock(function () {
-    var L2 = pi_ledger_(ss), row = L2.rows.filter(function (x) { return x.txn_id === t.txn_id; })[0];
+    var L2 = pi_ledger_(ss), row = L2.rows.filter(function (x) { return pi_sameId_(x.txn_id, t.txn_id); })[0];
     if (!row || row.status !== "unused") return false;
     pi_setTxn_(L2, row._row, { status: "used", payment_id: r.payment_id, note: "auto-approved " + _fmt(new Date(), TZ, true) });
     return true;
@@ -315,7 +326,7 @@ function pi_tryMatch_(ss, focus, mode) {
     handleAdminDecidePayment({ token: _props().getProperty("ADMIN_TOKEN"), payment_id: r.payment_id, decision: "approve" });
   } catch (e) {
     _withLock(function () {
-      var L3 = pi_ledger_(ss), row = L3.rows.filter(function (x) { return x.txn_id === t.txn_id; })[0];
+      var L3 = pi_ledger_(ss), row = L3.rows.filter(function (x) { return pi_sameId_(x.txn_id, t.txn_id); })[0];
       if (row) pi_setTxn_(L3, row._row, { status: "unused", payment_id: "", note: "auto-approve failed: " + String(e.message || e).slice(0, 150) });
     });
     _notifyAdmin(pi_pairText_("⚠️ <b>Auto-approve failed</b>", t, r) + "\n" + _esc(String(e.message || e)), r.payment_id);
@@ -330,7 +341,7 @@ function pi_notSureWhy_(t, r) {
   if (/^H-/.test(t.txn_id)) return "The SMS has no transaction ID.";
   if (t.chain === "ok") return "";
   if (t.chain === "none" && t.wallet === "instapay" && String(_props().getProperty("AUTO_APPROVE_INSTAPAY") || "").trim().toLowerCase() === "yes" &&
-      pi_studentClaims_(r).txns.indexOf(pi_cleanTxnRef_(t.txn_id)) !== -1) return "";
+      pi_studentClaims_(r).txns.some(function (x) { return pi_sameId_(x, t.txn_id); })) return "";
   return t.chain === "none" ? "The SMS shows no balance, so it cannot be checked." :
     t.chain === "start" ? "First SMS from this wallet: no earlier balance to check against." :
     "Balance check failed (balance does not continue from the last SMS).";
@@ -346,7 +357,7 @@ function pi_pairText_(title, t, r) {
 // No sure pair: tell the owner what is most likely (on the subject's bot when there is a likely request).
 function pi_reportUnclear_(focus, txns, rows, count) {
   if (focus.txn_id) {
-    var t = txns.filter(function (x) { return x.txn_id === focus.txn_id; })[0];
+    var t = txns.filter(function (x) { return pi_sameId_(x.txn_id, focus.txn_id); })[0];
     if (!t) return;
     var ranked = rows.map(function (r) { return { r: r, f: pi_fit_(t, r) }; }).filter(function (x) { return x.f; });
     var order = { yes: 0, wrong_amount: 1, amount_only: 2 };
@@ -361,7 +372,8 @@ function pi_reportUnclear_(focus, txns, rows, count) {
           _esc(pi_due_(x.r) === null ? "no price" : pi_due_(x.r) + " EGP") + " (" + x.f.replace("_", " ") + ")";
       }).join("");
     } else text += "\nIf the student asks later, it will be matched then.";
-    _notifyAdmin(text, ranked.length === 1 || (ranked.length && ranked[0].f !== "amount_only") ? ranked[0].r.payment_id : undefined);
+    var pid1 = ranked.length === 1 || (ranked.length && ranked[0].f !== "amount_only") ? ranked[0].r.payment_id : undefined;
+    _notifyAdmin(text, pid1, undefined, pid1 ? { txn: pi_key_(t.txn_id) } : undefined);
     return;
   }
   var r = rows.filter(function (x) { return x.payment_id === focus.payment_id; })[0];
@@ -373,8 +385,37 @@ function pi_reportUnclear_(focus, txns, rows, count) {
   _notifyAdmin((count > 1 ? "🟠 <b>Request fits more than one SMS</b>" : sure ? "🟠 <b>Request: SMS found, WRONG AMOUNT</b>"
       : "🟡 <b>Request: an SMS with the same amount is waiting</b>\nNothing else confirms it (no matching transaction ID or number). Check, then approve by hand.") +
     "\n\n👤 " + _esc(r.name) + " · should pay " + _esc(pi_due_(r) === null ? "no price" : pi_due_(r) + " EGP") +
-    near.slice(0, 3).map(function (x) { return "\n• SMS " + pi_smsLine_(x.t) + (x.f === "amount_only" ? " (amount only)" : ""); }).join(""),
-    r.payment_id);
+    "\n🧾 Student wrote: number " + _esc(r.reference || "—") + " · txn " + _esc(r.pay_txn_id || "none") +
+    (pi_walletName_(r.pay_method) ? " · " + pi_walletName_(r.pay_method) : "") +
+    near.slice(0, 3).map(function (x, i) { return "\n" + (i + 1) + ". SMS " + pi_smsLine_(x.t) + (x.f === "amount_only" ? " (amount only)" : ""); }).join("") +
+    "\n\nIf one of these is the payment, tap «Approve with SMS n» so that SMS is used up.",
+    r.payment_id, undefined, { rows: near.slice(0, 3).map(function (x, i) {
+      return [{ text: "\u2705 Approve with SMS " + (i + 1), callback_data: "ap:" + r.payment_id + ":" + pi_key_(x.t.txn_id) }];
+    }) });
+}
+
+// After any decision (Telegram, dashboard, auto): an approved / free payment uses up its SMS, so it is never offered
+// again. Which SMS: the one the owner picked on a Telegram button (txnHint), else the one shadow mode noted for this
+// payment, else the single SMS that fits it by transaction ID or number. Never throws.
+function pi_onDecided_(out, txnHint) {
+  try {
+    if (!out || (out.status !== "approved" && out.status !== "free")) return;
+    var pid = String(out.payment_id || ""), ss = _ss(), sheet = ss.getSheetByName("Payments");
+    var pay = sheet && sheet.getLastRow() >= 2 ? _sheetValuesAsObjects(sheet).filter(function (r) { return String(r.payment_id).trim() === pid; })[0] : null;
+    _withLock(function () {
+      var L = pi_ledger_(ss);
+      if (L.rows.some(function (r) { return r.status === "used" && String(r.payment_id) === pid; })) return;   // already has its SMS
+      var open = L.rows.filter(function (r) { return r.status === "unused" && r.direction === "in"; });
+      var pick = txnHint ? open.filter(function (r) { return pi_sameId_(r.txn_id, txnHint); }) : [];
+      if (!pick.length) pick = open.filter(function (r) { return String(r.note).indexOf("would approve " + pid) !== -1; });
+      if (!pick.length && pay) pick = open.filter(function (r) {
+        var f = pi_fit_({ txn_id: r.txn_id, amount: Number(r.amount), from_phone: String(r.from_phone || "") }, pay);
+        return f === "yes" || f === "wrong_amount";
+      });
+      if (pick.length !== 1) return;
+      pi_setTxn_(L, pick[0]._row, { status: "used", payment_id: pid, note: "approved by hand " + _fmt(new Date(), TZ, true) });
+    });
+  } catch (e) { console.error("pi_onDecided_ failed: " + e); }
 }
 
 function pi_hash_(s) {

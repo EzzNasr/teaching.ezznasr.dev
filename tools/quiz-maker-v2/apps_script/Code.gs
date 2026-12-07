@@ -330,7 +330,8 @@ function _json(obj) {
 // student's request. Call it OUTSIDE _withLock.
 // paymentId (optional) adds Approve / Reject buttons under the message.
 // subject (optional, student updates only): a lesson path or subject; the owner's OWN lessons go to "My students".
-function _notifyAdmin(text, paymentId, subject) {
+// opts (optional, PaymentIntake.gs): {txn} = the SMS the Approve / Free buttons use up; {rows} = extra button rows on top.
+function _notifyAdmin(text, paymentId, subject, opts) {
   try {
     var p = _props();
     // "" = main bot (unchanged); a subject = that subject's payments bot; "mine" = the owner's own students' updates
@@ -340,11 +341,13 @@ function _notifyAdmin(text, paymentId, subject) {
     if (!token || !chat) return;
     var body = { text: String(text).slice(0, 3500), parse_mode: "HTML", disable_web_page_preview: true };
     if (paymentId) {
+      var tail = opts && opts.txn ? ":" + String(opts.txn).replace(/[^A-Za-z0-9]/g, "").slice(0, 40) : "";
       body.reply_markup = { inline_keyboard: [[
-        { text: "\u2705 Approve", callback_data: "ap:" + paymentId },
+        { text: "\u2705 Approve", callback_data: "ap:" + paymentId + tail },
         { text: "\u274c Reject", callback_data: "rj:" + paymentId },
-        { text: "\ud83c\udf81 Free access", callback_data: "fr:" + paymentId },
+        { text: "\ud83c\udf81 Free access", callback_data: "fr:" + paymentId + tail },
       ]] };
+      if (opts && opts.rows && opts.rows.length) body.reply_markup.inline_keyboard = opts.rows.concat(body.reply_markup.inline_keyboard);
     }
     _tgAdminIds(botKey).forEach(function (id) {
       try {
@@ -635,7 +638,8 @@ function handleTelegramUpdate(e, update) {
       } else {
         handleAdminDecidePayment({
           token: _props().getProperty("ADMIN_TOKEN"),
-          payment_id: m[2],
+          payment_id: String(m[2]).split(":")[0],
+          txn_hint: String(m[2]).split(":")[1] || "",   // "ap:<payment>:<SMS txn>" = also use up that SMS
           decision: m[1] === "fr" ? "free" : approve ? "approve" : "reject",
         });
         verdict = m[1] === "fr" ? "\ud83c\udf81 Free access (not a sale)" : approve ? "\u2705 Approved" : "\u274c Rejected";
@@ -702,6 +706,8 @@ var PLAIN_TEXT_HEADERS = {
   date: 1, start_time: 1, end_time: 1, submitted_time: 1, dedupe_key: 1,
   // Videos ("locked" is deliberately NOT here: it is a TRUE/FALSE cell)
   slot: 1, embed_url: 1, updated_at: 1,
+  // PayTxns + Payments (PaymentIntake.gs): IDs like 026… and phones must keep their leading 0
+  txn_id: 1, from_phone: 1, pay_txn_id: 1,
   // Entitlements + Payments (phone/name/scope-like text must never be reinterpreted)
   scope: 1, expires_at: 1, granted_at: 1, source: 1,
   payment_id: 1, reference: 1, status: 1, decided_at: 1,
@@ -2943,6 +2949,7 @@ function handleRequestAccess(payload) {
   var res = _withLock(function () {
     var sheet = _sheetByName(ss, "Payments", PAYMENT_HEADERS);
     _ensureColumns(sheet, PAYMENT_HEADERS);
+    if (typeof pi_requireTxn_ === "function") pi_requireTxn_(payload);   // PaymentIntake.gs: transaction ID required
     if (typeof pi_ensurePayCols_ === "function") pi_ensurePayCols_(sheet);   // PaymentIntake.gs: pay_txn_id column
     var pending = 0, dup = null;
     if (sheet.getLastRow() >= 2) {
@@ -3260,6 +3267,7 @@ function handleRequestSubscription(payload) {
 
     var sheet = _sheetByName(ss, "Payments", PAYMENT_HEADERS);
     _ensureColumns(sheet, PAYMENT_HEADERS);
+    if (typeof pi_requireTxn_ === "function") pi_requireTxn_(payload);   // PaymentIntake.gs: transaction ID required
     if (typeof pi_ensurePayCols_ === "function") pi_ensurePayCols_(sheet);   // PaymentIntake.gs: pay_txn_id column
     var pendingSubs = 0, dup = null;
     if (sheet.getLastRow() >= 2) {
@@ -3329,7 +3337,7 @@ function handleAdminDecidePayment(payload) {
   var explicit = payload.expires_at ? _cleanYmd(payload.expires_at) : "";
   var days = decision !== "reject" && !explicit && payload.never !== true ? _accessDays(payload) : 0;
 
-  return _withLock(function () {
+  var res = _withLock(function () {
     var ss = _ss();
     var sheet = ss.getSheetByName("Payments");
     if (!sheet || sheet.getLastRow() < 2) throw new Error("No such payment.");
@@ -3365,6 +3373,8 @@ function handleAdminDecidePayment(payload) {
     sheet.getRange(row, c.decided_at).setNumberFormat("@").setValue(_fmt(new Date(), TZ, true));
     return out;
   });
+  if (typeof pi_onDecided_ === "function") pi_onDecided_(res, payload.txn_hint);   // PaymentIntake.gs: use up its SMS
+  return res;
 }
 
 // Unlock by hand with no request (cash in person, a mistake to fix). The phone may be
