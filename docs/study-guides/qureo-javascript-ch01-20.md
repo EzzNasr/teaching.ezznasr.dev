@@ -3,6 +3,8 @@
 Source: the chapter and lesson list of the Qureo "JavaScript" course (`javascript_en`, 42 chapters), read on 2026-12-09.
 Lesson titles are Qureo's own. The "What it covers" and "Key points" notes are our own summary for teaching, not copied from the platform.
 
+Each lesson is a short story (Cody and Rick) with hands-on tasks: **Run Code** (run the given program and read the console), **Type in the editor** (change or write code to match a sample output, with hints), and a closing **Review**. Each block ends with a Comprehension Check. The practice questions below are our own, written in those formats; they are not the platform's test questions.
+
 The course runs in blocks: two or three teaching chapters, then a **Comprehension Check** test on that block.
 
 | Block | Chapters | Topic | Test |
@@ -65,6 +67,27 @@ Lessons:
 Test on console output, calculations, strings vs numbers, and variables.
 **Revise:** what `console.log` prints for text vs numbers, operator results, and tracing variable values line by line.
 
+**Practice (our own questions, in the platform's formats)**
+
+1. *Run Code — what appears in the console?*
+   ```js
+   let a = 4;
+   let b = 6;
+   console.log(a + b);
+   console.log("a + b");
+   ```
+2. *Run Code — what appears?*
+   ```js
+   let score = 10;
+   score = score + 5;
+   score = score * 2;
+   console.log(score);
+   ```
+3. *Choose one:* `console.log("7" + 3)` prints: (A) `10` (B) `73` (C) `"7" + 3` (D) an error
+4. *Type in the editor:* declare a variable `name` with your name, then print `Hello, ` followed by the name.
+5. *Fix it:* this line should print the text Hi, but it causes an error: `console.log(Hi);`
+6. *Comment out:* which line stops `console.log(5)` from running without deleting it? (A) `# console.log(5)` (B) `// console.log(5)` (C) `<!-- console.log(5) -->`
+
 ---
 
 ## Chapter 5 · If statement
@@ -115,6 +138,39 @@ Lessons:
 Test on if, if-else, else if and comparison operators.
 **Revise:** tracing which branch runs for a given value, and the order of `else if` conditions.
 
+**Practice (our own questions, in the platform's formats)**
+
+1. *Run Code — what appears?*
+   ```js
+   let temp = 35;
+   if (temp > 30) { console.log("Hot"); }
+   console.log("Done");
+   ```
+2. *Run Code — what appears?*
+   ```js
+   let math = 50;
+   if (math < 50) { console.log("Extra homework"); }
+   else { console.log("No homework"); }
+   ```
+3. *Run Code — what appears for* `score = 75`*?*
+   ```js
+   if (score >= 90) { console.log("A"); }
+   else if (score >= 70) { console.log("B"); }
+   else if (score >= 50) { console.log("C"); }
+   else { console.log("Fail"); }
+   ```
+4. *Fix it:* this program prints "Pass" for every score. Why, and what is the fix?
+   ```js
+   let score = 20;
+   if (score = 50) { console.log("Pass"); }
+   ```
+5. *Fix the order:* this always prints "C" for a score of 95. Reorder the conditions.
+   ```js
+   if (score >= 50) { console.log("C"); }
+   else if (score >= 90) { console.log("A"); }
+   ```
+6. *Type in the editor:* if the variable `age` is 18 or more, print `Adult`, otherwise print `Child`.
+
 ---
 
 ## Chapter 9 · Logical operator
@@ -153,6 +209,25 @@ for (let i = 0; i < 5; i++) {
 ## Chapter 11 · Comprehension Check (Chapters 9–10)
 Test on logical operators and `for` loops.
 **Revise:** truth tables for `&&` and `||`, how many times a loop runs, and what it prints.
+
+**Practice (our own questions, in the platform's formats)**
+
+1. *Choose one:* with `x = 5`, which is true? (A) `x > 3 && x < 4` (B) `x > 3 || x < 4` (C) `x < 3 && x > 1`
+2. *Run Code — what appears?*
+   ```js
+   let age = 15;
+   if (age >= 13 && age <= 19) { console.log("Teen"); }
+   else { console.log("Not teen"); }
+   ```
+3. *Run Code — what appears?*
+   ```js
+   for (let i = 1; i <= 3; i++) {
+     console.log(i * 2);
+   }
+   ```
+4. *How many times does it run?* `for (let i = 0; i < 10; i++)` and `for (let i = 0; i <= 10; i++)`
+5. *Type in the editor:* use a `for` loop to print the numbers 5 to 1, counting down.
+6. *Type in the editor:* print `Open` if `day` is `"Fri"` **or** `"Sat"`, otherwise `Closed`.
 
 ---
 
@@ -195,6 +270,30 @@ Lessons:
 ## Chapter 14 · Comprehension Check (Chapters 12–13)
 Test on writing and calling functions, `return`, `Math.floor` and `Math.random`.
 **Revise:** what a function returns for given arguments, and the range of a random-number expression.
+
+**Practice (our own questions, in the platform's formats)**
+
+1. *Run Code — what appears?*
+   ```js
+   function double(n) {
+     return n * 2;
+   }
+   console.log(double(7));
+   ```
+2. *Run Code — what appears?*
+   ```js
+   function greet(name) {
+     return "Hi " + name;
+   }
+   console.log(greet("Mona"));
+   ```
+3. *Choose one:* `Math.floor(9.99)` is (A) `10` (B) `9` (C) `9.9`
+4. *Choose one:* what range of whole numbers can `Math.floor(Math.random() * 6) + 1` give? (A) 0–5 (B) 1–6 (C) 0–6 (D) 1–7
+5. *Type in the editor:* write a function `area(w, h)` that returns `w * h`, then print `area(3, 4)`.
+6. *Spot the problem:* this prints nothing. Why?
+   ```js
+   function hello() { console.log("Hello"); }
+   ```
 
 ---
 
@@ -239,6 +338,29 @@ for (let i = 0; i < fruits.length; i++) {
 Test on types, `==` vs `===`, type conversion, arrays and looping over arrays.
 **Revise:** `typeof` results, indexes, `length`, and the output of a loop over an array.
 
+**Practice (our own questions, in the platform's formats)**
+
+1. *Run Code — what appears?*
+   ```js
+   console.log(typeof 42);
+   console.log(typeof "42");
+   ```
+2. *Choose one for each:* is it true or false? `7 == "7"`, `7 === "7"`, `7 === 7`
+3. *Run Code — what appears?*
+   ```js
+   let n = "5";
+   console.log(n + 1);
+   console.log(Number(n) + 1);
+   ```
+4. *Run Code — what appears?*
+   ```js
+   let colors = ["red", "green", "blue"];
+   console.log(colors[1]);
+   console.log(colors.length);
+   ```
+5. *Type in the editor:* loop through `let marks = [80, 65, 90];` and print every mark.
+6. *Choose one:* the last item of an array `arr` is (A) `arr[arr.length]` (B) `arr[arr.length - 1]` (C) `arr[-1]`
+
 ---
 
 ## Chapter 18 · HTML (1)
@@ -278,3 +400,28 @@ p { color: red; font-size: 20px; font-weight: bold; }
 ## Chapter 20 · Comprehension Check (Chapters 18–19)
 Test on HTML tags, lists, images, CSS properties and classes.
 **Revise:** matching tags to what they display, CSS property names, and the three comment styles.
+
+**Practice (our own questions, in the platform's formats)**
+
+1. *Match the tag to what it shows:* `<h1>`, `<p>`, `<li>`, `<img>` → paragraph / list item / main heading / picture
+2. *Type in the editor:* make a numbered list of three subjects.
+3. *Fix it:* the picture does not show. What is missing? `<img alt="logo">`
+4. *Type in the editor:* write CSS that makes every `<p>` green and 18px.
+5. *Choose one:* how do you apply the class `.warn` to a paragraph? (A) `<p id="warn">` (B) `<p class="warn">` (C) `<p style="warn">`
+6. *Match the comment style to the language:* `//`, `/* */`, `<!-- -->` → HTML / CSS / JavaScript
+
+---
+
+## Answer key (for the teacher)
+
+**Ch 4:** 1) `10` then `a + b` · 2) `30` · 3) B · 4) `let name = "Ali"; console.log("Hello, " + name);` · 5) put quotes around it: `console.log("Hi");` · 6) B
+
+**Ch 8:** 1) `Hot` then `Done` · 2) `No homework` (50 is not less than 50) · 3) `B` · 4) `=` assigns 50, so the condition is always truthy; use `>=` (or `===` to test equality) · 5) put `>= 90` first, then `>= 50` · 6) `if (age >= 18) { console.log("Adult"); } else { console.log("Child"); }`
+
+**Ch 11:** 1) B · 2) `Teen` · 3) `2`, `4`, `6` · 4) 10 times and 11 times · 5) `for (let i = 5; i >= 1; i--) { console.log(i); }` · 6) `if (day === "Fri" || day === "Sat") { console.log("Open"); } else { console.log("Closed"); }`
+
+**Ch 14:** 1) `14` · 2) `Hi Mona` · 3) B · 4) B · 5) `function area(w, h) { return w * h; } console.log(area(3, 4));` → `12` · 6) the function is defined but never called; add `hello();`
+
+**Ch 17:** 1) `number` then `string` · 2) true, false, true · 3) `51` then `6` · 4) `green` then `3` · 5) `for (let i = 0; i < marks.length; i++) { console.log(marks[i]); }` · 6) B
+
+**Ch 20:** 1) `<h1>` main heading, `<p>` paragraph, `<li>` list item, `<img>` picture · 2) `<ol><li>Math</li><li>Science</li><li>English</li></ol>` · 3) the `src` attribute, e.g. `src="logo.png"` · 4) `p { color: green; font-size: 18px; }` · 5) B · 6) `//` JavaScript, `/* */` CSS, `<!-- -->` HTML
