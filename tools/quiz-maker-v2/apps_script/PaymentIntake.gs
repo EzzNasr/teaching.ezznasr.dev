@@ -170,15 +170,36 @@ function pi_fit_(txn, row) {
 }
 
 // The single sure pair, if any. txns = unused money-in rows, rows = pending requests.
-// Sure = they fit, the txn fits no other request and the request fits no other txn.
+// Owner rule 2026-12-07: an exact match of the paid-from number OR the transaction ID is enough to pair (the amount is
+// only a warning, see pi_warnings_). Sure = the txn pairs with no other request and the request with no other txn.
+// A transaction-ID match beats a number-only match (one parent number may send several SMS).
 function pi_pair_(txns, rows, focus) {
   var fits = [];
-  txns.forEach(function (t) { rows.forEach(function (r) { if (pi_fit_(t, r) === "yes") fits.push({ t: t, r: r }); }); });
+  txns.forEach(function (t) {
+    rows.forEach(function (r) {
+      var f = pi_fit_(t, r);
+      if (f === "yes" || f === "wrong_amount") fits.push({ t: t, r: r, strong: pi_studentClaims_(r).txns.some(function (x) { return pi_sameId_(x, t.txn_id); }) });
+    });
+  });
   var hits = fits.filter(function (f) { return focus.txn_id ? pi_sameId_(f.t.txn_id, focus.txn_id) : f.r.payment_id === focus.payment_id; });
+  var strongHits = hits.filter(function (f) { return f.strong; });
+  if (hits.length > 1 && strongHits.length === 1) hits = strongHits;
   if (hits.length !== 1) return { pair: null, count: hits.length };
   var h = hits[0];
-  var others = fits.filter(function (f) { return f !== h && (pi_sameId_(f.t.txn_id, h.t.txn_id) || f.r.payment_id === h.r.payment_id); });
+  var others = fits.filter(function (f) {
+    return f !== h && (!h.strong || f.strong) && (pi_sameId_(f.t.txn_id, h.t.txn_id) || f.r.payment_id === h.r.payment_id);
+  });
   return others.length ? { pair: null, count: 1 + others.length } : { pair: h, count: 1 };
+}
+
+// What the owner should double-check on a pair: amount and balance-chain problems ([] = none).
+function pi_warnings_(t, r) {
+  var out = [], due = pi_due_(r);
+  if (due === null) out.push("No price on the request, so the amount was not checked (SMS: " + t.amount + " EGP).");
+  else if (!pi_sameAmount_(due, Number(t.amount))) out.push("Amount differs: SMS " + t.amount + " EGP, should be " + due + " EGP.");
+  var why = pi_notSureWhy_(t, r);
+  if (why) out.push(why);
+  return out;
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -300,19 +321,22 @@ function pi_tryMatch_(ss, focus, mode) {
     return { result: res.count ? "several" : "none" };
   }
   var t = res.pair.t, r = res.pair.r;
-  var why = pi_notSureWhy_(t, r);
-  if (why) {
-    _notifyAdmin(pi_pairText_("🟡 <b>Payment matches, but check it</b>", t, r) + "\n⚠️ " + _esc(why) +
-      "\nApprove by hand if it is right.", r.payment_id, undefined, { txn: pi_key_(t.txn_id) });
-    return { result: "manual_check", payment_id: r.payment_id, txn_id: t.txn_id };
-  }
+  var warns = pi_warnings_(t, r);
+  var warnText = warns.map(function (w) { return "\n⚠️ " + _esc(w); }).join("");
+  // Shadow: every exact number / transaction-ID pair goes out as "would approve"; problems show as warnings.
   if (mode !== "on") {
     _withLock(function () {
       var L2 = pi_ledger_(ss), row = L2.rows.filter(function (x) { return pi_sameId_(x.txn_id, t.txn_id); })[0];
       if (row) pi_setTxn_(L2, row._row, { note: "shadow: would approve " + r.payment_id });
     });
-    _notifyAdmin(pi_pairText_("👻 <b>Would auto-approve</b> (shadow mode)", t, r) + "\nTap Approve if this is right.", r.payment_id, undefined, { txn: pi_key_(t.txn_id) });
-    return { result: "shadow", payment_id: r.payment_id, txn_id: t.txn_id };
+    _notifyAdmin(pi_pairText_("👻 <b>Would auto-approve</b> (shadow mode)", t, r) + warnText + "\nTap Approve if this is right.", r.payment_id, undefined, { txn: pi_key_(t.txn_id) });
+    return { result: "shadow", payment_id: r.payment_id, txn_id: t.txn_id, warnings: warns.length };
+  }
+  // ON grants access with no tap, so any warning still stops it.
+  if (warns.length) {
+    _notifyAdmin(pi_pairText_("🟡 <b>Payment matches, but check it</b>", t, r) + warnText +
+      "\nApprove by hand if it is right.", r.payment_id, undefined, { txn: pi_key_(t.txn_id) });
+    return { result: "manual_check", payment_id: r.payment_id, txn_id: t.txn_id };
   }
   // ON: claim the txn first (so it can never pay twice), then approve through the owner's own path.
   var claimed = _withLock(function () {
@@ -348,10 +372,20 @@ function pi_notSureWhy_(t, r) {
 }
 
 function pi_pairText_(title, t, r) {
-  return title + "\n\n👤 " + _esc(r.name) + " · " + _esc(r.phone) + "\n📘 " + _esc(_prettyLesson(String(r.scope || ""))) +
-    "\n💰 SMS: " + pi_smsLine_(t) +
-    "\n🧾 Request: " + _esc(pi_due_(r) === null ? "no price" : pi_due_(r) + " EGP") + " · ref " + _esc(r.reference || "") +
-    (r.pay_txn_id ? " · txn " + _esc(r.pay_txn_id) : "") + (pi_walletName_(r.pay_method) ? " · student says " + pi_walletName_(r.pay_method) : "");
+  var info = typeof _paymentInfo === "function" ? _paymentInfo(r) : null;
+  var what = info ? info.course + (info.plan ? " · " + info.plan : "") : _prettyLesson(String(r.scope || ""));
+  var sameTxn = r.pay_txn_id && pi_sameId_(r.pay_txn_id, t.txn_id);
+  var sameFrom = t.from_phone && r.reference && pi_sameId_(_canonicalPhone(t.from_phone), _canonicalPhone(r.reference));
+  return title + "\n\n👤 " + _esc(r.name) + " · " + _esc(r.phone) + "\n📘 " + _esc(what) +
+    "\n\n📩 <b>SMS</b>" +
+    "\n💰 " + _esc(t.amount) + " EGP" + (pi_walletName_(t.wallet) ? " · " + pi_walletName_(t.wallet) : "") +
+    "\n📲 From: " + (t.from_phone ? _esc(_canonicalPhone(t.from_phone)) : t.wallet === "instapay" ? "not in InstaPay SMS" : "not in the SMS") +
+    "\n🔢 Transaction ID: <code>" + _esc(t.txn_id) + "</code>" +
+    "\n\n🧾 <b>Student wrote</b>" +
+    "\n💰 " + _esc(pi_due_(r) === null ? "no price" : pi_due_(r) + " EGP") + (pi_walletName_(r.pay_method) ? " · student says " + pi_walletName_(r.pay_method) : "") +
+    "\n📲 Paid from: " + _esc(r.reference || "—") +
+    "\n🔢 Transaction ID: " + (r.pay_txn_id ? "<code>" + _esc(r.pay_txn_id) + "</code>" : "none") +
+    "\n\n" + (sameTxn ? "✅ Same transaction ID" : sameFrom ? "✅ Same phone number" : "🔸 Matched on amount only");
 }
 
 // No sure pair: tell the owner what is most likely (on the subject's bot when there is a likely request).
@@ -373,7 +407,8 @@ function pi_reportUnclear_(focus, txns, rows, count) {
       }).join("");
     } else text += "\nIf the student asks later, it will be matched then.";
     var pid1 = ranked.length === 1 || (ranked.length && ranked[0].f !== "amount_only") ? ranked[0].r.payment_id : undefined;
-    _notifyAdmin(text, pid1, undefined, pid1 ? { txn: pi_key_(t.txn_id) } : undefined);
+    var usedUp = [{ text: "🗑 Already counted / not a payment", callback_data: "sx:" + pi_key_(t.txn_id) }];
+    _notifyAdmin(text, pid1, undefined, pid1 ? { txn: pi_key_(t.txn_id), rows: [usedUp] } : { rows: [usedUp] });
     return;
   }
   var r = rows.filter(function (x) { return x.payment_id === focus.payment_id; })[0];
@@ -390,7 +425,8 @@ function pi_reportUnclear_(focus, txns, rows, count) {
     near.slice(0, 3).map(function (x, i) { return "\n" + (i + 1) + ". SMS " + pi_smsLine_(x.t) + (x.f === "amount_only" ? " (amount only)" : ""); }).join("") +
     "\n\nIf one of these is the payment, tap «Approve with SMS n» so that SMS is used up.",
     r.payment_id, undefined, { rows: near.slice(0, 3).map(function (x, i) {
-      return [{ text: "\u2705 Approve with SMS " + (i + 1), callback_data: "ap:" + r.payment_id + ":" + pi_key_(x.t.txn_id) }];
+      return [{ text: "✅ Approve with SMS " + (i + 1), callback_data: "ap:" + r.payment_id + ":" + pi_key_(x.t.txn_id) },
+              { text: "🗑 SMS " + (i + 1) + " already counted", callback_data: "sx:" + pi_key_(x.t.txn_id) }];
     }) });
 }
 
@@ -416,6 +452,44 @@ function pi_onDecided_(out, txnHint) {
       pi_setTxn_(L, pick[0]._row, { status: "used", payment_id: pid, note: "approved by hand " + _fmt(new Date(), TZ, true) });
     });
   } catch (e) { console.error("pi_onDecided_ failed: " + e); }
+}
+
+// Owner tapped «already counted» (sx:<txn>): that SMS is used up without approving anything, so it is never offered
+// for another request (money the owner already counted by hand, a payment from before the intake, a refund...).
+// Returns the verdict line for the Telegram message. Never throws.
+function pi_closeSmsFromTelegram_(txnKey) {
+  try {
+    return _withLock(function () {
+      var L = pi_ledger_(_ss()), row = L.rows.filter(function (r) { return pi_sameId_(r.txn_id, txnKey); })[0];
+      if (!row) return "⚠️ SMS not found.";
+      if (row.status !== "unused") return "ℹ️ This SMS was already " + row.status + ".";
+      pi_setTxn_(L, row._row, { status: "used", note: "already counted (owner, Telegram) " + _fmt(new Date(), TZ, true) });
+      return "🗑 SMS " + row.txn_id + " marked as already counted: it will not be suggested again.";
+    });
+  } catch (e) { return "⚠️ " + String(e.message || e).slice(0, 200); }
+}
+
+/** Editor: marks EVERY open money-in SMS as already counted (the owner checked that all of them were paid for and
+ *  counted), then sends the list to Telegram, with the requests still pending. Approves and rejects nothing. */
+function pi_closeAllOpenSms() {
+  var ss = _ss(), stamp = _fmt(new Date(), TZ, true);
+  var closed = _withLock(function () {
+    var L = pi_ledger_(ss), out = [];
+    L.rows.forEach(function (r) {
+      if (r.status !== "unused" || r.direction !== "in") return;
+      pi_setTxn_(L, r._row, { status: "used", note: "already counted (owner closed all open SMS) " + stamp });
+      out.push(r);
+    });
+    return out;
+  });
+  var pending = pi_pendingRequests_(ss);
+  _notifyAdmin("🗑 <b>Open SMS closed: " + closed.length + "</b>" +
+    closed.slice(0, 20).map(function (r) { return "\n• " + pi_smsLine_(r) + " · " + _esc(String(r.logged_at).slice(0, 16)); }).join("") +
+    (closed.length > 20 ? "\n… and " + (closed.length - 20) + " more" : "") +
+    "\n\nNone of these will be suggested for a request again." +
+    "\n\n🧾 Requests still pending: " + pending.length +
+    pending.slice(0, 10).map(function (r) { return "\n• " + _esc(r.name) + " · " + _esc(pi_due_(r) === null ? "no price" : pi_due_(r) + " EGP") + " · " + _esc(String(r.created_at).slice(0, 16)); }).join(""));
+  return { closed: closed.length, pending: pending.length };
 }
 
 function pi_hash_(s) {

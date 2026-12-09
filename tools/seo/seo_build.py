@@ -18,7 +18,9 @@ What it does (idempotent - safe to run any number of times):
         and /assets/brand.css + brand.js  <!-- BRAND:END -->
     so a new logo or icon set reaches every page in one run.
   * writes sitemap.xml, robots.txt and icons/site.webmanifest (name, icons, colours).
-  * internal links of the form  .../index.html  become  .../  (one URL per page).
+  * internal links of the form  .../index.html  become  .../  and  page.html  becomes  page  (one clean URL per
+    page; canonical URLs and the sitemap too). GitHub Pages serves /page and /page.html alike, so old links keep
+    working; a tiny script in the SEO block hides ".html" from the address bar on the live host only.
 
 Everything site-specific (the site NAME, url, social links, per-page copy)
 lives in tools/seo/seo_config.json. Change "site_name" there and re-run.
@@ -133,7 +135,17 @@ def url_path(rel):
         return "/"
     if rel.endswith("/index.html"):
         return "/" + rel[: -len("index.html")]
+    if rel.endswith(".html"):
+        return "/" + rel[: -len(".html")]
     return "/" + rel
+
+
+# On the live host only: an address that still ends in ".html" (an old bookmark, a Telegram / WhatsApp link, a link
+# built by a script) is shown without it. Nothing reloads. Lesson keys do not change: the page scripts read
+# "quiz" / "assignment" / "index" and "quiz.html" / ... as the same page. Local test servers are left alone.
+CLEAN_URL_JS = ('<script>(function(){try{if(location.hostname!=="{host}")return;var p=location.pathname,'
+                r'q=p.replace(/\/index\.html$/,"/").replace(/\.html$/,"");'
+                'if(q!==p)history.replaceState(history.state,"",q+location.search+location.hash);}catch(e){}})();</script>')
 
 
 def h1_text(content):
@@ -437,6 +449,8 @@ def build_block(cfg, root, rel, kind, meta, lang):
             lines.append("<!-- seo-src: {} -->".format(meta["src_desc"].replace("--", "\u2014")))
     else:
         lines.append('<meta name="robots" content="{}">'.format(meta["robots"]))
+    host = re.sub(r"^https?://", "", site).split("/")[0]
+    lines.append(CLEAN_URL_JS.replace("{host}", host))
     return lines
 
 
@@ -518,6 +532,13 @@ def stamp(cfg, root, rel, apply_changes, stats):
         stats["links"] += 1
         return m.group(1) + m.group(3)
     new_content = re.sub(r'(href="(?!https?:|//|mailto:|tel:)[^"#?]*?/)(index\.html)(["#?])', _fix_link, new_content)
+
+    # ... and page.html -> page (clean URLs). A bare "index.html" (no folder in front) is left as it is.
+    def _fix_link_ext(m):
+        stats["links"] += 1
+        return m.group(1) + m.group(2)
+    new_content = re.sub(r'(href="(?!https?:|//|mailto:|tel:|data:|javascript:)[^"#?]*?)(?<![/"])(?<!index)\.html(["#?])',
+                         _fix_link_ext, new_content)
 
     changed = new_content != original
     if changed and apply_changes:

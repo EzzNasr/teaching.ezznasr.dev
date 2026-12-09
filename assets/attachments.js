@@ -71,7 +71,7 @@
   // This lesson's key, from the page's own folder: /science/secondary/grade-1-secondary/chapter-1-lesson-1/ -> that path.
   function lessonKey() {
     var parts = location.pathname.split("/").filter(Boolean);
-    if (parts.length && /\.html?$/i.test(parts[parts.length - 1])) parts.pop();
+    if (parts.length && /(\.html?|^(quiz|assignment|index))$/i.test(parts[parts.length - 1])) parts.pop();   // clean addresses too
     return parts.map(function (p) { try { return decodeURIComponent(p); } catch (e) { return p; } }).join("/");
   }
 

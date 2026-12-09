@@ -97,7 +97,7 @@ const E = student('Nour');
 msgs.length = 0;
 const re = ask(E, '01066666666');
 t('wrong amount: not approved', !re.auto_approved && pay(re.payment_id).status === 'pending' && txn('000000000404').status === 'unused');
-t('wrong amount: owner told WRONG AMOUNT on that payment', msgs.some(m => /WRONG AMOUNT/.test(m.text) && m.pid === re.payment_id), msgs);
+t('wrong amount: owner told the amount differs on that payment', msgs.some(m => /WRONG AMOUNT|Amount differs/.test(m.text) && m.pid === re.payment_id), msgs);
 
 // ---- 7. balance chain break -> manual ------------------------------------------------------------------
 const F = student('Hana');
@@ -214,6 +214,59 @@ const noTxn = ask(student('Rana'), '01012345678', {});
 t('request without a transaction ID is refused, with an Arabic message', noTxn.ok === false && /رقم العملية/.test(noTxn.error || noTxn.message || JSON.stringify(noTxn)), noTxn);
 t('request with a transaction ID goes through', ask(student('Rana2'), '01012345678', { txn_id: '123456789' }).ok === true);
 props.PAY_TXN_OPTIONAL = 'yes';
+
+// ---- «already counted»: close every open SMS (editor) and one SMS from Telegram (sx:) ---------------------
+const sent = [];
+ctx._notifyAdmin = (text, pid, subject, opts) => { msgs.push({ text: String(text), pid }); sent.push({ text: String(text), pid, opts }); };
+const openIn = () => rowsOf('PayTxns').filter(r => r.status === 'unused' && r.direction === 'in');
+notice(SMS.ipIn(100, '480200009000'));
+const before = openIn().length;
+const all = ctx.pi_closeAllOpenSms();
+t('close all: every open money-in SMS is used, none left', before >= 1 && all.closed === before && openIn().length === 0, [before, all]);
+t('close all: no payment linked, a note says why', !txn('480200009000').payment_id && /already counted/.test(txn('480200009000').note), txn('480200009000'));
+t('close all: Telegram gets the list and the pending requests', /Open SMS closed: \d+/.test(lastMsg().text) && /Requests still pending: \d+/.test(lastMsg().text) && /480200009000/.test(lastMsg().text), lastMsg().text);
+t('close all: approves and rejects nothing', all.pending === ctx.pi_pendingRequests_(getSS('STU')).length);
+notice(SMS.ipIn(100, '480200009001')); notice(SMS.ipIn(100, '480200009002'));
+t('money-in with no request: «Already counted» button', sent.slice(-1)[0].opts && JSON.stringify(sent.slice(-1)[0].opts.rows).indexOf('sx:480200009002') !== -1, sent.slice(-1)[0]);
+let v = ctx.pi_closeSmsFromTelegram_('480200009001');
+t('sx: that SMS is used, no payment linked', txn('480200009001').status === 'used' && !txn('480200009001').payment_id && /already counted/.test(v), [txn('480200009001'), v]);
+t('sx: a second tap says it is already used', /already used/.test(ctx.pi_closeSmsFromTelegram_('480200009001')));
+t('sx: unknown SMS', /not found/.test(ctx.pi_closeSmsFromTelegram_('999999999999')));
+sent.length = 0;
+ask(student('Late Payer'), '01019999999', { txn_id: '777777777' });
+const waiting = sent.find(m => /same amount is waiting/.test(m.text));
+t('a new request is offered only the still-open SMS, never the closed one', waiting && /480200009002/.test(waiting.text) && !/480200009001/.test(waiting.text), sent.map(m => m.text));
+t('each offered SMS has its «already counted» button', waiting && JSON.stringify(waiting.opts.rows).indexOf('sx:480200009002') !== -1, waiting && waiting.opts);
+const code3 = require('fs').readFileSync(path.join(DIR, 'Code.gs'), 'utf8');
+t('Telegram router: sx: calls pi_closeSmsFromTelegram_ (approves nothing)', code3.indexOf('|fu|sx):(') !== -1 && code3.indexOf('if (m[1] === "sx") {\n        verdict = typeof pi_closeSmsFromTelegram_ === "function" ? pi_closeSmsFromTelegram_(m[2])') !== -1);
+t('_notifyAdmin sends buttons with no payment', code3.indexOf('} else if (opts && opts.rows && opts.rows.length) {\n      body.reply_markup = { inline_keyboard: opts.rows };') !== -1);
+
+// ---- 16. owner rule 2026-12-07: exact paid-from number OR transaction ID -> "would approve" in shadow -----------
+props.AUTO_APPROVE = 'shadow';
+notice(SMS.vfIn(80, '01077777001', '9001.00', '000000001601'));
+msgs.length = 0;
+const w1 = ask(student('Hala'), '01077777001', { txn_id: '999999999' });
+t('shadow: same number, wrong amount -> "Would auto-approve" with an amount warning',
+  msgs.some(m => /Would auto-approve/.test(m.text) && /Amount differs/.test(m.text) && m.pid === w1.payment_id), msgs);
+t('shadow: nothing approved or used', pay(w1.payment_id).status === 'pending' && txn('000000001601').status === 'unused');
+notice(SMS.vfIn(100, '01077777002', '9101.00', '000000001602'));
+msgs.length = 0;
+const w2 = ask(student('Dina'), '01099999999', { txn_id: '000000001602' });
+t('shadow: same transaction ID, other number -> "Would auto-approve", "Same transaction ID"',
+  msgs.some(m => /Would auto-approve/.test(m.text) && /Same transaction ID/.test(m.text) && m.pid === w2.payment_id), msgs);
+// one parent number, two SMS: the typed transaction ID picks the right one
+notice(SMS.vfIn(100, '01077777003', '9201.00', '000000001603'));
+notice(SMS.vfIn(100, '01077777003', '9301.00', '000000001604'));
+msgs.length = 0;
+const w3 = ask(student('Reem'), '01077777003', { txn_id: '000000001604' });
+t('shadow: two SMS from the same number, the transaction ID picks one',
+  msgs.some(m => /Would auto-approve/.test(m.text) && /000000001604/.test(m.text) && m.pid === w3.payment_id), msgs);
+// ON stays strict: a wrong amount is never approved without a tap
+props.AUTO_APPROVE = 'on';
+notice(SMS.vfIn(70, '01077777005', '9371.00', '000000001605'));
+const w4 = ask(student('Yara'), '01077777005', { txn_id: '000000001605' });
+t('ON: same number + txn but wrong amount -> not approved, check message', pay(w4.payment_id).status === 'pending' && txn('000000001605').status === 'unused');
+props.AUTO_APPROVE = 'shadow';
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

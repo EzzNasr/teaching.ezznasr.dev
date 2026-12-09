@@ -63,7 +63,7 @@ async function runPage(file, who, o) {
 }
 
 const visibleLinks = doc => doc.querySelectorAll('a[href]').filter(a => !(a.style && a.style.display === 'none') && !a.hasAttribute('data-staff-hidden'));
-const pageOf = href => { const m = /^(?:\.\/|\/dashboard\/)?([a-z-]+)\.html(?:[?#].*)?$/.exec(href || ''); return m ? m[1] : null; };
+const pageOf = href => { const m = /^(?:\.\/|\/dashboard\/)?([a-z-]+)(?:\.html)?(?:[?#].*)?$/.exec(href || ''); return m ? m[1] : null; };   // clean links too
 
 (async () => {
   // ---- the guard sends a role to its own start page --------------------------------------------------------------

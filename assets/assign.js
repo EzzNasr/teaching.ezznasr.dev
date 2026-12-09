@@ -237,7 +237,10 @@
   }
   function isSessionError(msg) { return /session|log in|sign in/i.test(String(msg || "")); }
   function lessonPathFromUrl() {
-    return location.pathname.split("/").filter(Boolean).filter(function (p) { return !/\.html?$/i.test(p); }).join("/");
+    // ".../lesson/assignment.html" and the clean address ".../lesson/assignment" are the same page: same key.
+    var parts = location.pathname.split("/").filter(Boolean).filter(function (p) { return !/\.html?$/i.test(p); });
+    if (parts.length && !/\.html?$/i.test(location.pathname) && /^(quiz|assignment|index)$/i.test(parts[parts.length - 1])) parts.pop();
+    return parts.join("/");
   }
   // Tells the server (-> Telegram) how the photo uploads ended. The server counts the photos it
   // really holds, so the message is a confirmation, not a claim. Never blocks anything.

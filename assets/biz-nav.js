@@ -63,7 +63,9 @@
     if (!document.getElementById("biz-nav-css")) {
       var css = document.createElement("style"); css.id = "biz-nav-css"; css.textContent = CSS; document.head.appendChild(css);
     }
-    var L = lang(), page = location.pathname.split("/").pop() || "", here = page + location.search + location.hash;
+    var L = lang(), page = location.pathname.split("/").pop() || "";
+    if (page && !/\./.test(page)) page += ".html";   // the clean address "revenue" is "revenue.html"
+    var here =page + location.search + location.hash;
     var nav = document.createElement("nav");
     nav.id = "biz-nav"; nav.setAttribute("translate", "no"); nav.setAttribute("data-i18n-skip", "");
     nav.setAttribute("aria-label", L === "ar" ? "الإدارة" : "Business");

@@ -91,8 +91,8 @@ for g in GRADES:
         key = "science/%s/%s" % (g, x["slug"])
         ok = (os.path.isfile(os.path.join(d, "quiz.html")) and os.path.isfile(os.path.join(d, "attachments.json"))
               and os.path.isfile(os.path.join(d, "assignment.html")) == x["assignment"]
-              and ('href="/%s/quiz.html"' % key in idx) == x["quiz"]
-              and ('href="/%s/assignment.html"' % key in idx) == x["assignment"]
+              and bool(re.search(r'href="/%s/quiz(\.html)?"' % re.escape(key), idx)) == x["quiz"]   # clean URL too
+              and bool(re.search(r'href="/%s/assignment(\.html)?"' % re.escape(key), idx)) == x["assignment"]
               and "0 questions" not in idx)
         if not ok:
             bad.append(x["slug"])

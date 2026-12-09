@@ -1754,7 +1754,7 @@
     },
     {
       "id": "R-PAYIN-1",
-      "title": "Payment intake: real Vodafone/Orange/InstaPay SMS parsed, PayTxns ledger (one row per txn), balance chain per wallet, two-way matching (exactly one fit), shadow/on/off, wrong amount never approved, approval only via handleAdminDecidePayment, daily summary",
+      "title": "Payment intake: real Vodafone/Orange/InstaPay SMS parsed, PayTxns ledger (one row per txn), balance chain per wallet, two-way matching (exactly one fit; an exact paid-from number OR transaction ID pairs, amount is a warning), shadow/on/off, wrong amount never auto-approved in ON, approval only via handleAdminDecidePayment, daily summary",
       "status": "active",
       "owner": "integration",
       "cmd": [
@@ -2178,6 +2178,16 @@
       "cmd": [
         "node",
         "tests/test_dashboard_teacher_split.js"
+      ]
+    },
+    {
+      "id": "R-CLEANURL-1",
+      "title": "Clean web addresses without .html: quiz.html / quiz, assignment.html / assignment, index.html / folder give exactly today's lesson key in quiz, assign, attachments and video code (both copies) for real lesson paths; staff-guard and the business menu read clean addresses; SEO build writes clean links, canonicals and sitemap, and the address-bar script only on the live host",
+      "status": "active",
+      "owner": "clean-urls-2026-12",
+      "cmd": [
+        "node",
+        "tests/test_clean_url_lesson_keys.js"
       ]
     }
   ]
