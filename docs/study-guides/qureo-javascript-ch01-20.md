@@ -52,6 +52,7 @@ Lessons: How to output to the console · Calculation methods · Consolidation (1
 **Key points**
 - `console.log("1+1");` prints the text `1+1`. `console.log(1+1);` prints `2`.
 - The operators are `+`, `-`, `*` (times) and `/` (divide).
+- Very large results are shown in short form: `10000000000 * 10000000000` prints `1e+20`.
 - To print text and a calculation together: `"text " + (calculation) + " text"`, with the calculation in brackets.
 
 **Tasks:** let the computer calculate sums and products (including very large numbers), and build a price line such as "Set of 2 … codycoins" where the computer does the maths.
@@ -170,7 +171,8 @@ Lessons: Review of functions · truncate a fraction · How to create random numb
 **Key points**
 - `Math.floor(x)` drops the decimal part: `Math.floor(10.5)` is `10`, but `Math.round(10.5)` is `11`.
 - `Math.random()` gives a random number from 0 up to, but not including, 1.
-- Functions can be combined: `Math.floor(Math.random() * 10)` gives a whole number from 0 to 9.
+- `Math.random() >= 0.5` is a condition that is true about half the time, like a coin toss.
+- Functions can be combined: `Math.random() * 10` gives a decimal from 0 up to 10, and `Math.floor(Math.random() * 10)` gives a whole number from 0 to 9.
 
 **Tasks:** write a `sum(a, b)` function, compare `round` and `floor` on the same number, and print random numbers.
 
