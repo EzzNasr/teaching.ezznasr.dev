@@ -147,17 +147,32 @@ function pi_due_(row) {
 
 // What the student told us about their payment: {txns: [ids], phones: [paid-from numbers]}.
 // The reference field is "reference or the phone number you paid from"; pay_txn_id is the optional new field.
+// Owner rule 2026-12-10: students often type the number they paid FROM instead of the transaction ID, in either box.
 function pi_studentClaims_(row) {
   var txns = {}, phones = {};
   var typed = pi_cleanTxnRef_(row.pay_txn_id);
   if (typed.length >= 6) txns[typed] = true;
-  var ref = String(row.reference == null ? "" : row.reference).replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); });
-  (ref.toUpperCase().match(/[A-Z0-9+]{6,}/g) || []).forEach(function (tok) {
-    var digits = tok.replace(/^\+/, "");
-    if (/^(?:20|0)?1[0125]\d{8}$/.test(digits)) phones[_canonicalPhone(digits)] = true;
-    txns[digits] = true;   // a 12-digit ID can look like a phone: keep it as both
+  [row.pay_txn_id, row.reference].forEach(function (field) {
+    var s = String(field == null ? "" : field)
+      .replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+      .replace(/[۰-۹]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); });
+    var whole = pi_asPhone_(s.replace(/[^0-9]/g, ""));   // "010 1234 5678", "+20 10-1234-5678"
+    if (whole) phones[whole] = true;
+    (s.toUpperCase().match(/[A-Z0-9+]{6,}/g) || []).forEach(function (tok) {
+      var digits = tok.replace(/^\+/, "");
+      var ph = pi_asPhone_(digits);
+      if (ph) phones[ph] = true;
+      if (field === row.reference) txns[digits] = true;   // a 12-digit ID can look like a phone: keep it as both
+    });
   });
   return { txns: Object.keys(txns), phones: Object.keys(phones) };
+}
+
+// Digits that look like an Egyptian mobile (010/011/012/015) -> "01XXXXXXXXX", else "".
+// Accepts a lost leading 0 and the prefixes 0020, 002, 020, 02, 20 and +20 in front of it.
+function pi_asPhone_(digits) {
+  var m = /^(?:00)?(?:0?2)?0?(1[0125]\d{8})$/.exec(String(digits || ""));
+  return m ? "0" + m[1] : "";
 }
 
 // Does this request fit this transaction? "yes" (amount and txn ID / paid-from number), "wrong_amount" (txn ID or

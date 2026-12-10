@@ -186,6 +186,14 @@ t('...and is not approved', pay(lateR.payment_id).status === 'pending');
 // ---- 15. owner report 2026-12-07: IDs lose their leading 0 in the sheet; hand approvals; required txn -------------
 t('IDs compare with or without the leading 0 the sheet drops', ctx.pi_sameId_('026573323383', 26573323383) && ctx.pi_sameId_(' 0265-7332-3383 ', '026573323383') && !ctx.pi_sameId_('', ''));
 t('a typed 026… still fits an SMS stored as the number 26…', ctx.pi_fit_({ txn_id: 26573323383, amount: 100, from_phone: '' }, { pay_txn_id: '026573323383', amount: 100, reference: 'x' }) === 'yes');
+// owner rule 2026-12-10: a paid-from number typed in EITHER box matches, with any 0020/002/02/+20 prefix
+['01012345678', '1012345678', '+201012345678', '201012345678', '00201012345678', '0020 101 234 5678', '002 01012345678', '0201012345678', '02 1012345678', '٠١٠١٢٣٤٥٦٧٨']
+  .forEach(v => t('phone form "' + v + '" is read as 01012345678', ctx.pi_studentClaims_({ pay_txn_id: v, reference: '' }).phones.indexOf('01012345678') >= 0));
+['01112345678', '01212345678', '01512345678'].forEach(v => t('prefix ' + v.slice(0, 3) + ' is a mobile', ctx.pi_asPhone_(v) === v));
+t('013/014/016 numbers and short IDs are not phones', ctx.pi_asPhone_('01312345678') === '' && ctx.pi_asPhone_('0161234567') === '' && ctx.pi_asPhone_('123456') === '');
+t('a phone typed in the transaction-ID box fits the SMS sender', ctx.pi_fit_({ txn_id: '777888999000', amount: 100, from_phone: '01277741670' }, { pay_txn_id: '00201277741670', amount: 100, reference: '' }) === 'yes');
+t('...also when the SMS sender lost its 0', ctx.pi_fit_({ txn_id: '777888999000', amount: 100, from_phone: 1277741670 }, { pay_txn_id: '012 7774 1670', amount: 100, reference: '' }) === 'yes');
+t('a different phone does not fit', ctx.pi_fit_({ txn_id: '777888999000', amount: 100, from_phone: '01277741671' }, { pay_txn_id: '01277741670', amount: 100, reference: '' }) === 'amount_only');
 t('SMS line shows the sender with its 0 back', /from 01277741670/.test(ctx.pi_smsLine_({ amount: 1, wallet: 'orange', from_phone: 1277741670, txn_id: '1' })));
 // hand approval uses up the SMS the owner picked on the button
 props.AUTO_APPROVE = 'shadow';
