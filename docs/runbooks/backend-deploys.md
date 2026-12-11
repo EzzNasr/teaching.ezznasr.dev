@@ -33,3 +33,4 @@ Older, hand-pasted deploys are recorded in `docs/attendance/decisions.md`.*
 | 2026-12-07 20:42 | 94 | `777be87` | 92 | Code, PaymentIntake | smoke green |
 | 2026-12-07 20:49 | 95 | `a49f153` | 94 | PaymentIntake | smoke green |
 | 2026-12-07 20:49 | 95 | `a49f153` | 94 | PaymentIntake | smoke green |
+| 2026-12-11 14:10 | 96 | `b39519f` | 95 | PaymentIntake | smoke green |
