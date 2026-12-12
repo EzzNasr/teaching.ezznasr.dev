@@ -6,6 +6,9 @@
 //   { "api_url": "...", "wa_token": "<WA_DEVICE_TOKEN>",
 //     "sessions": [ { "name": "ezz-main", "phone_number": "2010...", "daily_cap": 20, "hours": "9-21" }, ... ] }
 // daily_cap (default 20) and hours (quiet outside them, default 9-21, the phone's local time) are kept by the phone itself.
+// mode (Dec 2026, the inbox): "send" (default, as before), "receive" (never asks for messages to send) or "both".
+// inbox_chats: the chats a "receive"/"both" number picks up (lib/inbox.js): phone numbers with the country code, or group /
+// lid ids as `npm run chats` prints them. Messages from any other chat never leave the phone.
 // An old config (one phone_number, no "sessions") is read as the single session "ezz-main", and its ./auth folder and
 // data/journal.json are moved into sessions/ezz-main/ once (the login moves with its files: no new pairing needed).
 "use strict";
@@ -13,6 +16,7 @@ const fs = require("fs"), path = require("path");
 
 const NAME_RE = /^[a-z0-9][a-z0-9_-]{0,29}$/;
 const DEFAULT_CAP = 20, DEFAULT_HOURS = "9-21", LEGACY_NAME = "ezz-main";
+const MODES = ["send", "receive", "both"];
 
 function parseHours(s) {
   const m = /^(\d{1,2})\s*-\s*(\d{1,2})$/.exec(String(s == null ? DEFAULT_HOURS : s).trim());
@@ -20,7 +24,8 @@ function parseHours(s) {
   return from >= 0 && to <= 24 && from < to ? { from, to } : { from: 9, to: 21 };
 }
 
-/** config.json -> [{name, phone, cap, hours, dir, authDir, journalFile, sentFile}] (throws on a bad entry). */
+/** config.json -> [{name, phone, cap, hours, mode, sends, receives, chats, dir, authDir, journalFile, sentFile, inboxFile}]
+ *  (throws on a bad entry). */
 function sessionsFrom(cfg, root) {
   const list = Array.isArray(cfg.sessions) && cfg.sessions.length ? cfg.sessions
     : [{ name: LEGACY_NAME, phone_number: cfg.phone_number }];
@@ -31,9 +36,32 @@ function sessionsFrom(cfg, root) {
     if (seen.has(name)) throw new Error("config.json: session \"" + name + "\" is listed twice");
     seen.add(name);
     const cap = parseInt(s.daily_cap, 10), dir = path.join(root, "sessions", name);
+    const mode = s.mode == null || s.mode === "" ? "send" : String(s.mode).trim().toLowerCase();
+    if (MODES.indexOf(mode) < 0) throw new Error("config.json: session \"" + name + "\" mode must be send, receive or both");
+    if (s.inbox_chats != null && !Array.isArray(s.inbox_chats)) throw new Error("config.json: session \"" + name + "\" inbox_chats must be a list");
+    const chats = (s.inbox_chats || []).map(chatKey).filter(Boolean);
     return { name, phone: String(s.phone_number || "").replace(/\D/g, ""), cap: cap > 0 ? cap : DEFAULT_CAP, hours: parseHours(s.hours),
-      dir, authDir: path.join(dir, "auth"), journalFile: path.join(dir, "journal.json"), sentFile: path.join(dir, "sent-messages.json") };
+      mode, sends: mode !== "receive", receives: mode !== "send", chats,
+      dir, authDir: path.join(dir, "auth"), journalFile: path.join(dir, "journal.json"), sentFile: path.join(dir, "sent-messages.json"),
+      inboxFile: path.join(dir, "inbox.json") };
   });
+}
+
+/** One way to write a chat: a person's number -> its digits ("01012345678" -> "201012345678", "2010...@s.whatsapp.net" -> "2010...");
+ *  a group / lid id stays as it is, lowercase ("1203...@g.us", "1234...@lid"). "" when it is neither. */
+function chatKey(v) {
+  const t = String(v == null ? "" : v).trim().toLowerCase();
+  if (!t) return "";
+  const m = /^([^@:]+)(?::\d+)?@(s\.whatsapp\.net|c\.us)$/.exec(t);   // a phone jid (":12" = a device suffix)
+  const raw = m ? m[1] : (t.indexOf("@") < 0 ? t : "");
+  if (raw) {
+    const d = raw.replace(/[\s+()-]/g, "");
+    if (!/^\d+$/.test(d)) return "";
+    if (/^0\d{10}$/.test(d)) return "2" + d;   // an Egyptian 01x... number without the country code
+    return d.length >= 8 ? d : "";
+  }
+  const j = /^([^@:]+)(?::\d+)?@(g\.us|lid)$/.exec(t);
+  return j ? j[1] + "@" + j[2] : "";
 }
 
 /** Moves the single-number files (./auth or cfg.auth_dir, data/journal.json, data/sent-messages.json) into sessions/ezz-main/
@@ -68,4 +96,4 @@ function pick(list, name) {
   return s;
 }
 
-module.exports = { sessionsFrom, migrateLegacy, parseHours, argSession, pick, DEFAULT_CAP, LEGACY_NAME };
+module.exports = { sessionsFrom, migrateLegacy, parseHours, argSession, pick, chatKey, DEFAULT_CAP, LEGACY_NAME, MODES };

@@ -9,10 +9,14 @@
 //   - several WhatsApp numbers ("sessions") on one phone (Dec 2026): ONE claim per round for all of them (Apps Script quota).
 //     The claim says which numbers are ready and how many each may take; each number keeps its own daily cap and quiet hours
 //     (counted from its own journal), whatever the server asks. A number that is not ready simply takes nothing.
+//   - the inbox (Dec 2026, lib/inbox.js): a number with mode "receive" or "both" has an inbox; what it kept goes to the server
+//     in ONE call a round (only when there is something), even while that number is disconnected. Only the server's ok
+//     forgets a message. A "receive" number never takes part in a claim. While a number receives, a round is at most 5 minutes.
 "use strict";
 
 function rand(a, b) { return a + Math.random() * (b - a); }
 const TEST_POLL_SEC = 10;
+const INBOX_BATCH = 50, INBOX_WAIT_SEC = 300, INBOX_OFF_RETRY_MS = 30 * 60000;
 
 const DEFAULT_SESSION = "ezz-main";
 const pad = n => String(n).padStart(2, "0");
@@ -25,12 +29,37 @@ function sentToday(journal, d) {
   const day = dayOf(d);
   return Object.values(journal.data.items).filter(x => x.state === "sent" && x.sent_day === day).length;
 }
-/** The sessions this round runs: o.sessions = {name: {wa, journal, cap?, hours?}}, or the old single o.wa + o.journal. */
+/** The sessions this round runs: o.sessions = {name: {wa, journal, cap?, hours?, sends?, inbox?}}, or the old single o.wa + o.journal.
+ *  sends: false = receive only (never claims); inbox: an Inbox (lib/inbox.js) for a number that receives. */
 function sessionsOf(o) { return o.sessions || { [o.session || DEFAULT_SESSION]: { wa: o.wa, journal: o.journal } }; }
 
 /** api: {claim(max, sessions), report(results), heartbeat(state, extra)} ; wa: {state(), exists(to), send(to, text), typing(to, ms)} ;
  *  journal: Journal. Several numbers: o.sessions = {name: {wa, journal, cap, hours}} (see sessionsOf). */
 async function cycle(o) {
+  const out = await round(o), S = sessionsOf(o);
+  if (Object.keys(S).some(n => S[n].inbox)) out.wait_sec = Math.min(out.wait_sec, INBOX_WAIT_SEC);
+  return out;
+}
+
+/** Step 1b: the kept inbox messages of every number, in one call. Never throws. */
+async function sendInbox(o, S, names, out) {
+  const { api, log = () => {} } = o, ctx = o.ctx || {};
+  const boxes = names.filter(n => S[n].inbox && S[n].inbox.size());
+  if (!boxes.length || !api.inbox) return;
+  if (ctx.inboxOffUntil && Date.now() < ctx.inboxOffUntil) return;   // the server said the inbox is off: ask again later
+  const batch = [];
+  boxes.forEach(n => S[n].inbox.pending(INBOX_BATCH).forEach(m => { if (batch.length < INBOX_BATCH) batch.push({ n, m }); }));
+  let r;
+  try { r = await api.inbox(batch.map(x => { const c = Object.assign({ session: x.n }, x.m); delete c.kept_at; return c; })); }
+  catch (e) { log("inbox later: " + e.message); return; }
+  if (!r || r.ok === false) { log("inbox refused: " + ((r && r.error) || "?") + " (kept on the phone, trying again in 30 min)"); ctx.inboxOffUntil = Date.now() + INBOX_OFF_RETRY_MS; return; }
+  ctx.inboxOffUntil = 0;
+  boxes.forEach(n => S[n].inbox.ack(batch.filter(x => x.n === n).map(x => x.m.wa_msg_id)));
+  out.inbox = batch.length;
+  log("inbox: " + batch.length + " message" + (batch.length === 1 ? "" : "s") + " handed to the server" + (r.stored != null ? " (" + r.stored + " new)" : ""));
+}
+
+async function round(o) {
   const { api, log = () => {}, sleep = ms => new Promise(r => setTimeout(r, ms)), now = () => new Date() } = o;
   const out = { sent: 0, failed: 0, reported: 0, wait_sec: 60, why: "" };
   const S = sessionsOf(o), names = Object.keys(S), multi = !!o.sessions;
@@ -54,6 +83,9 @@ async function cycle(o) {
     } catch (e) { log("report later: " + e.message); out.why = "server unreachable"; return out; }
   }
 
+  // 1b. the inbox
+  await sendInbox(o, S, names, out);
+
   // 2. alive?
   // (the heartbeat goes at most every 4 minutes, or when a state changes, so fast test-mode polling stays one call a round)
   const states = {}; names.forEach(n => { states[n] = S[n].wa.state(); });
@@ -70,6 +102,7 @@ async function cycle(o) {
   const t = now(), ready = [], notes = [];
   names.forEach(n => {
     const s = S[n];
+    if (s.sends === false) return notes.push(n + " receive only");
     if (states[n] !== "connected") return notes.push(n + " " + states[n]);
     if (!inHours(s.hours, t)) return notes.push(n + " quiet hours");
     const left = s.cap ? s.cap - sentToday(s.journal, t) : 5;

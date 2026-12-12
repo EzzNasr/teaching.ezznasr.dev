@@ -35,10 +35,11 @@
 // Actions (all routed by FollowupRouter.gs, admin_fu2_* prefix, so Code.gs needs no change):
 //   page  (owner only, _requireAdminAny):  admin_fu2_wa_status, admin_fu2_wa_enqueue, admin_fu2_wa_cancel
 //   teachers queue their own quiz marks through FollowupTeacher.gs (admin_fu2_tq_*), which calls fu2_wa_enqueue_ itself
-//   phone (wa_token):                      admin_fu2_wa_claim, admin_fu2_wa_report, admin_fu2_wa_heartbeat
+//   phone (wa_token):                      admin_fu2_wa_claim, admin_fu2_wa_report, admin_fu2_wa_heartbeat, admin_fu2_wa_inbox
+//   the inbox (owner, the calendar task):  admin_fu2_wa_inbox_new, admin_fu2_wa_inbox_mark   (section "the inbox" below)
 // Editor functions: fu2_wa_setup, fu2_wa_modeOff, fu2_wa_modeTest, fu2_wa_modeLive, fu2_wa_installTrigger, fu2_wa_removeTrigger,
-//                   fu2_wa_watchdog (hourly trigger).
-// New sheet (only this one): WaOutbox. No existing sheet or column is touched.
+//                   fu2_wa_watchdog (hourly trigger; also sends the inbox email, fu2_wa_inboxDigest).
+// New sheets: WaOutbox, WaInbox (Dec 2026). No existing sheet or column is touched.
 // =====================================================================================
 
 var FU2_WA_SHEET = "WaOutbox";
@@ -395,7 +396,9 @@ function fu2_wa_alert_(html) { try { _notifyAdmin(html); } catch (e) { console.e
 // hourly watchdog (trigger): stuck items and a silent phone
 // ---------------------------------------------------------------------------------------------
 function fu2_wa_watchdog() {
-  var cfg = fu2_wa_cfg_(); if (cfg.mode === "off") return { ok: true, mode: "off" };
+  var inbox = null;   // the inbox email goes out whatever WA_MODE is
+  try { inbox = fu2_wa_inboxDigest(); } catch (e) { console.error("wa inbox digest: " + e); inbox = { ok: false, why: String(e && e.message || e) }; }
+  var cfg = fu2_wa_cfg_(); if (cfg.mode === "off") return { ok: true, mode: "off", inbox: inbox };
   var stuck = [];
   var r0 = _withLock(function () {
     var sh = fu2_wa_sheet_(), now = Date.now(), nowStr = fu2_wa_nowStr_(), queued = 0, rows = fu2_wa_rows_(sh);
@@ -418,7 +421,7 @@ function fu2_wa_watchdog() {
       " message" + (r0.queued === 1 ? " is" : "s are") + " waiting. Check that the phone is on, charging and on Wi-Fi, and that Termux is running.");
     _props().setProperty("WA_SILENT_NAG", fu2_wa_today_());
   }
-  return { ok: true, stuck: stuck.length, queued: r0.queued };
+  return { ok: true, stuck: stuck.length, queued: r0.queued, inbox: inbox };
 }
 function fu2_wa_installTrigger() {
   fu2_wa_removeTrigger();
@@ -477,6 +480,150 @@ function fu2_wa_modeTest() { return fu2_wa_setMode_("test"); }
 function fu2_wa_modeLive() { return fu2_wa_setMode_("live"); }
 
 // ---------------------------------------------------------------------------------------------
+// the inbox (Dec 2026): incoming messages of ONE number (the owner's personal number) -> WaInbox -> calendar -> hourly email
+// ---------------------------------------------------------------------------------------------
+// The phone keeps only the chats listed for that number (tools/wa-sender/lib/inbox.js) and hands them over once a round
+// (admin_fu2_wa_inbox, the phone's own token). WA_INBOX_SESSION names the one session whose messages are taken; any other
+// session's messages are refused (counted, never written). Not set = the inbox is off and the phone keeps its messages.
+// A scheduled Claude task (docs/whatsapp/README.md section F) reads new rows (admin_fu2_wa_inbox_new, admin token), adds private
+// calendar events and records what it did (admin_fu2_wa_inbox_mark). The hourly watchdog then emails the owner ONE summary of
+// the rows handled since the last email (WA_INBOX_EMAIL), and nothing in an hour with no calendar change.
+// No page action reads WaInbox. Rows older than FU2_WA_INBOX_KEEP_DAYS are deleted.
+var FU2_WA_INBOX_SHEET = "WaInbox";
+var FU2_WA_INBOX_HEADERS = ["id", "received_at", "session", "chat", "chat_alt", "is_group", "sender", "sender_name", "msg_at", "text",
+  "wa_msg_id", "calendar_state", "event_title", "event_when", "event_id", "note", "handled_at", "emailed_at"];
+var FU2_WA_INBOX_STATES = { added: 1, updated: 1, asked: 1, ignored: 1 };
+var FU2_WA_INBOX_KEEP_DAYS = 90;
+var FU2_WA_INBOX_BATCH = 50;
+
+function fu2_wa_inboxSession_() { return fu2_wa_list_(_props().getProperty("WA_INBOX_SESSION"))[0] || ""; }
+function fu2_wa_clip_(v, n) { return String(v == null ? "" : v).slice(0, n); }
+function fu2_wa_inboxSheet_() {
+  var sh = _sheetByName(_dataSs(), FU2_WA_INBOX_SHEET, FU2_WA_INBOX_HEADERS);
+  _ensureColumns(sh, FU2_WA_INBOX_HEADERS);
+  return sh;
+}
+function fu2_wa_inboxRows_(sh) {
+  if (!sh || sh.getLastRow() < 2) return [];
+  var w = Math.min(FU2_WA_INBOX_HEADERS.length, sh.getLastColumn());
+  var v = sh.getRange(1, 1, sh.getLastRow(), w).getValues(), out = [];
+  for (var i = 1; i < v.length; i++) {
+    var o = { _row: i + 1 };
+    FU2_WA_INBOX_HEADERS.forEach(function (k, j) { var x = j < w ? v[i][j] : ""; o[k] = x === null || x === undefined ? "" : (x instanceof Date ? _fmt(x, TZ, true) : String(x)); });
+    if (o.id) out.push(o);
+  }
+  return out;
+}
+function fu2_wa_inboxVals_(o) { return FU2_WA_INBOX_HEADERS.map(function (k) { return o[k] === undefined || o[k] === null ? "" : String(o[k]); }); }
+function fu2_wa_inboxWrite_(sh, row, o) {
+  var rng = sh.getRange(row, 1, 1, FU2_WA_INBOX_HEADERS.length); rng.setNumberFormat("@"); rng.setValues([fu2_wa_inboxVals_(o)]);
+}
+function fu2_wa_inboxPublic_(r) {
+  return { id: r.id, received_at: r.received_at, msg_at: r.msg_at, chat: r.chat, chat_alt: r.chat_alt, is_group: r.is_group === "yes",
+    sender: r.sender, sender_name: r.sender_name, text: r.text, calendar_state: r.calendar_state, event_title: r.event_title,
+    event_when: r.event_when, event_id: r.event_id, note: r.note };
+}
+
+/** phone: {messages:[{session, wa_msg_id, chat, chat_alt, is_group, sender, sender_name, msg_at, text}]} -> {stored, dup, refused} */
+function fu2_wa_inbox_(payload) {
+  var allowed = fu2_wa_requireSender_(payload), ses = fu2_wa_inboxSession_();
+  if (!ses) return { ok: false, error: "The inbox is off (WA_INBOX_SESSION is not set)." };
+  var list = Array.isArray(payload.messages) ? payload.messages.slice(0, FU2_WA_INBOX_BATCH) : [];
+  return _withLock(function () {
+    var sh = fu2_wa_inboxSheet_(), have = {}, nowStr = fu2_wa_nowStr_(), add = [], dup = 0, refused = 0;
+    fu2_wa_inboxRows_(sh).forEach(function (r) { have[r.session + "|" + r.wa_msg_id] = 1; });
+    list.forEach(function (m) {
+      var n = fu2_wa_list_(m && m.session)[0], id = fu2_wa_clip_(m && m.wa_msg_id, 100);
+      if (!n || n !== ses || allowed.indexOf(n) === -1 || !id) { refused++; return; }   // another number's chats never land here
+      if (have[n + "|" + id]) { dup++; return; }
+      have[n + "|" + id] = 1;
+      var at = +m.msg_at;
+      add.push({ id: "IN-" + String(Utilities.getUuid()).replace(/-/g, "").slice(0, 12), received_at: nowStr, session: n,
+        chat: fu2_wa_clip_(m.chat, 100), chat_alt: fu2_wa_clip_(m.chat_alt, 100), is_group: m.is_group === true ? "yes" : "",
+        sender: fu2_wa_clip_(m.sender, 100), sender_name: fu2_wa_clip_(m.sender_name, 80),
+        msg_at: isFinite(at) && at > 0 ? _fmt(new Date(at), TZ, true) : "", text: fu2_wa_clip_(m.text, 2000), wa_msg_id: id });
+    });
+    if (add.length) {
+      var rng = sh.getRange(sh.getLastRow() + 1, 1, add.length, FU2_WA_INBOX_HEADERS.length);
+      rng.setNumberFormat("@"); rng.setValues(add.map(fu2_wa_inboxVals_));   // plain text: a message starting with "=" stays text
+    }
+    return { ok: true, stored: add.length, dup: dup, refused: refused };
+  });
+}
+
+/** owner: {limit?, include_asked?} -> {session, rows:[...], more} : rows the calendar task has not handled yet, oldest first. */
+function fu2_wa_inboxNew_(payload) {
+  var ses = fu2_wa_inboxSession_(), lim = Math.max(1, Math.min(200, parseInt(payload.limit, 10) || 100)), asked = payload.include_asked === true;
+  var rows = fu2_wa_inboxRows_(_dataSs().getSheetByName(FU2_WA_INBOX_SHEET)).filter(function (r) {
+    return ses && r.session === ses && (r.calendar_state === "" || (asked && r.calendar_state === "asked"));
+  });
+  return { ok: true, session: ses, rows: rows.slice(0, lim).map(fu2_wa_inboxPublic_), more: rows.length > lim };
+}
+
+/** owner: {marks:[{id, state: added|updated|asked|ignored, event_title?, event_when?, event_id?, note?}]} -> {updated, missing} */
+function fu2_wa_inboxMark_(payload) {
+  var marks = Array.isArray(payload.marks) ? payload.marks.slice(0, 200) : [];
+  marks.forEach(function (m) {
+    if (!m || !FU2_WA_INBOX_STATES[String(m.state || "")]) throw new Error("state must be added, updated, asked or ignored (" + (m && m.id) + ").");
+  });
+  return _withLock(function () {
+    var sh = fu2_wa_inboxSheet_(), byId = {}, nowStr = fu2_wa_nowStr_(), n = 0, missing = [];
+    fu2_wa_inboxRows_(sh).forEach(function (r) { byId[r.id] = r; });
+    marks.forEach(function (m) {
+      var r = byId[String(m.id || "")];
+      if (!r) { missing.push(String(m.id || "")); return; }
+      r.calendar_state = String(m.state);
+      ["event_title", "event_when", "event_id"].forEach(function (k) { if (m[k] != null) r[k] = fu2_wa_clip_(m[k], 200); });
+      if (m.note != null) r.note = fu2_wa_clip_(m.note, 500);
+      r.handled_at = nowStr; r.emailed_at = "";
+      fu2_wa_inboxWrite_(sh, r._row, r); n++;
+    });
+    return { ok: true, updated: n, missing: missing };
+  });
+}
+
+/** Hourly (from fu2_wa_watchdog): ONE email to the owner about the calendar changes since the last email; none when there are none.
+ *  Also deletes rows older than FU2_WA_INBOX_KEEP_DAYS. Runs whatever WA_MODE is (the inbox does not send anything). */
+function fu2_wa_inboxDigest() {
+  if (!_dataSs().getSheetByName(FU2_WA_INBOX_SHEET)) return { ok: true, sent: false, why: "no inbox yet" };
+  var cut = _fmt(new Date(Date.now() - FU2_WA_INBOX_KEEP_DAYS * 86400000), TZ, true);
+  var todo = _withLock(function () {
+    var sh = fu2_wa_inboxSheet_(), rows = fu2_wa_inboxRows_(sh), old = 0;
+    while (old < rows.length && rows[old].received_at && rows[old].received_at < cut) old++;   // appended in order: the old ones are on top
+    if (old) { sh.deleteRows(2, rows[old - 1]._row - 1); rows = fu2_wa_inboxRows_(sh); }
+    return rows.filter(function (r) { return r.handled_at && !r.emailed_at; });
+  });
+  if (!todo.length) return { ok: true, sent: false, why: "nothing new" };
+  var by = { added: [], updated: [], asked: [], ignored: [] };
+  todo.forEach(function (r) { (by[r.calendar_state] || by.ignored).push(r); });
+  var changes = by.added.length + by.updated.length + by.asked.length, sent = false, why = "";
+  if (changes) {
+    var to = String(_props().getProperty("WA_INBOX_EMAIL") || "").trim();
+    if (!to) { try { to = Session.getEffectiveUser().getEmail(); } catch (e) { to = ""; } }
+    if (!to) return { ok: false, sent: false, why: "WA_INBOX_EMAIL is not set" };
+    if (MailApp.getRemainingDailyQuota() < 1) return { ok: false, sent: false, why: "Gmail daily quota used up; it goes next hour" };
+    var line = function (r) {
+      return "<li><b>" + _esc(r.event_title || "(no title)") + "</b>" + (r.event_when ? " · " + _esc(r.event_when) : "") +
+        "<br><small>" + _esc(r.sender_name || r.sender) + " · " + _esc(r.msg_at || r.received_at) + ": " + _esc(String(r.text).slice(0, 200)) +
+        (r.note ? "<br>" + _esc(r.note) : "") + "</small></li>";
+    };
+    var part = function (title, list) { return list.length ? "<h3>" + title + " (" + list.length + ")</h3><ul>" + list.map(line).join("") + "</ul>" : ""; };
+    var subj = [by.added.length ? by.added.length + " added" : "", by.updated.length ? by.updated.length + " updated" : "",
+      by.asked.length ? by.asked.length + " waiting for your answer" : ""].filter(String).join(", ");
+    MailApp.sendEmail({ to: to, subject: "Calendar from WhatsApp: " + subj, name: "Handasa WhatsApp inbox",
+      htmlBody: part("Added", by.added) + part("Updated", by.updated) + part("Waiting for your answer (Telegram)", by.asked) +
+        (by.ignored.length ? "<p><small>" + by.ignored.length + " other message" + (by.ignored.length === 1 ? "" : "s") + " had nothing for the calendar.</small></p>" : "") });
+    sent = true;
+  } else why = "only messages with nothing for the calendar";
+  var ids = {}; todo.forEach(function (r) { ids[r.id] = r.handled_at; });
+  _withLock(function () {   // a row marked again while the email went out keeps its new state for the next email
+    var sh = fu2_wa_inboxSheet_(), nowStr = fu2_wa_nowStr_();
+    fu2_wa_inboxRows_(sh).forEach(function (r) { if (ids[r.id] && ids[r.id] === r.handled_at && !r.emailed_at) { r.emailed_at = nowStr; fu2_wa_inboxWrite_(sh, r._row, r); } });
+  });
+  return { ok: true, sent: sent, rows: todo.length, why: why };
+}
+
+// ---------------------------------------------------------------------------------------------
 // route map for FollowupRouter.gs
 // ---------------------------------------------------------------------------------------------
 function fu2_wa_wrap_(fn, admin) {
@@ -498,5 +645,8 @@ function fu2_wa_routes_() {
     admin_fu2_wa_claim: fu2_wa_wrap_(fu2_wa_claim_, false),
     admin_fu2_wa_report: fu2_wa_wrap_(fu2_wa_report_, false),
     admin_fu2_wa_heartbeat: fu2_wa_wrap_(fu2_wa_heartbeat_, false),
+    admin_fu2_wa_inbox: fu2_wa_wrap_(fu2_wa_inbox_, false),
+    admin_fu2_wa_inbox_new: fu2_wa_wrap_(fu2_wa_inboxNew_, true),
+    admin_fu2_wa_inbox_mark: fu2_wa_wrap_(fu2_wa_inboxMark_, true),
   };
 }

@@ -2,11 +2,15 @@
 // It links as a companion device of the WhatsApp account on THIS phone (pairing code, not a QR: the phone cannot scan its own
 // screen), keeps the login in cfg.auth_dir (sessions/<name>/auth, one per number), reconnects by itself, and exposes four calls to loop.js:
 //   state() -> "connecting" | "connected" | "logged_out" | "closed"     exists(to) -> bool     typing(to, ms)     send(to, text) -> id
+//   (and for the inbox: onIncoming(fn), groups())
 // 2026-11-05: Baileys 7 (ESM, so it is loaded with import()). 6.7.x could not address WhatsApp's newer "LID" chats, and every
 // message showed "Waiting for this message" on the receiving phones. Also new: getMessage answers a phone's "please resend"
 // (retry receipt) from a small store of what we sent, so a message that failed to decrypt the first time can still arrive.
+// 2026-12 (the inbox): onIncoming(fn) gets every NEW message someone else wrote (lib/inbox.js toInbound decides what counts);
+// lib/inbox.js then keeps only the listed chats. Nothing is marked read here: the sender never sends read receipts.
 "use strict";
 const path = require("path"), fs = require("fs");
+const { toInbound } = require("./inbox");
 
 function jidOf(digits) { return String(digits).replace(/\D/g, "") + "@s.whatsapp.net"; }
 
@@ -20,6 +24,7 @@ async function connect(cfg, log) {
   let version;
   try { version = (await B.fetchLatestBaileysVersion()).version; } catch (e) { /* the built-in version is used */ }
   let sock = null, state = "connecting", stopped = false, retry = 0;
+  const incoming = [];   // onIncoming listeners; attached to every new socket after a reconnect
 
   function open() {
     sock = makeWASocket(Object.assign({
@@ -29,6 +34,14 @@ async function connect(cfg, log) {
       browser: B.Browsers ? B.Browsers.ubuntu("Chrome") : ["Ubuntu", "Chrome", "22.04"],
     }, version ? { version } : {}));
     sock.ev.on("creds.update", saveCreds);
+    sock.ev.on("messages.upsert", u => {
+      if (!incoming.length || !u || u.type !== "notify") return;   // "append" = history and our own other devices' catch-up
+      (u.messages || []).forEach(m => {
+        let msg = null;
+        try { msg = toInbound(m); } catch (e) { log("could not read an incoming message: " + e.message); }
+        if (msg) incoming.forEach(fn => { try { fn(msg); } catch (e) { log("inbox: " + e.message); } });
+      });
+    });
     sock.ev.on("connection.update", u => {
       if (u.connection === "open") { state = "connected"; retry = 0; log("WhatsApp connected"); }
       if (u.connection === "close") {
@@ -59,6 +72,8 @@ async function connect(cfg, log) {
       if (m && m.key && m.key.id) sent.put(m.key.id, m.message || { conversation: text });
       return m && m.key ? m.key.id : "";
     },
+    onIncoming(fn) { incoming.push(fn); },
+    async groups() { const g = await sock.groupFetchAllParticipating(); return Object.values(g || {}).map(x => ({ id: x.id, subject: x.subject || "" })); },
     async pairingCode(phoneDigits) { return sock.requestPairingCode(String(phoneDigits).replace(/\D/g, "")); },
     stop() { stopped = true; try { sock.end(); } catch (e) {} },
   };

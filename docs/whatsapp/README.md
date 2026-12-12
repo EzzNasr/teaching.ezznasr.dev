@@ -131,6 +131,40 @@ Plan: `docs/plans/auto-approval-and-wa-senders.md` (modules B-D). One home phone
   `sessions/ezz-main/` by themselves on the first start, with no new pairing. `npm run selftest -- --session <name>` checks one.
 - Tests: `node tests/wa/multi.test.js` (and `sender.test.js`).
 
+### F. The inbox: the personal number -> WaInbox -> calendar -> hourly email (built 2026-12-13, not deployed yet)
+One number (the owner's **personal** number, not `ezz-main`) can be linked **receive-only**. The phone keeps the new messages
+of the chats listed for it and hands them to the server; a scheduled Claude task turns them into private calendar events; the
+owner gets **one email an hour, only when the calendar changed**. Nobody else gets emails or calendar events; teachers' numbers
+only send their queued messages, as before. Code: `tools/wa-sender/lib/inbox.js`, the inbox section of `FollowupWhatsApp.gs`.
+Tests: `node tests/wa/inbox.test.js`. The new phone for the three sending numbers: `docs/whatsapp/new-phone-setup.md`.
+
+- **Phone config.** Each session has `"mode"`: `send` (the default, as before), `receive` (never claims, never sends) or `both`.
+  A receiving session lists its chats; nothing from any other chat is kept or uploaded:
+  `{ "name": "ezz-personal", "phone_number": "2010…", "mode": "receive", "inbox_chats": ["2010xxxxxxxx", "1203…@g.us"] }`.
+  A person is listed by number (`2010…`, `010…` also works) or by the `…@lid` id; a group by its `…@g.us` id.
+  **`npm run chats -- --session ezz-personal`** (sender stopped) prints the groups and, for 3 minutes, the id of every chat a new
+  message comes from. Own messages, reactions, edits, deletes and status updates are not taken; media becomes `[image] caption`
+  (nothing is downloaded); no read receipts are sent. Kept messages wait in `sessions/<name>/inbox.json` until the server's ok.
+- **Script Properties.** `WA_INBOX_SESSION` = the one session whose messages are stored (e.g. `ezz-personal`); not set = the inbox is
+  off (the phone keeps its messages and asks again every 30 min). The session must also be in `WA_DEVICE_SESSIONS`
+  (`fu2_wa_setupDevice`). `WA_INBOX_EMAIL` = where the hourly email goes.
+- **Actions.** Phone: `admin_fu2_wa_inbox` (its `wa_token`; another session's messages are refused). Owner (admin token):
+  `admin_fu2_wa_inbox_new` `{limit?, include_asked?}` -> rows not handled yet; `admin_fu2_wa_inbox_mark`
+  `{marks:[{id, state: added|updated|asked|ignored, event_title, event_when, event_id, note}]}`. No page reads `WaInbox`.
+- **Hourly email.** `fu2_wa_watchdog` (the existing hourly trigger) calls `fu2_wa_inboxDigest` first, whatever `WA_MODE` is: one
+  email listing added / updated events and dates waiting for an answer; nothing in an hour with no change. Rows older than 90 days
+  are deleted. **The backend never sent email before:** after the deploy, run `fu2_wa_inboxDigest` once in the editor and approve
+  the "send email as you" permission, or the hourly run fails.
+- **The calendar task** (a scheduled task on the PC, so it can ask on Telegram). It needs `%USERPROFILE%\.handasa\inbox.json` with
+  `{"api_url": "…/exec", "admin_token": "…"}`, written by the owner (never in the repo). Prompt:
+  > Read `%USERPROFILE%\.handasa\inbox.json`. POST `{"action":"admin_fu2_wa_inbox_new","token":<admin_token>,"include_asked":true}`
+  > to `api_url` (text/plain JSON). For each row: if it names a meeting, lesson, call or deadline with a clear date and time
+  > (Africa/Cairo), search Google Calendar for an event whose description has the row id; update it if found, else create a
+  > **private** event with **no guests**, the row id and the message in the description -> state `added` / `updated`. If the date is
+  > unclear, ask Ezz once on Telegram with buttons (claude-updates `ask`, wait up to 10 min) -> `asked` with a note; on an answer,
+  > add it. Nothing for the calendar -> `ignored`. Record every row with one `admin_fu2_wa_inbox_mark` call. Send no messages
+  > to anyone else, and invite nobody.
+
 ## 5. Keeping the number safe (ban risk)
 
 - Only parents who know the teacher's team; ask them to **save the number** (a saved contact is the strongest trust signal).

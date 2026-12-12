@@ -2,7 +2,8 @@
   "api_url": "https://script.google.com/macros/s/PASTE-THE-EXEC-ID/exec",
   "wa_token": "PASTE-THE-TOKEN-FROM-fu2_wa_setupDevice",
   "sessions": [
-    { "name": "ezz-main", "phone_number": "2010XXXXXXXX", "daily_cap": 20, "hours": "9-21" },
-    { "name": "adam-01", "phone_number": "2011XXXXXXXX", "daily_cap": 20, "hours": "9-21" }
+    { "name": "ezz-main", "phone_number": "2010XXXXXXXX", "daily_cap": 20, "hours": "9-21", "mode": "send" },
+    { "name": "sherif-01", "phone_number": "2011XXXXXXXX", "daily_cap": 20, "hours": "9-21", "mode": "send" },
+    { "name": "adam-01", "phone_number": "2012XXXXXXXX", "daily_cap": 20, "hours": "9-21", "mode": "send" }
   ]
 }

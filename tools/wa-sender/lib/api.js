@@ -20,6 +20,8 @@ function makeApi(cfg, fetchImpl) {
     // sessions: [{name, max}] = the numbers ready now and how many each may take (left out by a single-number phone)
     claim: (max, sessions) => call("admin_fu2_wa_claim", sessions ? { max, sessions } : { max }),
     report: results => call("admin_fu2_wa_report", { results }).then(r => { if (!r || r.ok === false) throw new Error((r && r.error) || "report refused"); return r; }),
+    // the inbox (lib/inbox.js): [{session, wa_msg_id, chat, chat_alt, is_group, sender, sender_name, msg_at, text}] -> {ok, stored, dup, refused}
+    inbox: messages => call("admin_fu2_wa_inbox", { messages }),
     heartbeat: (state, extra) => call("admin_fu2_wa_heartbeat", Object.assign({ state, app: "wa-sender/1" }, extra || {})),
   };
 }

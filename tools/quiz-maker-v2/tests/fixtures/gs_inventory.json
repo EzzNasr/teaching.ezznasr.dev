@@ -12,7 +12,7 @@
   "tools/quiz-maker-v2/apps_script/Requirements.gs",
   "tools/quiz-maker-v2/apps_script/Revenue.gs"
  ],
- "count": 1237,
+ "count": 1253,
  "items": {
   "ATTACH_LIST_HEADERS": {
    "kind": "var",
@@ -358,6 +358,31 @@
    "kind": "var",
    "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
    "hash": "9816821bd9e85705"
+  },
+  "FU2_WA_INBOX_BATCH": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
+   "hash": "fbc977b6416eac17"
+  },
+  "FU2_WA_INBOX_HEADERS": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
+   "hash": "7db8604b2ec5a756"
+  },
+  "FU2_WA_INBOX_KEEP_DAYS": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
+   "hash": "658da1a4c9b87d74"
+  },
+  "FU2_WA_INBOX_SHEET": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
+   "hash": "ebf106b2812dbd47"
+  },
+  "FU2_WA_INBOX_STATES": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
+   "hash": "9a6131577c328b9f"
   },
   "FU2_WA_LEASE_MS": {
    "kind": "var",
@@ -3864,6 +3889,11 @@
    "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
    "hash": "ac806159f5a3a68d"
   },
+  "fu2_wa_clip_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
+   "hash": "8e9a720399e83914"
+  },
   "fu2_wa_deviceSessions_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
@@ -3898,6 +3928,56 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
    "hash": "a340b14844e48474"
+  },
+  "fu2_wa_inboxDigest": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
+   "hash": "bb15a63de08a13c0"
+  },
+  "fu2_wa_inboxMark_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
+   "hash": "7a2bf095fc1dd3c0"
+  },
+  "fu2_wa_inboxNew_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
+   "hash": "9aa9b65df25a7fa8"
+  },
+  "fu2_wa_inboxPublic_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
+   "hash": "6f7ee5a600e0d286"
+  },
+  "fu2_wa_inboxRows_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
+   "hash": "1732a4fd84d2a743"
+  },
+  "fu2_wa_inboxSession_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
+   "hash": "eb5776b5a3965441"
+  },
+  "fu2_wa_inboxSheet_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
+   "hash": "a6f491544dd9e10e"
+  },
+  "fu2_wa_inboxVals_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
+   "hash": "015ac2114469a338"
+  },
+  "fu2_wa_inboxWrite_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
+   "hash": "0599a16b88957776"
+  },
+  "fu2_wa_inbox_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
+   "hash": "953ce0ba098f3d30"
   },
   "fu2_wa_installTrigger": {
    "kind": "function",
@@ -3987,7 +4067,7 @@
   "fu2_wa_routes_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
-   "hash": "271f80fbb9f228c9"
+   "hash": "30415a3588d43c75"
   },
   "fu2_wa_rows_": {
    "kind": "function",
@@ -4062,7 +4142,7 @@
   "fu2_wa_watchdog": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
-   "hash": "3b8c72294353f338"
+   "hash": "848909d5b94cb7cf"
   },
   "fu2_wa_who_": {
    "kind": "function",

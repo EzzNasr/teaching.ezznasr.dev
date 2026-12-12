@@ -2,12 +2,14 @@
 // Every round: deliver old reports, say "alive", ask the server for queued messages, send them slowly, report each one.
 // The server decides WHAT (mode, which number sends which row, gap); each number's own daily cap and quiet hours are kept here.
 // Several numbers (config.json "sessions", see lib/sessions.js): one connection each, ONE loop and one claim per round for all.
+// A number with mode "receive" / "both" also keeps the new messages of its listed chats (lib/inbox.js) for the server.
 "use strict";
 const fs = require("fs"), path = require("path");
 const { Journal } = require("./lib/journal");
 const { makeApi } = require("./lib/api");
 const { cycle } = require("./lib/loop");
 const { sessionsFrom, migrateLegacy } = require("./lib/sessions");
+const { Inbox } = require("./lib/inbox");
 
 function loadConfig() {
   const file = path.join(__dirname, "config.json");
@@ -29,8 +31,12 @@ async function main() {
   for (const s of cfg._sessions) {
     const wa = await require("./lib/wa").connect({ auth_dir: s.authDir, sent_file: s.sentFile, session: s.name }, m => log("[" + s.name + "] " + m));
     if (!wa.registered()) log("[" + s.name + "] not linked yet: run `npm run pair -- --session " + s.name + "` (the others keep sending)");
-    sessions[s.name] = { wa, journal: new Journal(s.journalFile), cap: s.cap, hours: s.hours };
-    log("[" + s.name + "] daily cap " + s.cap + ", sends " + s.hours.from + ":00-" + s.hours.to + ":00");
+    const inbox = s.receives ? new Inbox(s.inboxFile, s.chats) : null;
+    if (inbox) wa.onIncoming(m => { if (inbox.offer(m)) log("[" + s.name + "] inbox: kept a message from " + (m.chat_alt || m.chat)); });
+    sessions[s.name] = { wa, journal: new Journal(s.journalFile), cap: s.cap, hours: s.hours, sends: s.sends, inbox };
+    if (s.sends) log("[" + s.name + "] daily cap " + s.cap + ", sends " + s.hours.from + ":00-" + s.hours.to + ":00");
+    else log("[" + s.name + "] receive only (never sends)");
+    if (inbox) log("[" + s.name + "] inbox: " + s.chats.length + " chat" + (s.chats.length === 1 ? "" : "s") + " listed, " + inbox.size() + " message(s) waiting for the server" + (s.chats.length ? "" : " (none listed: nothing is kept)"));
   }
   const all = Object.values(sessions);
   // the first round waits (up to 60 s) for the sockets instead of reporting "connecting" and sleeping
