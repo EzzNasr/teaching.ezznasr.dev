@@ -202,10 +202,14 @@ def let_in_script(phone):
     pub = ensure_key() + ".pub"
     remote = "mkdir -p ~/.ssh && chmod 700 ~/.ssh && tr -d '\\r' >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys && echo PC-LET-IN"
     return "\r\n".join([
-        "Write-Host 'Type the phone''s SSH password (the one you chose in the setup line).'",
+        "Write-Host 'Type the phone''s SSH password only where it asks for it (password: ). It does not show while you type.'",
         "Get-Content -Raw %s | & %s -p %s -o StrictHostKeyChecking=accept-new %s %s" % (_ps_quote(pub), _ps_quote(_exe("ssh")), port, _ps_quote(t), _ps_quote(remote)),
         "Write-Host ''",
-        "Write-Host 'If it says PC-LET-IN above, close this window and press Test connection.'",
+        "if ($LASTEXITCODE -eq 0) { Write-Host 'Done: this PC is let in. Close this window and press Test connection.' -ForegroundColor Green }",
+        "else { Write-Host 'Not let in. Connection refused / timed out = SSH is not running on the phone: open Termux there (or type sshd),' -ForegroundColor Red;",
+        "       Write-Host 'check the address in its Wi-Fi details, then press Let this PC in again.' -ForegroundColor Red }",
+        "Write-Host 'Press any key to close this window.'",
+        "[void][Console]::ReadKey($true)",   # no prompt is left open: nothing typed after this shows on screen
         ""])
 
 
@@ -221,7 +225,7 @@ def _powershell():
 
 
 def let_in_argv(ps1_path):
-    return [_powershell(), "-NoProfile", "-NoExit", "-ExecutionPolicy", "Bypass", "-File", ps1_path]
+    return [_powershell(), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps1_path]
 
 
 def open_let_in_window(phone):

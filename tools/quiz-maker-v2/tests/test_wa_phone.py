@@ -68,6 +68,7 @@ W.ensure_key = lambda: os.path.join(tempfile.gettempdir(), "k")
 W._exe = lambda n: r"C:\Windows\System32\OpenSSH\%s.exe" % n
 ps = W.let_in_script({"host": "192.168.1.9", "port": 8022, "user": "u0_a300"})
 cmd_line = ps.splitlines()[1]
+check("let in: no prompt is left open after it (-NoExit would echo a password typed there)", "-NoExit" not in argv and "ReadKey($true)" in W.let_in_script({"host": "h", "port": 8022, "user": "u"}))
 check("let in: every argument single-quoted, no double quotes", '"' not in ps and "'u0_a300@192.168.1.9'" in cmd_line and "-p 8022" in cmd_line, ps)
 check("let in: the remote command keeps its quotes for the phone (tr -d '\\r')", "tr -d ''\\r''" in cmd_line, cmd_line)
 
