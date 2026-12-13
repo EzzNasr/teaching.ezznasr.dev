@@ -105,12 +105,13 @@ def build_config(api_url, token, sessions, device_name="phone"):
 # -- SSH -----------------------------------------------------------------------------------------------------
 
 def _exe(name):
-    p = shutil.which(name)
-    if p:
-        return p
+    """Windows' own OpenSSH first (one known_hosts, one behaviour); another ssh on PATH (Git's) only when it is missing."""
     win = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "OpenSSH", name + ".exe")
     if os.path.exists(win):
         return win
+    p = shutil.which(name)
+    if p:
+        return p
     raise PhoneError("%s was not found. Windows Settings > Apps > Optional features > add \"OpenSSH Client\"." % name)
 
 
@@ -186,20 +187,38 @@ def scp_to(phone, local, remote_name, timeout=300):
         raise PhoneError(explain_ssh_failure((r.stdout + r.stderr).decode("utf-8", "replace")))
 
 
-def let_in_command(phone):
-    """The PowerShell line the "Let this PC in" console runs (the owner types the SSH password in that window)."""
+LET_IN_PS1 = os.path.join(os.path.dirname(KEY_PATH), "wa_let_in.ps1")
+
+
+def _ps_quote(v):
+    """A PowerShell single-quoted string (a ' inside is doubled)."""
+    return "'" + str(v).replace("'", "''") + "'"
+
+
+def let_in_script(phone):
+    """The PowerShell script the "Let this PC in" console runs (the owner types the SSH password in that window).
+    Written to a .ps1 and started with -File: no double quotes ever pass through cmd.exe (which broke them)."""
     t, port = _target(phone)
     pub = ensure_key() + ".pub"
     remote = "mkdir -p ~/.ssh && chmod 700 ~/.ssh && tr -d '\\r' >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys && echo PC-LET-IN"
-    return ("Write-Host 'Type the phone''s SSH password (the one you chose in the setup line).'; "
-            "Get-Content -Raw '%s' | & '%s' -p %s -o StrictHostKeyChecking=accept-new %s \"%s\"; "
-            "Write-Host ''; Write-Host 'If it says PC-LET-IN above, close this window and press Test connection.'"
-            % (pub, _exe("ssh"), port, t, remote))
+    return "\r\n".join([
+        "Write-Host 'Type the phone''s SSH password (the one you chose in the setup line).'",
+        "Get-Content -Raw %s | & %s -p %s -o StrictHostKeyChecking=accept-new %s %s" % (_ps_quote(pub), _ps_quote(_exe("ssh")), port, _ps_quote(t), _ps_quote(remote)),
+        "Write-Host ''",
+        "Write-Host 'If it says PC-LET-IN above, close this window and press Test connection.'",
+        ""])
+
+
+def let_in_argv(ps1_path):
+    return ["powershell", "-NoProfile", "-NoExit", "-ExecutionPolicy", "Bypass", "-File", ps1_path]
 
 
 def open_let_in_window(phone):
-    cmd = let_in_command(phone)
-    subprocess.Popen(["cmd", "/c", "start", "Let this PC into the WhatsApp phone", "powershell", "-NoExit", "-Command", cmd])
+    script = let_in_script(phone)
+    os.makedirs(os.path.dirname(LET_IN_PS1), exist_ok=True)
+    with open(LET_IN_PS1, "w", encoding="utf-8-sig") as f:
+        f.write(script)
+    subprocess.Popen(let_in_argv(LET_IN_PS1), creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
 
 
 # -- phone scripts (sh, sent on stdin) -------------------------------------------------------------------------

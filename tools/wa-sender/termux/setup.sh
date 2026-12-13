@@ -12,6 +12,8 @@ fail() { printf '\n\033[1;31mSTOPPED: %s\033[0m\n' "$1"; exit 1; }
 
 say "1/6 Packages (Node, git, SSH, Termux:API tools). This takes a few minutes."
 yes | pkg update >/dev/null 2>&1
+# a fresh Termux has old libraries: without the upgrade, git fails with "CANNOT LINK EXECUTABLE ... needed by main executable"
+yes | pkg upgrade -y -o Dpkg::Options::=--force-confnew || fail "pkg upgrade failed: check the internet connection and run the line again"
 pkg install -y -o Dpkg::Options::=--force-confnew nodejs-lts git openssh termux-api tar procps || fail "pkg install failed: check the internet connection and run the line again"
 
 say "2/6 The code"

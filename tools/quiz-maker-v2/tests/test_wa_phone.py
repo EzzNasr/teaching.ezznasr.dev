@@ -60,6 +60,16 @@ for fn, arg in ((W.script_pair, "x; rm -rf ~"), (W.script_backup, "nightly")):
     except W.PhoneError:
         check("refused: %s(%r)" % (fn.__name__, arg), True)
 
+# "Let this PC in": a .ps1 started with -File, never a quoted -Command through cmd.exe (cmd broke the quotes)
+argv = W.let_in_argv(r"C:\x\wa_let_in.ps1")
+check("let in: powershell -File, no -Command, no cmd /c start", "-File" in argv and "-Command" not in argv and "cmd" not in argv and not any('"' in a for a in argv), argv)
+W.ensure_key = lambda: os.path.join(tempfile.gettempdir(), "k")
+W._exe = lambda n: r"C:\Windows\System32\OpenSSH\%s.exe" % n
+ps = W.let_in_script({"host": "192.168.1.9", "port": 8022, "user": "u0_a300"})
+cmd_line = ps.splitlines()[1]
+check("let in: every argument single-quoted, no double quotes", '"' not in ps and "'u0_a300@192.168.1.9'" in cmd_line and "-p 8022" in cmd_line, ps)
+check("let in: the remote command keeps its quotes for the phone (tr -d '\\r')", "tr -d ''\\r''" in cmd_line, cmd_line)
+
 now = 1_000_000_000_000
 H = 3600000
 bk = [{"id": "n1", "kind": "nightly", "ms": now - 10 * H, "at": "a"}, {"id": "p1", "kind": "prepared", "ms": now - 1 * H, "at": "b"}]
