@@ -50,6 +50,7 @@ else
 fi
 
 say "5/6 Starting SSH and the sender"
+ls "$PREFIX"/etc/ssh/ssh_host_*_key >/dev/null 2>&1 || ssh-keygen -A   # some installs skip this: sshd then says "no hostkeys available"
 sh "$HOME/.termux/wa-up.sh" setup
 
 say "6/6 Done. Type these into the Quiz Maker app, tab 'WhatsApp phone':"

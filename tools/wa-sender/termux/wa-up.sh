@@ -7,6 +7,7 @@
 # Install (once): see docs/whatsapp/README.md section 4B step 6.
 DIR="$HOME/teaching.ezznasr.dev/tools/wa-sender"
 termux-wake-lock 2>/dev/null           # keep the CPU awake while the screen is off
+ls "$PREFIX"/etc/ssh/ssh_host_*_key >/dev/null 2>&1 || ssh-keygen -A >/dev/null 2>&1   # sshd: "no hostkeys available" otherwise
 pgrep -x sshd >/dev/null || sshd
 PID=$(cat "$DIR/data/loop.pid" 2>/dev/null)
 if [ -z "$PID" ] || ! grep -q start-wa-sender "/proc/$PID/cmdline" 2>/dev/null; then
