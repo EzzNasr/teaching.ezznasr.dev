@@ -62,6 +62,7 @@ for fn, arg in ((W.script_pair, "x; rm -rf ~"), (W.script_backup, "nightly")):
 
 # "Let this PC in": a .ps1 started with -File, never a quoted -Command through cmd.exe (cmd broke the quotes)
 argv = W.let_in_argv(r"C:\x\wa_let_in.ps1")
+check("let in: PowerShell by its full path (a venv PATH may not find it)", os.path.isabs(argv[0]) and argv[0].lower().endswith(("powershell.exe", "pwsh.exe", "pwsh")), argv[0])
 check("let in: powershell -File, no -Command, no cmd /c start", "-File" in argv and "-Command" not in argv and "cmd" not in argv and not any('"' in a for a in argv), argv)
 W.ensure_key = lambda: os.path.join(tempfile.gettempdir(), "k")
 W._exe = lambda n: r"C:\Windows\System32\OpenSSH\%s.exe" % n

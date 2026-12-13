@@ -209,8 +209,19 @@ def let_in_script(phone):
         ""])
 
 
+def _powershell():
+    """Windows PowerShell by its full path (a venv or a trimmed PATH may not find a bare "powershell"); then pwsh."""
+    p = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+    if os.path.exists(p):
+        return p
+    p = shutil.which("powershell") or shutil.which("pwsh")
+    if p:
+        return p
+    raise PhoneError("PowerShell was not found on this PC.")
+
+
 def let_in_argv(ps1_path):
-    return ["powershell", "-NoProfile", "-NoExit", "-ExecutionPolicy", "Bypass", "-File", ps1_path]
+    return [_powershell(), "-NoProfile", "-NoExit", "-ExecutionPolicy", "Bypass", "-File", ps1_path]
 
 
 def open_let_in_window(phone):
