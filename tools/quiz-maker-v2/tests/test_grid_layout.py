@@ -76,7 +76,7 @@ try:
     for g in ("grade-1-secondary", "grade-2-secondary"):
         d = os.path.join(SITE, "programming", "baccalaureate", g); html = open(os.path.join(d, "index.html"), encoding="utf-8").read()
         seq = parse(html); cards = [x for x in seq if x[0] == "card"]
-        folders = sorted(x for x in os.listdir(d) if os.path.isdir(os.path.join(d, x)))
+        folders = sorted(x for x in os.listdir(d) if os.path.isfile(os.path.join(d, x, "index.html")))   # an empty leftover folder is not a lesson
         ok(sorted(c[1] for c in cards) == folders, g + ": every lesson folder is listed exactly once")
         ok([int(c[2]) for c in cards] == list(range(1, len(cards) + 1)), g + ": numbers run 1..%d with no gap or repeat, in page order" % len(cards))
         pos = [pos_of(c[1]) for c in cards]
