@@ -1,5 +1,9 @@
 # The new phone: three sending numbers (ezz-main, Mr Sherif, Mr Adam)
 
+> **Easier way (2026-12-14):** after step B1-B2, run the one setup line from `phone-manager-plan.md` in Termux and do the
+> rest from the Quiz Maker app, tab **5. WhatsApp phone** (Let this PC in, Test, Save to phone, Link, backups, Migrate).
+> The manual steps below still work and explain what the app does.
+
 Written 2026-12-13. The new phone replaces the old spare phone. It runs three WhatsApp sessions, all **send** only:
 
 | Session | Number | Sends |
@@ -26,9 +30,13 @@ call each teacher while you do step B7. A linked device logs out if the number's
 
 ## B. The phone (about 40 minutes)
 
-1. **Battery and Wi-Fi.** Keep it on the charger and on home Wi-Fi. In the phone's settings, let Termux run in the background
-   with no battery limits, start by itself, and stay unlocked in recent apps (on Huawei: README section 4B step 3). Keep Wi-Fi on
-   during sleep.
+1. **Battery and Wi-Fi (Samsung).** Keep it on the charger and on home Wi-Fi.
+   - Settings > Apps > Termux > Battery > **Unrestricted** (same for Termux:Boot and Termux:API).
+   - Battery and device care > Battery > Background usage limits: **Put unused apps to sleep** off; the three Termux apps in
+     **Never sleeping apps**.
+   - Battery > More battery settings: **Adaptive battery** off, **Protect battery** on (stops at 85% on the charger).
+   - Device care > Auto optimization: **Auto restart** off.
+   - Wi-Fi > ⋮ > Advanced: keep Wi-Fi on during sleep. Recent apps: Termux icon > **Lock this app**.
 2. **Apps.** Install **F-Droid** (f-droid.org), then from F-Droid: **Termux**, **Termux:Boot** and **Termux:API** (not the Play Store
    versions). Open Termux:Boot once.
 3. **Termux packages and SSH** (so the PC can reach it, port 8022):

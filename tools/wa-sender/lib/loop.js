@@ -12,6 +12,8 @@
 //   - the inbox (Dec 2026, lib/inbox.js): a number with mode "receive" or "both" has an inbox; what it kept goes to the server
 //     in ONE call a round (only when there is something), even while that number is disconnected. Only the server's ok
 //     forgets a message. A "receive" number never takes part in a claim. While a number receives, a round is at most 5 minutes.
+//   - a clean stop (ctx.stopping, set on SIGTERM by sender.js): the message being sent is finished and reported, the rest of the
+//     claim goes back to the queue untouched, and no gap is waited.
 "use strict";
 
 function rand(a, b) { return a + Math.random() * (b - a); }
@@ -60,7 +62,9 @@ async function sendInbox(o, S, names, out) {
 }
 
 async function round(o) {
-  const { api, log = () => {}, sleep = ms => new Promise(r => setTimeout(r, ms)), now = () => new Date() } = o;
+  const { api, log = () => {}, sleep = (ms, c) => new Promise(r => {   // the gap between messages ends early on a clean stop
+    const t0 = Date.now(), iv = setInterval(() => { if (Date.now() - t0 >= ms || (c && c.stopping)) { clearInterval(iv); r(); } }, 250);
+  }), now = () => new Date() } = o;
   const out = { sent: 0, failed: 0, reported: 0, wait_sec: 60, why: "" };
   const S = sessionsOf(o), names = Object.keys(S), multi = !!o.sessions;
 
@@ -131,13 +135,18 @@ async function round(o) {
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
     if (seenAll(it.id)) { log("skip " + it.id + ": already in the journal"); continue; }   // handed out twice? never send twice
+    if (o.ctx && o.ctx.stopping) {   // a clean stop (SIGTERM): nothing new is started, the rest goes back to the queue untouched
+      bounced.push({ id: it.id, ok: false, error: "not attempted: the sender was stopping", retryable: true });
+      continue;
+    }
     const name = it.session || (names.length === 1 ? names[0] : DEFAULT_SESSION), s = S[name];
     if (!s || down[name] || s.wa.state() !== "connected") {   // not on this phone / that number dropped: back to the queue, untouched
       bounced.push({ id: it.id, ok: false, error: "not attempted: WhatsApp " + (s ? "disconnected" : "number " + name + " is not on this phone"), retryable: true });
       continue;
     }
     const wa = s.wa, journal = s.journal;
-    if (!first) await sleep(rand(gap.min, gap.max) * 1000);
+    if (!first) await sleep(rand(gap.min, gap.max) * 1000, o.ctx);
+    if (o.ctx && o.ctx.stopping) { bounced.push({ id: it.id, ok: false, error: "not attempted: the sender was stopping", retryable: true }); continue; }
     first = false;
     journal.mark(it.id, { state: "attempt", to: it.to, reported: false });
     let res;

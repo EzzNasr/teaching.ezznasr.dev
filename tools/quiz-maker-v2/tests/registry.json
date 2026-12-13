@@ -1678,6 +1678,47 @@
       ]
     },
     {
+      "id": "R-WA-PHONE",
+      "title": "Desktop tool: WhatsApp phone tab logic (settings checks, the phone's config.json, hold / clean stop / restore / wipe scripts on a fake phone folder, status, pairing code, choosing a backup, checksum)",
+      "status": "active",
+      "needs": "python",
+      "owner": "quiz-maker",
+      "cmd": [
+        "python",
+        "tests/test_wa_phone.py"
+      ]
+    },
+    {
+      "id": "R-WA-MULTI",
+      "title": "WhatsApp sender: several numbers on one phone (phone loop with fakes + the real FollowupWhatsApp.gs)",
+      "status": "active",
+      "owner": "wa",
+      "cmd": [
+        "node",
+        "../../tests/wa/multi.test.js"
+      ]
+    },
+    {
+      "id": "R-WA-INBOX",
+      "title": "WhatsApp inbox: listed chats only, kept until the server's ok, WaInbox, calendar marks, the hourly email",
+      "status": "active",
+      "owner": "wa",
+      "cmd": [
+        "node",
+        "../../tests/wa/inbox.test.js"
+      ]
+    },
+    {
+      "id": "R-WA-BACKUP",
+      "title": "WhatsApp phone backups and clean stop: real tar pack, nightly window, Drive upload with the phone token only, list / download with the admin token only, keep 14/3/5, setup_device + rotate, set_teacher_session, no-backup alert",
+      "status": "active",
+      "owner": "wa",
+      "cmd": [
+        "node",
+        "../../tests/wa/backup.test.js"
+      ]
+    },
+    {
       "id": "R-QM-DEPLOY",
       "title": "Desktop tool: Settings > Deploy backend lists the files from deploy.json, warns before confirming, deploys with one click when nothing blocks it, and its progress window ticks the script steps (fake script, never Google)",
       "status": "active",

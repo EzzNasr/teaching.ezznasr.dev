@@ -25,6 +25,7 @@ from modules.quiz_tab import QuizTab
 from modules.assignment_tab import AssignmentTab
 from modules.attachment_tab import AttachmentTab
 from modules.tags_tab import TagsTab
+from modules.wa_phone_tab import WaPhoneTab
 
 
 class DriveConfigDialog(tk.Toplevel):
@@ -86,6 +87,7 @@ SECTIONS = (
     ("☑", "Assignment", "How students submit, the description, graded questions and videos."),
     ("⇪", "Attachments", "Upload files to your Drive and show them on a lesson page."),
     ("#", "Lesson tags", "Chapter and term tags on grade 1 and 2 lessons, for the subscriptions."),
+    ("\u260e", "WhatsApp phone", "The sender phone: its numbers, linking, backups in Drive, and moving to another phone."),
 )
 
 
@@ -553,11 +555,13 @@ class App(tk.Tk):
         self.assignment_tab = AssignmentTab(notebook, self.site_root_var, self.status_var)
         self.attachment_tab = AttachmentTab(notebook, self.site_root_var, self.status_var)
         self.tags_tab = TagsTab(notebook, self.site_root_var, self.status_var)
+        self.wa_phone_tab = WaPhoneTab(notebook, self.site_root_var, self.status_var)
 
         notebook.add(self.quiz_tab, text="1. Quiz Maker")
         notebook.add(self.assignment_tab, text="2. Assignment Maker")
         notebook.add(self.attachment_tab, text="3. Attachment Maker")
         notebook.add(self.tags_tab, text="4. Lesson Tags")
+        notebook.add(self.wa_phone_tab, text="5. WhatsApp phone")
 
         self.notebook = notebook
         # Auto-refresh: whenever you switch into the Assignment or Attachment

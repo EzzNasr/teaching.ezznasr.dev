@@ -22,7 +22,10 @@ async function main() {
   }
   const t0 = Date.now();
   const iv = setInterval(() => {
-    if (wa.state() === "connected") { console.log("\nLinked and connected. Press Ctrl+C, then start the sender again."); clearInterval(iv); }
+    if (wa.state() === "connected") {   // exits by itself (the Quiz Maker app runs this over SSH); 8 s lets the login files settle
+      console.log("\nLinked and connected."); clearInterval(iv);
+      setTimeout(() => { wa.stop(); process.exit(0); }, 8000);
+    }
     else if (Date.now() - t0 > 180000) { console.log("No link after 3 minutes. Run npm run pair -- --session " + s.name + " again."); clearInterval(iv); wa.stop(); process.exit(1); }
   }, 2000);
 }

@@ -10,6 +10,10 @@ const { makeApi } = require("./lib/api");
 const { cycle } = require("./lib/loop");
 const { sessionsFrom, migrateLegacy } = require("./lib/sessions");
 const { Inbox } = require("./lib/inbox");
+const { backupNow, nightlyDue, markNightly } = require("./lib/backup");
+// SIGTERM = a clean stop: the message being sent is finished and reported, the rest goes back to the queue (lib/loop.js).
+// Once a day at 03:10 (phone time) the sender closes its WhatsApp connections, uploads a nightly backup (lib/backup.js) and
+// exits; termux/start-wa-sender.sh starts it again 30 s later.
 
 function loadConfig() {
   const file = path.join(__dirname, "config.json");
@@ -43,16 +47,38 @@ async function main() {
   for (let i = 0; i < 30 && all.some(s => s.wa.registered() && s.wa.state() !== "connected"); i++) await new Promise(res => setTimeout(res, 2000));
   let rounds = 0, lastWhy = null;
   const ctx = {};   // loop.js keeps the heartbeat timing here
-  process.on("SIGTERM", () => { log("stopping"); all.forEach(s => s.wa.stop()); process.exit(0); });
+  let inRound = false;
+  const stopNow = why => { log("stopping (" + why + ")"); all.forEach(s => s.wa.stop()); setTimeout(() => process.exit(0), 1500); };
+  process.on("SIGTERM", () => {
+    if (ctx.stopping) return;
+    ctx.stopping = true;
+    if (inRound) log("stop asked: finishing the message being sent first"); else stopNow("asked");
+  });
+  const stateFile = path.join(__dirname, "data", "backup-state.json");
   for (;;) {
     let r;
+    inRound = true;
     try { r = await cycle({ api, sessions, log, ctx }); } catch (e) { log("round failed: " + (e && e.stack || e)); r = { wait_sec: 60 }; }
+    inRound = false;
+    if (ctx.stopping) return stopNow("asked");
+    if (nightlyDue(stateFile, new Date())) {
+      log("nightly backup: closing the WhatsApp connections");
+      all.forEach(s => s.wa.stop());
+      await new Promise(res => setTimeout(res, 3000));   // let the login files settle
+      let res;
+      try { res = await backupNow(api, __dirname, "nightly", { device: cfg.device_name }); log("nightly backup uploaded (" + Math.round(res.size / 1024) + " KB)"); }
+      catch (e) { res = { error: e.message }; log("nightly backup FAILED: " + e.message); }
+      markNightly(stateFile, new Date(), res.error ? "failed: " + res.error : "ok");
+      log("restarting after the backup");
+      return setTimeout(() => process.exit(0), 500);
+    }
     if (r.sent || r.failed) log("round: " + r.sent + " sent, " + r.failed + " not sent");
     else if ((r.why || "") !== lastWhy || rounds % 12 === 0) log("idle: " + (r.why || "nothing to do"));   // every change, plus now and then
     lastWhy = r.why || "";
     if (++rounds % 500 === 0) all.forEach(s => s.journal.prune(30));
     const wait = Math.max(5, Math.min(1800, r.wait_sec || 60));
-    await new Promise(res => setTimeout(res, wait * 1000));
+    for (let t = 0; t < wait * 4 && !ctx.stopping; t++) await new Promise(res => setTimeout(res, 250));   // a stop ends the wait
+    if (ctx.stopping) return stopNow("asked");
   }
 }
 main().catch(e => { log("fatal: " + (e && e.stack || e)); process.exit(1); });

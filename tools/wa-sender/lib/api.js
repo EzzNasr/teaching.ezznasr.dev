@@ -22,6 +22,8 @@ function makeApi(cfg, fetchImpl) {
     report: results => call("admin_fu2_wa_report", { results }).then(r => { if (!r || r.ok === false) throw new Error((r && r.error) || "report refused"); return r; }),
     // the inbox (lib/inbox.js): [{session, wa_msg_id, chat, chat_alt, is_group, sender, sender_name, msg_at, text}] -> {ok, stored, dup, refused}
     inbox: messages => call("admin_fu2_wa_inbox", { messages }),
+    // a backup of config.json + sessions/ (lib/backup.js): {kind, size, sha256, data_b64, device?} -> {ok, id, name}
+    backup: b => call("admin_fu2_wa_backup", b),
     heartbeat: (state, extra) => call("admin_fu2_wa_heartbeat", Object.assign({ state, app: "wa-sender/1" }, extra || {})),
   };
 }

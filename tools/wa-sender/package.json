@@ -9,7 +9,7 @@
     "pair": "node pair.js",
     "selftest": "node selftest.js",
     "chats": "node chats.js",
-    "test": "node ../../tests/wa/sender.test.js && node ../../tests/wa/multi.test.js && node ../../tests/wa/inbox.test.js"
+    "test": "node ../../tests/wa/sender.test.js && node ../../tests/wa/multi.test.js && node ../../tests/wa/inbox.test.js && node ../../tests/wa/backup.test.js"
   },
   "engines": { "node": ">=20" },
   "dependencies": {

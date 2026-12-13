@@ -37,6 +37,8 @@
 //   teachers queue their own quiz marks through FollowupTeacher.gs (admin_fu2_tq_*), which calls fu2_wa_enqueue_ itself
 //   phone (wa_token):                      admin_fu2_wa_claim, admin_fu2_wa_report, admin_fu2_wa_heartbeat, admin_fu2_wa_inbox
 //   the inbox (owner, the calendar task):  admin_fu2_wa_inbox_new, admin_fu2_wa_inbox_mark   (section "the inbox" below)
+//   phone backups / the app's phone manager: admin_fu2_wa_backup (phone), admin_fu2_wa_backup_list, admin_fu2_wa_backup_get,
+//                                          admin_fu2_wa_setup_device, admin_fu2_wa_set_teacher_session (owner)
 // Editor functions: fu2_wa_setup, fu2_wa_modeOff, fu2_wa_modeTest, fu2_wa_modeLive, fu2_wa_installTrigger, fu2_wa_removeTrigger,
 //                   fu2_wa_watchdog (hourly trigger; also sends the inbox email, fu2_wa_inboxDigest).
 // New sheets: WaOutbox, WaInbox (Dec 2026). No existing sheet or column is touched.
@@ -166,6 +168,7 @@ function fu2_wa_status_(payload) {
   var by = {}; rows.forEach(function (r) { by[r.status] = (by[r.status] || 0) + 1; });
   return { ok: true, mode: cfg.mode, configured: cfg.configured, test_to: cfg.mode === "test" ? cfg.testTo : "",
     hours: cfg.hours, cap: cfg.cap, sent_today: fu2_wa_sentToday_(rows), counts: by, phone: fu2_wa_seen_(),
+    last_backup: (function () { var b = fu2_wa_backups_(); return b.length ? b[b.length - 1] : null; })(),
     recent: rows.slice(-30).reverse().map(fu2_wa_public_) };
 }
 
@@ -398,6 +401,7 @@ function fu2_wa_alert_(html) { try { _notifyAdmin(html); } catch (e) { console.e
 function fu2_wa_watchdog() {
   var inbox = null;   // the inbox email goes out whatever WA_MODE is
   try { inbox = fu2_wa_inboxDigest(); } catch (e) { console.error("wa inbox digest: " + e); inbox = { ok: false, why: String(e && e.message || e) }; }
+  try { fu2_wa_backupWatch_(); } catch (e) { console.error("wa backup watch: " + e); }
   var cfg = fu2_wa_cfg_(); if (cfg.mode === "off") return { ok: true, mode: "off", inbox: inbox };
   var stuck = [];
   var r0 = _withLock(function () {
@@ -624,6 +628,87 @@ function fu2_wa_inboxDigest() {
 }
 
 // ---------------------------------------------------------------------------------------------
+// phone backups + the Quiz Maker app's phone manager (Dec 2026, docs/whatsapp/phone-manager-plan.md)
+// ---------------------------------------------------------------------------------------------
+// The phone uploads a .tgz of config.json + sessions/ (its WhatsApp logins, journals, inbox queues): nightly by itself, or
+// "prepared" / "manual" when the app asks. It is stored in a private Drive folder of the owner (WA_BACKUP_FOLDER_ID, made on
+// first use, never shared). The index lives in WA_BACKUPS (newest last). The phone's token can only UPLOAD; listing and
+// downloading need the admin token (a stolen phone token must never give away the logins).
+var FU2_WA_BACKUP_KEEP = { nightly: 14, prepared: 3, manual: 5 };
+var FU2_WA_BACKUP_MAX_BYTES = 25 * 1024 * 1024;
+var FU2_WA_BACKUP_ALERT_H = 48;
+
+function fu2_wa_backups_() { try { var a = JSON.parse(_props().getProperty("WA_BACKUPS") || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function fu2_wa_backupFolder_() {
+  var p = _props(), id = p.getProperty("WA_BACKUP_FOLDER_ID");
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) { console.error("wa backup folder " + id + ": " + e); } }
+  var f = DriveApp.createFolder("Handasa WhatsApp phone backups (private)");
+  p.setProperty("WA_BACKUP_FOLDER_ID", f.getId());
+  return f;
+}
+
+/** phone: {kind: nightly|prepared|manual, size, sha256, data_b64, device?} -> {id, name} */
+function fu2_wa_backup_(payload) {
+  var allowed = fu2_wa_requireSender_(payload);
+  var kind = String(payload.kind || "");
+  if (!FU2_WA_BACKUP_KEEP[kind]) throw new Error("kind must be nightly, prepared or manual.");
+  var b64 = String(payload.data_b64 || ""), sha = String(payload.sha256 || "").toLowerCase();
+  if (!b64) throw new Error("data_b64 is empty.");
+  if (!/^[0-9a-f]{64}$/.test(sha)) throw new Error("sha256 is missing.");
+  var bytes = Utilities.base64Decode(b64);
+  if (bytes.length > FU2_WA_BACKUP_MAX_BYTES) throw new Error("backup too big.");
+  if (+payload.size && +payload.size !== bytes.length) throw new Error("size does not match (upload cut off?).");
+  var device = fu2_wa_list_(payload.device)[0] || "phone", stamp = _fmt(new Date(), TZ, true).replace(/[-: ]/g, "").replace(/^(\d{8})(\d{4}).*/, "$1-$2");
+  var name = "wa-backup_" + device + "_" + kind + "_" + stamp + ".tgz";
+  var file = fu2_wa_backupFolder_().createFile(Utilities.newBlob(bytes, "application/gzip", name));
+  var entry = { id: file.getId(), name: name, kind: kind, device: device, at: fu2_wa_nowStr_(), ms: Date.now(), size: bytes.length, sha256: sha, sessions: allowed };
+  return _withLock(function () {
+    var list = fu2_wa_backups_().concat([entry]), keep = [], n = {};
+    for (var i = list.length - 1; i >= 0; i--) {   // newest first: keep the last N of each kind, trash the rest
+      var e = list[i]; n[e.kind] = (n[e.kind] || 0) + 1;
+      if (n[e.kind] <= (FU2_WA_BACKUP_KEEP[e.kind] || 3)) keep.unshift(e);
+      else { try { DriveApp.getFileById(e.id).setTrashed(true); } catch (x) { console.error("wa backup trash " + e.id + ": " + x); } }
+    }
+    _props().setProperty("WA_BACKUPS", JSON.stringify(keep));
+    return { ok: true, id: entry.id, name: name, kind: kind };
+  });
+}
+/** owner: -> {backups:[...newest first], folder_id} */
+function fu2_wa_backupList_(payload) {
+  return { ok: true, backups: fu2_wa_backups_().slice().reverse(), folder_id: _props().getProperty("WA_BACKUP_FOLDER_ID") || "" };
+}
+/** owner: {id} -> {name, kind, size, sha256, data_b64}. Only a file in the index can be read. */
+function fu2_wa_backupGet_(payload) {
+  var id = String(payload.id || ""), e = fu2_wa_backups_().filter(function (x) { return x.id === id; })[0];
+  if (!e) throw new Error("No such backup.");
+  var bytes = DriveApp.getFileById(id).getBlob().getBytes();
+  return { ok: true, id: id, name: e.name, kind: e.kind, size: e.size, sha256: e.sha256, data_b64: Utilities.base64Encode(bytes) };
+}
+/** owner: {sessions: "ezz-main,sherif-01,..." | [..], rotate?} -> {token, sessions}. The app writes the token into the phone's
+ *  config.json. rotate: a new token (the old one stops at once; the phone needs "Save to phone" again). */
+function fu2_wa_setupDeviceAction_(payload) {
+  var s = Array.isArray(payload.sessions) ? payload.sessions.join(",") : String(payload.sessions || "");
+  if (payload.rotate === true) _props().deleteProperty("WA_DEVICE_TOKEN");
+  var r = fu2_wa_setupDevice(s);
+  return { ok: true, token: _props().getProperty("WA_DEVICE_TOKEN"), sessions: r.sessions };
+}
+/** owner: {phone, session} -> fu2_wa_setTeacherSession */
+function fu2_wa_setTeacherSessionAction_(payload) {
+  var r = fu2_wa_setTeacherSession(String(payload.phone || ""), String(payload.session == null ? "" : payload.session));
+  return { ok: true, row: r.row, session: r.session };
+}
+/** From the hourly watchdog: Telegram once a day when the phone is alive but no backup arrived for FU2_WA_BACKUP_ALERT_H hours. */
+function fu2_wa_backupWatch_() {
+  var list = fu2_wa_backups_(); if (!list.length) return;   // backups not set up yet
+  var last = list[list.length - 1], ageH = (Date.now() - (+last.ms || 0)) / 3600000;
+  var seen = fu2_wa_seen_(), alive = seen && seen.ms && Date.now() - seen.ms < 24 * 3600000;
+  if (!alive || ageH < FU2_WA_BACKUP_ALERT_H || _props().getProperty("WA_BACKUP_NAG") === fu2_wa_today_()) return;
+  fu2_wa_alert_("💾 <b>WhatsApp phone: no backup for " + Math.round(ageH) + " hours</b>\nThe phone is alive but its nightly backup " +
+    "has not arrived since " + _esc(last.at) + ". Check data/sender.log on the phone (\"nightly backup\").");
+  _props().setProperty("WA_BACKUP_NAG", fu2_wa_today_());
+}
+
+// ---------------------------------------------------------------------------------------------
 // route map for FollowupRouter.gs
 // ---------------------------------------------------------------------------------------------
 function fu2_wa_wrap_(fn, admin) {
@@ -648,5 +733,10 @@ function fu2_wa_routes_() {
     admin_fu2_wa_inbox: fu2_wa_wrap_(fu2_wa_inbox_, false),
     admin_fu2_wa_inbox_new: fu2_wa_wrap_(fu2_wa_inboxNew_, true),
     admin_fu2_wa_inbox_mark: fu2_wa_wrap_(fu2_wa_inboxMark_, true),
+    admin_fu2_wa_backup: fu2_wa_wrap_(fu2_wa_backup_, false),
+    admin_fu2_wa_backup_list: fu2_wa_wrap_(fu2_wa_backupList_, true),
+    admin_fu2_wa_backup_get: fu2_wa_wrap_(fu2_wa_backupGet_, true),
+    admin_fu2_wa_setup_device: fu2_wa_wrap_(fu2_wa_setupDeviceAction_, true),
+    admin_fu2_wa_set_teacher_session: fu2_wa_wrap_(fu2_wa_setTeacherSessionAction_, true),
   };
 }
