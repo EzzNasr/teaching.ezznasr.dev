@@ -1431,6 +1431,15 @@ def save_config(cfg):
         pass
 
 
+def update_config(**keys):
+    """Save only these keys, on top of the file as it is NOW. The app's start-up copy must not be written back whole:
+    it would wipe what a tab saved meanwhile (the WhatsApp phone's address and numbers were lost on every close)."""
+    cfg = load_config()
+    cfg.update(keys)
+    save_config(cfg)
+    return cfg
+
+
 def get_drive_config(cfg):
     """Drive bridge (Apps Script Web App) settings, shared across the
     Assignment and Attachment tabs. admin_token gates privileged actions
@@ -1444,7 +1453,6 @@ def get_drive_config(cfg):
 def save_drive_config(cfg, web_app_url, admin_token):
     cfg["drive_web_app_url"] = web_app_url.strip()
     cfg["drive_admin_token"] = admin_token.strip()
-    save_config(cfg)
 
 
 def list_existing_lessons(site_root, subject_slug, group_relpath=""):

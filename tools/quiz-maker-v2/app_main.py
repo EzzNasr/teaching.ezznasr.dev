@@ -116,7 +116,7 @@ class App(tk.Tk):
         self.site_root_var = tk.StringVar(value=resolved_path or "")
         if resolved_path and self._resolved_source != "config":
             self.config_data["site_root"] = resolved_path
-            common.save_config(self.config_data)
+            common.update_config(site_root=resolved_path)
 
         self._build_shell()
 
@@ -267,7 +267,8 @@ class App(tk.Tk):
         try:
             self.config_data["ui_window_geometry"] = self.geometry()
             self.config_data["ui_last_section"] = getattr(self, "_section", 0)
-            common.save_config(self.config_data)
+            common.update_config(ui_window_geometry=self.config_data["ui_window_geometry"],
+                                 ui_last_section=self.config_data["ui_last_section"])
         except Exception:
             pass
         common.stop_preview_server()
@@ -377,7 +378,7 @@ class App(tk.Tk):
         if path:
             self.site_root_var.set(path)
             self.config_data["site_root"] = path
-            common.save_config(self.config_data)
+            common.update_config(site_root=path)
             self.status_var.set("Site: " + path)
             for tab in (self.quiz_tab, self.assignment_tab, self.attachment_tab, self.tags_tab):
                 if hasattr(tab, "_refresh_groups"):
@@ -406,7 +407,8 @@ class App(tk.Tk):
 
     def _apply_drive_settings(self, url, token):
         """Save the Drive bridge URL/token (from the Settings window) and re-check who the token belongs to."""
-        common.save_drive_config(self.config_data, url, token)
+        common.save_drive_config(self.config_data, url, token)   # sets the keys on the start-up copy...
+        common.update_config(drive_web_app_url=url.strip(), drive_admin_token=token.strip())   # ...and saves only them
         self._update_drive_status()
 
         def recheck(job):
