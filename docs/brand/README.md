@@ -27,3 +27,10 @@ Chosen by the owner on 2026-11-24 (Telegram). The sheets here are the record of 
 
 Colours: navy `#0e2240`, blue `#2563eb` (the site accent family), sky `#5fb6ff`, amber `#f2a93b`.
 Fonts: Manrope (Latin) and Cairo (Arabic), both already loaded by the pages.
+
+## English first (owner's rule, Dec 2026)
+
+On every subject and grade page, a heading is **English first and big, Arabic second and small**:
+«Chapter 2» then «الفصل الثاني», «Introduction» then «مقدمة», «Baccalaureate» then «البكالوريا».
+The Quiz Maker writes chapter headings this way (`_chapter_heading` in `tools/quiz-maker-v2/modules/common.py`);
+`assets/grade.css` styles `.chapter-head > span` big and `i[lang="ar"]` as a small pill. New pages follow the same order.
