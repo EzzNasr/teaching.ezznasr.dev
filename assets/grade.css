@@ -122,6 +122,28 @@ html[data-theme="dark"] .grade-page .lessons .chapter-head::before{ color:#06152
 .grade-page .lesson.is-opened::after{ content:'\2713  شاهدته'; position:absolute; top:16px; inset-inline-end:14px; padding:2px 9px; border-radius:999px;
   font:700 11px 'Cairo',sans-serif; color:var(--g-seen); background:color-mix(in srgb, var(--g-seen) 14%, var(--g-card)); }
 .grade-page .lesson.is-opened::after{ content:'فتحته'; color:var(--g-dim); background:color-mix(in srgb, var(--g-dim) 12%, var(--g-card)); }
+/* General exam (Dec 2026): a chapter's general exam is a wide gold banner, not a lesson card. Found by its address
+   (chapter-N-general-exam), so the Quiz Maker's markup stays as it is. */
+.grade-page a.lesson[href*="general-exam"]{ grid-column:1 / -1; display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; column-gap:18px; row-gap:4px;
+  padding:20px 22px; border:1.5px solid color-mix(in srgb, #f0a531 60%, var(--g-line));
+  background:radial-gradient(120% 160% at 100% 0%, color-mix(in srgb, #f0a531 20%, var(--g-card)) 0%, var(--g-card) 60%),
+             linear-gradient(135deg, color-mix(in srgb, #ef6c3d 8%, var(--g-card)), var(--g-card));
+  box-shadow:0 14px 30px -18px color-mix(in srgb, #ef6c3d 60%, transparent); }
+.grade-page a.lesson[href*="general-exam"]::before{ height:5px; background:linear-gradient(90deg, #f5b942, #ef6c3d); opacity:1; }
+.grade-page a.lesson[href*="general-exam"]:hover{ border-color:#ef8a3d; box-shadow:0 22px 38px -18px color-mix(in srgb, #ef6c3d 70%, transparent); }
+.grade-page a.lesson[href*="general-exam"] .number{ grid-row:1 / span 2; width:54px; height:54px; border-radius:16px; display:grid; place-items:center; font-size:15px;
+  background:linear-gradient(135deg, #f5b942, #ef6c3d); color:#fff; box-shadow:0 8px 18px -8px #ef6c3d; }
+.grade-page a.lesson[href*="general-exam"] h3{ grid-column:2; font-size:19px; }
+.grade-page a.lesson[href*="general-exam"] h3::before{ content:'📝  امتحان شامل على الفصل · General exam'; display:block; margin-bottom:4px;
+  font:700 12px 'Cairo','Manrope',sans-serif; color:#c2621f; letter-spacing:0; }
+html[data-theme="dark"] .grade-page a.lesson[href*="general-exam"] h3::before{ color:#ffb36f; }
+.grade-page a.lesson[href*="general-exam"] p{ grid-column:2; }
+.grade-page a.lesson[href*="general-exam"] .open{ grid-column:3; grid-row:1 / span 2; margin:0; font-size:0; background:linear-gradient(135deg, #f5b942, #ef6c3d)!important; color:#fff!important; border:0; }
+.grade-page a.lesson[href*="general-exam"] .open::before{ content:'ابدأ الامتحان'; position:static; inset:auto; display:inline; background:none; transform:none!important; font:700 13px 'Cairo',sans-serif; }
+@media (max-width:640px){
+  .grade-page a.lesson[href*="general-exam"]{ grid-template-columns:auto minmax(0,1fr); }
+  .grade-page a.lesson[href*="general-exam"] .open{ grid-column:1 / -1; grid-row:auto; justify-self:start; margin-top:8px; }
+}
 .grade-page .lessons .empty{ background:var(--g-card); border-color:var(--g-line); color:var(--g-dim); }
 
 /* ---- subscriptions: a banner between the hero and the lessons (subscribe.js draws .sp-*).
