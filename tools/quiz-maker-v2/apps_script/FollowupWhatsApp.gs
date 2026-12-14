@@ -40,7 +40,7 @@
 //   the inbox (owner, the calendar task):  admin_fu2_wa_inbox_new, admin_fu2_wa_inbox_mark, admin_fu2_wa_inbox_media_get
 //                                          (section "the inbox" below)
 //   phone backups / the app's phone manager: admin_fu2_wa_backup (phone), admin_fu2_wa_backup_list, admin_fu2_wa_backup_get,
-//                                          admin_fu2_wa_setup_device, admin_fu2_wa_set_teacher_session (owner)
+//                                          admin_fu2_wa_setup_device, admin_fu2_wa_set_teacher_session, admin_fu2_wa_revoke_old_sender (owner)
 // Editor functions: fu2_wa_setup, fu2_wa_modeOff, fu2_wa_modeTest, fu2_wa_modeLive, fu2_wa_installTrigger, fu2_wa_removeTrigger,
 //                   fu2_wa_watchdog (hourly trigger; also sends the inbox email, fu2_wa_inboxDigest).
 // New sheets: WaOutbox, WaInbox (Dec 2026). No existing sheet or column is touched.
@@ -788,6 +788,13 @@ function fu2_wa_setupDeviceAction_(payload) {
   var r = fu2_wa_setupDevice(s);
   return { ok: true, token: _props().getProperty("WA_DEVICE_TOKEN"), sessions: r.sessions };
 }
+/** owner: {} -> removes WA_SENDER_TOKEN, the first phone's key (Y7 Prime, Nov 2026). That phone is then refused, so its
+ *  "logged out" heartbeats stop alerting. Only the multi-number device key (WA_DEVICE_TOKEN) is accepted afterwards. */
+function fu2_wa_revokeOldSenderAction_(payload) {
+  var had = !!_props().getProperty("WA_SENDER_TOKEN");
+  _props().deleteProperty("WA_SENDER_TOKEN");
+  return { ok: true, removed: had, device_token_set: !!_props().getProperty("WA_DEVICE_TOKEN") };
+}
 /** owner: {phone, session} -> fu2_wa_setTeacherSession */
 function fu2_wa_setTeacherSessionAction_(payload) {
   var r = fu2_wa_setTeacherSession(String(payload.phone || ""), String(payload.session == null ? "" : payload.session));
@@ -836,5 +843,6 @@ function fu2_wa_routes_() {
     admin_fu2_wa_backup_get: fu2_wa_wrap_(fu2_wa_backupGet_, true),
     admin_fu2_wa_setup_device: fu2_wa_wrap_(fu2_wa_setupDeviceAction_, true),
     admin_fu2_wa_set_teacher_session: fu2_wa_wrap_(fu2_wa_setTeacherSessionAction_, true),
+    admin_fu2_wa_revoke_old_sender: fu2_wa_wrap_(fu2_wa_revokeOldSenderAction_, true),
   };
 }
