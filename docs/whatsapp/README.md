@@ -167,11 +167,12 @@ Tests: `node tests/wa/inbox.test.js`. The new phone for the three sending number
   > Ezz's main number (ezz-main). Take only **action items**: a meeting, lesson, quiz, exam, deadline, task or request to Ezz;
   > chatter, thanks and greetings -> `ignored`, `notion_state` `none`. For each action item:
   > 1. **Calendar** (Africa/Cairo): search for an event whose description has the row id; update it if found, else create a
-  >    **private** event with **no guests**. Clear date and time -> a timed event (1 hour if no end). Unclear or missing date or
+  >    event at the **default visibility** (never private: private events do not show in Notion Calendar) with **no guests**. Clear date and time -> a timed event (1 hour if no end). Unclear or missing date or
   >    time -> an **all-day** event on the best date the message gives, else on the day the message was sent, and say in its
   >    description that the date was not clear. Description: the row id, the group or person and sender, and the message text,
   >    including a photo's caption (`[image] …`) or the later message it belongs to. -> `added` / `updated`.
-  > 2. **Notion**: a page in Topics with Task = a short title, Subject = `📥 Inbox`, date = the same date (date only when
+  > 2. **Notion**: a page in Topics with Task = a short title, Subject = `📥 Inbox`, domain = the **Inbox** page of
+  >    Domains (`https://app.notion.com/p/4361a2ab93638115bcf3d36c4db7395f`; without a domain the card shows in no column), date = the same date (date only when
   >    unclear), details = the message text and caption, who sent it and where, and the row id; Status `not started`. If a card
   >    with that row id in details exists, update it. -> `notion_state` `added` / `updated`, `notion_title`, `notion_url`.
   > Record every row with one `admin_fu2_wa_inbox_mark` call (`event_title`, `event_when`, `event_id`, `note`). Send no
