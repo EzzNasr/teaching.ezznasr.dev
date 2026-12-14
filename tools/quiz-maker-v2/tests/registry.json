@@ -2138,12 +2138,22 @@
     },
     {
       "id": "R-ROLE-FLOWS",
-      "title": "Role flows (2026-12): after sign-in a teacher lands on «دروسي», assistants on the staff hub, the owner on master.html, a student stays (the student page asks p4_session_scope once per sign-in, again after 6 hours; ?view=student lets staff open their own page); a page a role may not open sends it to its own start page; on every staff page each visible staff link opens for that role and home links go to its start page; «المطلوبات» shows for the owner's team only (not teachers or their assistants); a teacher's menu reaches «دروسي», «فريقي» and «إيراداتي»; the saved sign-in keeps the teacher role",
+      "title": "Role flows (2026-12): after sign-in every staff role lands on «شغل النهارده» (staff.html, Dec 2026), a student stays (the student page asks p4_session_scope once per sign-in, again after 6 hours; ?view=student lets staff open their own page); a page a role may not open sends it to its own start page; on every staff page each visible staff link opens for that role and home links go to its start page; «المطلوبات» shows for the owner's team only (not teachers or their assistants); a teacher's menu reaches «دروسي», «فريقي» and «إيراداتي»; the saved sign-in keeps the teacher role",
       "status": "active",
       "owner": "role-flows-2026-12",
       "cmd": [
         "node",
         "tests/test_role_flows.js"
+      ]
+    },
+    {
+      "id": "R-SHELL-1",
+      "title": "Shared dashboard header and sidebar (assets/site-shell.js, Dec 2026): every staff page in dashboard/ loads it and none loads the old biz-nav.js; every page is in its PAGES list; each page's roles equal staff-guard.js PAGES and each role's home equals staff-guard.js HOMES; every menu link points at a file that exists",
+      "status": "active",
+      "owner": "dashboard-redesign-2026-12",
+      "cmd": [
+        "node",
+        "tests/test_site_shell.js"
       ]
     },
     {
