@@ -53,6 +53,10 @@ check("the pairing-code line is recognised", m and m.group(1) == "sherif-01" and
 
 stop = W.script_stop()
 check("clean stop: hold first, SIGTERM (not kill -9), wait until gone", stop.index("touch data/hold") < stop.index("pkill -TERM") and "-9" not in stop and "STOPPED" in stop)
+pr = W.script_pair("ezz-main")
+check("link: an older pairing is stopped first, and a half-done login is dropped (never a linked one)",
+      pr.index('pkill -f "node pair.js"') < pr.index("node pair.js --session ezz-main")
+      and "|| rm -rf sessions/ezz-main/auth" in pr and '"registered":true' in pr)
 for fn, arg in ((W.script_pair, "x; rm -rf ~"), (W.script_backup, "nightly")):
     try:
         fn(arg)

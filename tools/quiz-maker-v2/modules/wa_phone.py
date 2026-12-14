@@ -269,7 +269,11 @@ def script_push_config(cfg):
 def script_pair(name):
     if not NAME_RE.match(name):
         raise PhoneError("bad number name")
-    return _CD + "node pair.js --session %s\n" % name
+    # One pairing at a time: an earlier one still waiting would spoil this code. A login that never finished linking is
+    # thrown away, so the new code is made from fresh keys (a half-done login makes WhatsApp call the code wrong).
+    return _CD + ('pkill -f "node pair.js" 2>/dev/null; sleep 2\n'
+                  'grep -q \'"registered":true\' sessions/%s/auth/creds.json 2>/dev/null || rm -rf sessions/%s/auth\n'
+                  'node pair.js --session %s\n' % (name, name, name))
 
 
 def script_backup(kind):
