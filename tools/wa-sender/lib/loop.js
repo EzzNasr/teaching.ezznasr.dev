@@ -12,13 +12,14 @@
 //   - the inbox (Dec 2026, lib/inbox.js): a number with mode "receive" or "both" has an inbox; what it kept goes to the server
 //     in ONE call a round (only when there is something), even while that number is disconnected. Only the server's ok
 //     forgets a message. A "receive" number never takes part in a claim. While a number receives, a round is at most 5 minutes.
+//     Then the photos / PDFs whose text the server has: one call each, at most INBOX_MEDIA_ROUND a round.
 //   - a clean stop (ctx.stopping, set on SIGTERM by sender.js): the message being sent is finished and reported, the rest of the
 //     claim goes back to the queue untouched, and no gap is waited.
 "use strict";
 
 function rand(a, b) { return a + Math.random() * (b - a); }
 const TEST_POLL_SEC = 10;
-const INBOX_BATCH = 50, INBOX_WAIT_SEC = 300, INBOX_OFF_RETRY_MS = 30 * 60000;
+const INBOX_BATCH = 50, INBOX_MEDIA_ROUND = 3, INBOX_WAIT_SEC = 300, INBOX_OFF_RETRY_MS = 30 * 60000;
 
 const DEFAULT_SESSION = "ezz-main";
 const pad = n => String(n).padStart(2, "0");
@@ -61,6 +62,33 @@ async function sendInbox(o, S, names, out) {
   log("inbox: " + batch.length + " message" + (batch.length === 1 ? "" : "s") + " handed to the server" + (r.stored != null ? " (" + r.stored + " new)" : ""));
 }
 
+/** Step 1c: the kept photos / PDFs (lib/inbox.js), one call each, only after their text was handed over. Never throws. */
+async function sendInboxMedia(o, S, names, out) {
+  const { api, log = () => {} } = o, ctx = o.ctx || {};
+  if (!api.inboxMedia || (ctx.inboxOffUntil && Date.now() < ctx.inboxOffUntil)) return;
+  let left = INBOX_MEDIA_ROUND;
+  for (const n of names) {
+    const box = S[n].inbox;
+    if (!box || !box.mediaSize()) continue;
+    for (const m of box.pendingMedia(left)) {
+      const body = { session: n, wa_msg_id: m.wa_msg_id, media_type: m.media_type, media_mime: m.media_mime };
+      if (m.error) body.error = m.error;
+      else {
+        const buf = box.readMedia(m.wa_msg_id);
+        if (!buf) body.error = "the file was lost on the phone";
+        else { body.size = buf.length; body.data_b64 = buf.toString("base64"); }
+      }
+      left--;
+      let r;
+      try { r = await api.inboxMedia(body); } catch (e) { log("inbox photo later: " + e.message); return; }
+      if (r && r.ok) { box.mediaAck(m.wa_msg_id); out.inbox_media = (out.inbox_media || 0) + 1; log("inbox: a " + m.media_type + " handed to the server" + (body.error ? " (not saved: " + body.error + ")" : "")); }
+      else if (r && r.drop) { box.mediaAck(m.wa_msg_id); log("inbox: the server will not take a " + m.media_type + ": " + (r.error || "?")); }
+      else if (box.mediaTried(m.wa_msg_id)) log("inbox: gave up a " + m.media_type + " after many tries: " + ((r && r.error) || "?"));
+      if (left <= 0) return;
+    }
+  }
+}
+
 async function round(o) {
   const { api, log = () => {}, sleep = (ms, c) => new Promise(r => {   // the gap between messages ends early on a clean stop
     const t0 = Date.now(), iv = setInterval(() => { if (Date.now() - t0 >= ms || (c && c.stopping)) { clearInterval(iv); r(); } }, 250);
@@ -89,6 +117,7 @@ async function round(o) {
 
   // 1b. the inbox
   await sendInbox(o, S, names, out);
+  await sendInboxMedia(o, S, names, out);
 
   // 2. alive?
   // (the heartbeat goes at most every 4 minutes, or when a state changes, so fast test-mode polling stays one call a round)

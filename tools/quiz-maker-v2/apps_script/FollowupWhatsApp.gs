@@ -35,8 +35,10 @@
 // Actions (all routed by FollowupRouter.gs, admin_fu2_* prefix, so Code.gs needs no change):
 //   page  (owner only, _requireAdminAny):  admin_fu2_wa_status, admin_fu2_wa_enqueue, admin_fu2_wa_cancel
 //   teachers queue their own quiz marks through FollowupTeacher.gs (admin_fu2_tq_*), which calls fu2_wa_enqueue_ itself
-//   phone (wa_token):                      admin_fu2_wa_claim, admin_fu2_wa_report, admin_fu2_wa_heartbeat, admin_fu2_wa_inbox
-//   the inbox (owner, the calendar task):  admin_fu2_wa_inbox_new, admin_fu2_wa_inbox_mark   (section "the inbox" below)
+//   phone (wa_token):                      admin_fu2_wa_claim, admin_fu2_wa_report, admin_fu2_wa_heartbeat, admin_fu2_wa_inbox,
+//                                          admin_fu2_wa_inbox_media
+//   the inbox (owner, the calendar task):  admin_fu2_wa_inbox_new, admin_fu2_wa_inbox_mark, admin_fu2_wa_inbox_media_get
+//                                          (section "the inbox" below)
 //   phone backups / the app's phone manager: admin_fu2_wa_backup (phone), admin_fu2_wa_backup_list, admin_fu2_wa_backup_get,
 //                                          admin_fu2_wa_setup_device, admin_fu2_wa_set_teacher_session (owner)
 // Editor functions: fu2_wa_setup, fu2_wa_modeOff, fu2_wa_modeTest, fu2_wa_modeLive, fu2_wa_installTrigger, fu2_wa_removeTrigger,
@@ -502,10 +504,19 @@ function fu2_wa_inboxOn() {
 // calendar events and records what it did (admin_fu2_wa_inbox_mark). The hourly watchdog then emails the owner ONE summary of
 // the rows handled since the last email (WA_INBOX_EMAIL), and nothing in an hour with no calendar change.
 // No page action reads WaInbox. Rows older than FU2_WA_INBOX_KEEP_DAYS are deleted.
+// Photos / PDFs (Dec 2026): the text row says media_type (image|pdf) when the phone is fetching the file; the phone then
+// uploads it (admin_fu2_wa_inbox_media, phone token) into a private Drive folder of the owner (WA_INBOX_MEDIA_FOLDER_ID, made on
+// first use, never shared) -> media_id. inbox_new holds such a row back up to FU2_WA_INBOX_MEDIA_WAIT_H hours until its file
+// (or media_note: why there is none) arrives. The task reads the file with admin_fu2_wa_inbox_media_get (admin token, base64).
+// The 90-day prune trashes the files of the rows it deletes.
 var FU2_WA_INBOX_SHEET = "WaInbox";
 var FU2_WA_INBOX_HEADERS = ["id", "received_at", "session", "chat", "chat_alt", "is_group", "sender", "sender_name", "msg_at", "text",
   "wa_msg_id", "calendar_state", "event_title", "event_when", "event_id", "note", "handled_at", "emailed_at",
-  "notion_state", "notion_title", "notion_url"];   // Dec 2026: the same task also adds a card to the owner's Notion "Topics" (📥 Inbox)
+  "notion_state", "notion_title", "notion_url",   // Dec 2026: the same task also adds a card to the owner's Notion "Topics" (📥 Inbox)
+  "media_type", "media_mime", "media_id", "media_note"];   // Dec 2026: a photo / PDF of the message (section comment above)
+var FU2_WA_INBOX_MEDIA_MAX = 6 * 1024 * 1024;   // the phone keeps at most 5 MB
+var FU2_WA_INBOX_MEDIA_WAIT_H = 2;
+var FU2_WA_INBOX_MEDIA_MIMES = { image: /^image\/(jpeg|png|webp|gif|heic|heif)$/, pdf: /^application\/pdf$/ };
 var FU2_WA_NOTION_STATES = { added: 1, updated: 1, none: 1 };
 var FU2_WA_INBOX_STATES = { added: 1, updated: 1, asked: 1, ignored: 1 };
 var FU2_WA_INBOX_KEEP_DAYS = 90;
@@ -536,8 +547,10 @@ function fu2_wa_inboxWrite_(sh, row, o) {
 function fu2_wa_inboxPublic_(r) {
   return { id: r.id, received_at: r.received_at, msg_at: r.msg_at, chat: r.chat, chat_alt: r.chat_alt, is_group: r.is_group === "yes",
     sender: r.sender, sender_name: r.sender_name, text: r.text, calendar_state: r.calendar_state, event_title: r.event_title,
-    event_when: r.event_when, event_id: r.event_id, note: r.note, notion_state: r.notion_state, notion_title: r.notion_title, notion_url: r.notion_url };
+    event_when: r.event_when, event_id: r.event_id, note: r.note, notion_state: r.notion_state, notion_title: r.notion_title, notion_url: r.notion_url,
+    media_type: r.media_type, has_media: !!r.media_id, media_note: r.media_note };
 }
+function fu2_wa_inboxMediaWaiting_(r, cut) { return !!r.media_type && !r.media_id && !r.media_note && r.received_at >= cut; }
 
 /** phone: {messages:[{session, wa_msg_id, chat, chat_alt, is_group, sender, sender_name, msg_at, text}]} -> {stored, dup, refused} */
 function fu2_wa_inbox_(payload) {
@@ -556,7 +569,8 @@ function fu2_wa_inbox_(payload) {
       add.push({ id: "IN-" + String(Utilities.getUuid()).replace(/-/g, "").slice(0, 12), received_at: nowStr, session: n,
         chat: fu2_wa_clip_(m.chat, 100), chat_alt: fu2_wa_clip_(m.chat_alt, 100), is_group: m.is_group === true ? "yes" : "",
         sender: fu2_wa_clip_(m.sender, 100), sender_name: fu2_wa_clip_(m.sender_name, 80),
-        msg_at: isFinite(at) && at > 0 ? _fmt(new Date(at), TZ, true) : "", text: fu2_wa_clip_(m.text, 2000), wa_msg_id: id });
+        msg_at: isFinite(at) && at > 0 ? _fmt(new Date(at), TZ, true) : "", text: fu2_wa_clip_(m.text, 2000), wa_msg_id: id,
+        media_type: FU2_WA_INBOX_MEDIA_MIMES[String(m.media_type || "")] ? String(m.media_type) : "" });
     });
     if (add.length) {
       var rng = sh.getRange(sh.getLastRow() + 1, 1, add.length, FU2_WA_INBOX_HEADERS.length);
@@ -569,10 +583,62 @@ function fu2_wa_inbox_(payload) {
 /** owner: {limit?, include_asked?} -> {session, rows:[...], more} : rows the calendar task has not handled yet, oldest first. */
 function fu2_wa_inboxNew_(payload) {
   var ses = fu2_wa_inboxSession_(), lim = Math.max(1, Math.min(200, parseInt(payload.limit, 10) || 100)), asked = payload.include_asked === true;
+  var cut = _fmt(new Date(Date.now() - FU2_WA_INBOX_MEDIA_WAIT_H * 3600000), TZ, true), waiting = 0;
   var rows = fu2_wa_inboxRows_(_dataSs().getSheetByName(FU2_WA_INBOX_SHEET)).filter(function (r) {
-    return ses && r.session === ses && (r.calendar_state === "" || (asked && r.calendar_state === "asked"));
+    if (!(ses && r.session === ses && (r.calendar_state === "" || (asked && r.calendar_state === "asked")))) return false;
+    if (fu2_wa_inboxMediaWaiting_(r, cut)) { waiting++; return false; }   // its photo is still on the way: next hour
+    return true;
   });
-  return { ok: true, session: ses, rows: rows.slice(0, lim).map(fu2_wa_inboxPublic_), more: rows.length > lim };
+  return { ok: true, session: ses, rows: rows.slice(0, lim).map(fu2_wa_inboxPublic_), more: rows.length > lim, waiting_media: waiting };
+}
+
+function fu2_wa_inboxMediaFolder_() { return fu2_wa_privateFolder_("WA_INBOX_MEDIA_FOLDER_ID", "Handasa WhatsApp inbox photos (private)"); }
+
+/** phone: {session, wa_msg_id, media_type: image|pdf, media_mime, size, data_b64} or {session, wa_msg_id, media_type, error}
+ *  -> {ok, media_id?} | {ok:false, drop:true, error} when the server will never take it (the phone then deletes its file). */
+function fu2_wa_inboxMedia_(payload) {
+  var allowed = fu2_wa_requireSender_(payload), ses = fu2_wa_inboxSession_();
+  if (!ses) return { ok: false, error: "The inbox is off (WA_INBOX_SESSION is not set)." };
+  var n = fu2_wa_list_(payload.session)[0], wid = fu2_wa_clip_(payload.wa_msg_id, 100), type = String(payload.media_type || "");
+  if (!n || n !== ses || allowed.indexOf(n) === -1 || !wid) return { ok: false, drop: true, error: "not a message of the inbox number" };
+  if (!FU2_WA_INBOX_MEDIA_MIMES[type]) return { ok: false, drop: true, error: "media_type must be image or pdf" };
+  var find = function () { return fu2_wa_inboxRows_(_dataSs().getSheetByName(FU2_WA_INBOX_SHEET)).filter(function (r) { return r.session === n && r.wa_msg_id === wid; })[0]; };
+  var row = find();
+  if (!row) return { ok: false, drop: true, error: "no such message" };
+  if (row.media_id || row.media_note) return { ok: true, dup: true, media_id: row.media_id };
+  var note = "", file = null, mime = String(payload.media_mime || "").toLowerCase();
+  if (payload.error) note = fu2_wa_clip_(payload.error, 200);
+  else {
+    if (!FU2_WA_INBOX_MEDIA_MIMES[type].test(mime)) return { ok: false, drop: true, error: "media_mime does not fit media_type" };
+    var b64 = String(payload.data_b64 || "");
+    if (!b64) return { ok: false, error: "data_b64 is empty." };
+    var bytes = Utilities.base64Decode(b64);
+    if (bytes.length > FU2_WA_INBOX_MEDIA_MAX) return { ok: false, drop: true, error: "file too big." };
+    if (+payload.size !== bytes.length) return { ok: false, error: "size does not match (upload cut off?)." };
+    var ext = type === "pdf" ? "pdf" : (mime.split("/")[1] || "jpg");
+    file = fu2_wa_inboxMediaFolder_().createFile(Utilities.newBlob(bytes, mime, "wa-inbox_" + row.id + "." + ext));   // outside the lock
+  }
+  return _withLock(function () {
+    var sh = fu2_wa_inboxSheet_(), r = fu2_wa_inboxRows_(sh).filter(function (x) { return x.id === row.id; })[0];
+    if (!r || r.media_id || r.media_note) {   // deleted or done meanwhile
+      if (file) { try { file.setTrashed(true); } catch (e) { console.error("wa inbox media trash: " + e); } }
+      return r ? { ok: true, dup: true, media_id: r.media_id } : { ok: false, drop: true, error: "no such message" };
+    }
+    r.media_type = type;
+    if (file) { r.media_id = file.getId(); r.media_mime = mime; } else r.media_note = note || "not saved";
+    fu2_wa_inboxWrite_(sh, r._row, r);
+    return { ok: true, media_id: r.media_id };
+  });
+}
+
+/** owner: {id} (a WaInbox row id) -> {id, media_type, mime, name, size, data_b64}. Only a file the inbox stored can be read. */
+function fu2_wa_inboxMediaGet_(payload) {
+  var id = String(payload.id || "");
+  var r = fu2_wa_inboxRows_(_dataSs().getSheetByName(FU2_WA_INBOX_SHEET)).filter(function (x) { return x.id === id; })[0];
+  if (!r) throw new Error("No such inbox row.");
+  if (!r.media_id) throw new Error(r.media_note ? "No file: " + r.media_note : "This row has no photo or PDF.");
+  var f = DriveApp.getFileById(r.media_id), bytes = f.getBlob().getBytes();
+  return { ok: true, id: id, media_type: r.media_type, mime: r.media_mime, name: f.getName(), size: bytes.length, data_b64: Utilities.base64Encode(bytes) };
 }
 
 /** owner: {marks:[{id, state: added|updated|asked|ignored, event_title?, event_when?, event_id?, note?,
@@ -611,7 +677,10 @@ function fu2_wa_inboxDigest() {
   var todo = _withLock(function () {
     var sh = fu2_wa_inboxSheet_(), rows = fu2_wa_inboxRows_(sh), old = 0;
     while (old < rows.length && rows[old].received_at && rows[old].received_at < cut) old++;   // appended in order: the old ones are on top
-    if (old) { sh.deleteRows(2, rows[old - 1]._row - 1); rows = fu2_wa_inboxRows_(sh); }
+    if (old) {
+      rows.slice(0, old).forEach(function (r) { if (r.media_id) { try { DriveApp.getFileById(r.media_id).setTrashed(true); } catch (e) { console.error("wa inbox media trash " + r.media_id + ": " + e); } } });
+      sh.deleteRows(2, rows[old - 1]._row - 1); rows = fu2_wa_inboxRows_(sh);
+    }
     return rows.filter(function (r) { return r.handled_at && !r.emailed_at; });
   });
   if (!todo.length) return { ok: true, sent: false, why: "nothing new" };
@@ -664,11 +733,13 @@ var FU2_WA_BACKUP_MAX_BYTES = 25 * 1024 * 1024;
 var FU2_WA_BACKUP_ALERT_H = 48;
 
 function fu2_wa_backups_() { try { var a = JSON.parse(_props().getProperty("WA_BACKUPS") || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
-function fu2_wa_backupFolder_() {
-  var p = _props(), id = p.getProperty("WA_BACKUP_FOLDER_ID");
-  if (id) { try { return DriveApp.getFolderById(id); } catch (e) { console.error("wa backup folder " + id + ": " + e); } }
-  var f = DriveApp.createFolder("Handasa WhatsApp phone backups (private)");
-  p.setProperty("WA_BACKUP_FOLDER_ID", f.getId());
+function fu2_wa_backupFolder_() { return fu2_wa_privateFolder_("WA_BACKUP_FOLDER_ID", "Handasa WhatsApp phone backups (private)"); }
+/** A Drive folder of the owner, made on first use (its id in the script property `prop`); never shared. */
+function fu2_wa_privateFolder_(prop, name) {
+  var p = _props(), id = p.getProperty(prop);
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) { console.error("wa folder " + prop + " " + id + ": " + e); } }
+  var f = DriveApp.createFolder(name);
+  p.setProperty(prop, f.getId());
   return f;
 }
 
@@ -758,6 +829,8 @@ function fu2_wa_routes_() {
     admin_fu2_wa_inbox: fu2_wa_wrap_(fu2_wa_inbox_, false),
     admin_fu2_wa_inbox_new: fu2_wa_wrap_(fu2_wa_inboxNew_, true),
     admin_fu2_wa_inbox_mark: fu2_wa_wrap_(fu2_wa_inboxMark_, true),
+    admin_fu2_wa_inbox_media: fu2_wa_wrap_(fu2_wa_inboxMedia_, false),
+    admin_fu2_wa_inbox_media_get: fu2_wa_wrap_(fu2_wa_inboxMediaGet_, true),
     admin_fu2_wa_backup: fu2_wa_wrap_(fu2_wa_backup_, false),
     admin_fu2_wa_backup_list: fu2_wa_wrap_(fu2_wa_backupList_, true),
     admin_fu2_wa_backup_get: fu2_wa_wrap_(fu2_wa_backupGet_, true),

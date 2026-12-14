@@ -26,6 +26,8 @@
     "admin_fu2_wa_heartbeat",
     "admin_fu2_wa_inbox",
     "admin_fu2_wa_inbox_mark",
+    "admin_fu2_wa_inbox_media",
+    "admin_fu2_wa_inbox_media_get",
     "admin_fu2_wa_inbox_new",
     "admin_fu2_wa_report",
     "admin_fu2_wa_set_teacher_session",

@@ -7,10 +7,12 @@
 //   - only WA_INBOX_SESSION is taken; off when unset; phone token needed; duplicates skipped; text stays text
 //   - inbox_new / inbox_mark need the admin token; the hourly email goes out only after a calendar change, once,
 //     even with WA_MODE off; quota and missing address keep the rows for the next hour; rows older than 90 days go
+//  photos / PDFs (Dec 2026): only a kept message's file is downloaded, capped, kept in files until the server's answer, sent after
+//   its text; the server stores it in a private folder, holds the row back until it arrives, gives it to the admin only, prunes it
 const assert = require("assert"), fs = require("fs"), os = require("os"), path = require("path");
 const { cycle } = require("../../tools/wa-sender/lib/loop");
 const { Journal } = require("../../tools/wa-sender/lib/journal");
-const { Inbox, toInbound, textOf } = require("../../tools/wa-sender/lib/inbox");
+const { Inbox, toInbound, textOf, mediaOf } = require("../../tools/wa-sender/lib/inbox");
 const SES = require("../../tools/wa-sender/lib/sessions");
 let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; console.log("  ok  " + m); };
 const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), "wai-"));
@@ -22,8 +24,9 @@ function fakeWa(st = "connected") {
   return { sent, st, state() { return this.st; }, async exists() { return true; }, async typing() {}, async send(to, text) { sent.push({ to, text }); return "M" + sent.length; } };
 }
 function fakeApi(o = {}) {
-  const claims = [], inboxCalls = [];
-  return { claims, inboxCalls,
+  const claims = [], inboxCalls = [], mediaCalls = [];
+  return { claims, inboxCalls, mediaCalls,
+    async inboxMedia(m) { mediaCalls.push(m); if (o.mediaThrows) throw new Error("network down"); return o.mediaAnswer || { ok: true }; },
     async claim(max, sessions) { claims.push(sessions); return { ok: true, mode: "live", items: [], gap: { min: 1, max: 2 }, wait_sec: 300 }; },
     async report() { return { ok: true }; },
     async heartbeat() { return { ok: true }; },
@@ -63,7 +66,7 @@ const bmsg = (id, jid, text, extra) => Object.assign({ key: Object.assign({ id, 
     ok(toInbound(bmsg("A6", "201012345678@s.whatsapp.net", "", { message: { reactionMessage: { text: "👍" } } })) === null, "a reaction is not a message");
     ok(toInbound(bmsg("A7", "201012345678@s.whatsapp.net", "", { message: { protocolMessage: { type: 0 } } })) === null, "a delete / edit is not a message");
     ok(textOf({ ephemeralMessage: { message: { extendedTextMessage: { text: "disappearing" } } } }) === "disappearing", "disappearing messages are unwrapped");
-    ok(textOf({ imageMessage: { caption: "the timetable" } }) === "[image] the timetable" && textOf({ audioMessage: { ptt: true } }) === "[voice note]", "media becomes a label (+ caption); nothing is downloaded");
+    ok(textOf({ imageMessage: { caption: "the timetable" } }) === "[image] the timetable" && textOf({ audioMessage: { ptt: true } }) === "[voice note]", "media becomes a label (+ caption)");
     ok(toInbound(bmsg("A8", "201012345678@s.whatsapp.net", "x".repeat(5000))).text.length === 2000, "a long text is cut at 2000");
   }
 
@@ -117,6 +120,47 @@ const bmsg = (id, jid, text, extra) => Object.assign({ key: Object.assign({ id, 
     const S4 = { "ezz-main": { wa: fakeWa(), journal: new Journal(path.join(d, "c.json")), cap: 20, hours: { from: 9, to: 21 } } };
     const r4 = await cycle({ api: fakeApi(), sessions: S4, sleep, now: noon });
     ok(r4.wait_sec === 300 && !r4.inbox, "a send-only phone behaves exactly as before");
+  }
+
+  console.log("phone: photos and PDFs");
+  {
+    const img = (id, jid, extra) => toInbound(bmsg(id, jid, "", Object.assign({ message: { imageMessage: { caption: "exam dates", mimetype: "image/jpeg", fileLength: { low: 1000, high: 0 } } } }, extra || {})));
+    const a = img("P1", "201012345678@s.whatsapp.net");
+    ok(a.media_type === "image" && a.media_mime === "image/jpeg" && a.media_size === 1000 && a.text === "[image] exam dates", "a photo: its type, mime and size, the text keeps its label");
+    ok(mediaOf({ documentWithCaptionMessage: { message: { documentMessage: { mimetype: "application/pdf", fileName: "plan.pdf", fileLength: 5 } } } }).media_type === "pdf", "a PDF (also with a caption) counts");
+    ok(mediaOf({ documentMessage: { mimetype: "application/zip", fileName: "x.zip" } }) === null && mediaOf({ videoMessage: {} }) === null && mediaOf({ conversation: "hi" }) === null, "a zip, a video, a text: no file");
+    const d = tmpDir(), f = path.join(d, "inbox.json"), box = new Inbox(f, ["201012345678"]);
+    const bytes = Buffer.from("jpeg bytes"); let downloads = 0;
+    const withDl = (m, fn) => Object.assign(m, { download: fn || (async () => { downloads++; return bytes; }) });
+    ok(!box.offer(withDl(img("P0", "201055555555@s.whatsapp.net"))) && downloads === 0, "an unlisted chat's photo is never downloaded");
+    ok(box.offer(withDl(a)), "a listed chat's photo is kept");
+    await box.idle();
+    ok(downloads === 1 && fs.readdirSync(path.join(d, "inbox-media")).join() === "P1.jpeg", "and its file is downloaded next to the queue");
+    const j = fs.readFileSync(f, "utf8");
+    ok(!j.includes(bytes.toString("base64")) && !j.includes("download") && j.length < 2000, "inbox.json stays small: no file inside, no function");
+    ok(box.pendingMedia().length === 0, "the file waits until the server has the text");
+    const big = img("P2", "201012345678@s.whatsapp.net", { message: { imageMessage: { mimetype: "image/png", fileLength: 9 * 1048576 } } });
+    box.offer(withDl(big)); await box.idle();
+    ok(downloads === 1 && !box.data.items.P2.media_type && /too big to save: 9 MB/.test(box.data.items.P2.text), "over 5 MB: not downloaded, the text says so");
+    box.offer(withDl(img("P3", "201012345678@s.whatsapp.net"), async () => { throw new Error("gone from the server"); })); await box.idle();
+    ok(/download failed/.test(box.data.media.P3.error), "a failed download is remembered (the server is told)");
+
+    const S = { "ezz-personal": { wa: fakeWa(), journal: new Journal(path.join(d, "j.json")), sends: false, inbox: box } };
+    const down = fakeApi({ mediaThrows: true });
+    await cycle({ api: down, sessions: S, sleep, now: noon, ctx: {} });
+    ok(down.inboxCalls[0].find(x => x.wa_msg_id === "P1").media_type === "image" && down.mediaCalls.length === 1 && box.mediaSize() === 2, "text first, then the file; network down: the file stays");
+    const api = fakeApi(), r = await cycle({ api, sessions: S, sleep, now: noon, ctx: {} });
+    const p1 = api.mediaCalls.find(x => x.wa_msg_id === "P1"), p3 = api.mediaCalls.find(x => x.wa_msg_id === "P3");
+    ok(p1 && p1.session === "ezz-personal" && Buffer.from(p1.data_b64, "base64").equals(bytes) && p1.size === bytes.length && p1.media_mime === "image/jpeg", "the file goes up with its session, id, mime and size");
+    ok(p3 && /download failed/.test(p3.error) && !p3.data_b64, "a failed one goes up as a note");
+    ok(r.inbox_media === 2 && box.mediaSize() === 0 && !fs.readdirSync(path.join(d, "inbox-media")).length, "after the server's ok the files are deleted");
+    box.offer(withDl(img("P4", "201012345678@s.whatsapp.net"))); await box.idle();
+    await cycle({ api: fakeApi({ mediaAnswer: { ok: false, drop: true, error: "no such message" } }), sessions: S, sleep, now: noon, ctx: {} });
+    ok(box.mediaSize() === 0, "the server will never take it: dropped");
+    box.offer(withDl(img("P5", "201012345678@s.whatsapp.net"))); await box.idle();
+    const busy = fakeApi({ mediaAnswer: { ok: false, error: "Server busy" } });
+    for (let i = 0; i < 20; i++) await cycle({ api: busy, sessions: S, sleep, now: noon, ctx: {} });
+    ok(box.mediaSize() === 0 && busy.mediaCalls.length === 20, "a file the server keeps refusing is given up after 20 tries");
   }
 
   console.log("server: WaInbox (FollowupWhatsApp.gs on the harness)");
@@ -198,10 +242,43 @@ const bmsg = (id, jid, text, extra) => Object.assign({ key: Object.assign({ id, 
     env.post({ action: "admin_fu2_wa_inbox_mark", token: "tok", marks: [{ id: n6.rows[0].id, state: "ignored", notion_state: "added", notion_title: "Forms", notion_url: "https://www.notion.so/def" }] });
     ok(env.ctx.fu2_wa_watchdog().inbox.sent === true && mails.length === 4 && /1 in Notion/.test(mails[3].subject), "a Notion card alone (no calendar change) is emailed too");
 
+    // photos / PDFs
+    const nb = env.ctx.Utilities.newBlob;
+    env.ctx.Utilities.newBlob = (b, m, n) => Object.assign(nb(b, m, n), { getBytes: () => b });
+    env.ctx.DriveApp.createFolder = n => ({ getId: () => "folder-media", getName: () => n, createFile: b => env.ctx.DriveApp.getFolderById("folder-media").createFile(b) });
+    const pic = Buffer.from("fake jpeg");
+    const media = (id, extra) => env.post(Object.assign({ action: "admin_fu2_wa_inbox_media", wa_token: tok, session: "ezz-personal", wa_msg_id: id, media_type: "image",
+      media_mime: "image/jpeg", size: pic.length, data_b64: pic.toString("base64") }, extra || {}));
+    up([Object.assign(msg("E1", "ezz-personal", "[image] the timetable"), { media_type: "image" }), Object.assign(msg("E2", "ezz-personal", "[file plan.pdf]"), { media_type: "pdf" })]);
+    ok(rows().find(r => r.wa_msg_id === "E1").media_type === "image" && !rows().find(r => r.wa_msg_id === "E1").media_id, "a photo's text row says a file is coming");
+    const w1n = env.post({ action: "admin_fu2_wa_inbox_new", token: "tok" });
+    ok(w1n.rows.length === 0 && w1n.waiting_media === 2, "inbox_new holds the row back while its file is on the way");
+    ok(media("E1", { wa_token: "bad" }).ok === false && !rows().find(r => r.wa_msg_id === "E1").media_id, "the upload needs the phone token");
+    const x1 = media("E1", { session: "ezz-main" }), x2 = media("E9"), x3 = media("E1", { media_mime: "text/html" }), x4 = media("E1", { size: 3 });
+    ok(x1.drop && x2.drop && x3.drop && x4.ok === false && !x4.drop, "another number / unknown message / wrong type: refused for good; a cut-off upload: try again");
+    const files0 = env.drive.files.length, u1 = media("E1");
+    ok(u1.ok && u1.media_id && env.drive.files.length === files0 + 1 && env.props.WA_INBOX_MEDIA_FOLDER_ID && !env.drive.files.slice(-1)[0].sharing, "the photo lands in a private Drive folder made on first use, not shared");
+    ok(env.drive.createdWhileLocked === 0, "the Drive file is made outside the lock");
+    ok(media("E1").dup === true && env.drive.files.length === files0 + 1, "the same photo twice: stored once");
+    ok(media("E2", { media_type: "pdf", media_mime: "application/pdf", error: "download failed: gone" }).ok && rows().find(r => r.wa_msg_id === "E2").media_note === "download failed: gone", "a file the phone could not get: the row gets the reason");
+    const w2n = env.post({ action: "admin_fu2_wa_inbox_new", token: "tok" });
+    const e1 = w2n.rows.find(r => r.text === "[image] the timetable"), e2 = w2n.rows.find(r => r.text === "[file plan.pdf]");
+    ok(e1 && e1.has_media && e1.media_type === "image" && e2 && !e2.has_media && /gone/.test(e2.media_note) && w2n.waiting_media === 0, "then both rows come out: one with its photo, one with the reason");
+    ok(env.post({ action: "admin_fu2_wa_inbox_media_get", wa_token: tok, id: e1.id }).ok === false, "the phone token can NOT read a photo");
+    const g1 = env.post({ action: "admin_fu2_wa_inbox_media_get", token: "tok", id: e1.id });
+    ok(g1.ok && Buffer.from(g1.data_b64, "base64").equals(pic) && g1.mime === "image/jpeg" && /\.jpeg$/.test(g1.name), "the admin reads the exact bytes with the mime");
+    ok(env.post({ action: "admin_fu2_wa_inbox_media_get", token: "tok", id: e2.id }).ok === false && env.post({ action: "admin_fu2_wa_inbox_media_get", token: "tok", id: "IN-nope" }).ok === false, "no file / unknown row: refused");
+    up([Object.assign(msg("E3", "ezz-personal", "[image]"), { media_type: "image" })]);
+    env.setNow("2026-12-13T14:30:00+02:00");
+    const w3n = env.post({ action: "admin_fu2_wa_inbox_new", token: "tok" });
+    ok(w3n.rows.some(r => r.text === "[image]" && !r.has_media), "a file that never comes: after 2 hours the row goes out without it");
+    env.post({ action: "admin_fu2_wa_inbox_mark", token: "tok", marks: w3n.rows.map(r => ({ id: r.id, state: "ignored" })) });
+
     env.setNow("2027-03-20T12:00:00+02:00");
     up([msg("D6", "ezz-personal", "new one")]);
     env.ctx.fu2_wa_watchdog();
     ok(rows().length === 1 && rows()[0].wa_msg_id === "D6", "rows older than 90 days are deleted");
+    ok(env.drive.files.find(f => f.id === u1.media_id).trashed, "and their photos go to the Drive trash");
   }
 
   console.log("\n" + pass + " inbox checks passed");

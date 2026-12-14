@@ -8,6 +8,7 @@
 // (retry receipt) from a small store of what we sent, so a message that failed to decrypt the first time can still arrive.
 // 2026-12 (the inbox): onIncoming(fn) gets every NEW message someone else wrote (lib/inbox.js toInbound decides what counts);
 // lib/inbox.js then keeps only the listed chats. Nothing is marked read here: the sender never sends read receipts.
+// A photo / PDF gets msg.download() (Baileys downloadMediaMessage); lib/inbox.js calls it only for a message it KEEPS.
 "use strict";
 const path = require("path"), fs = require("fs");
 const { toInbound } = require("./inbox");
@@ -39,6 +40,7 @@ async function connect(cfg, log) {
       (u.messages || []).forEach(m => {
         let msg = null;
         try { msg = toInbound(m); } catch (e) { log("could not read an incoming message: " + e.message); }
+        if (msg && msg.media_type) msg.download = () => B.downloadMediaMessage(m, "buffer", {}, { logger, reuploadRequest: sock.updateMediaMessage });
         if (msg) incoming.forEach(fn => { try { fn(msg); } catch (e) { log("inbox: " + e.message); } });
       });
     });
