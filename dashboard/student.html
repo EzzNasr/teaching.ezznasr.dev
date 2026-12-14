@@ -23,7 +23,7 @@
 <link rel="stylesheet" href="/assets/theme.css">
 <link rel="stylesheet" href="/assets/base.css">
 <link rel="stylesheet" href="/assets/forms.css">
-<link rel="stylesheet" href="/assets/dashboard.css">
+<link rel="stylesheet" href="/assets/dashboard.css?v=20261214">
 <style>:root { --d-w: 960px; --d-kpis: 4; --d-font: 'Cairo', 'Manrope', system-ui, sans-serif; }
 [dir="rtl"] .dash-stat { border-left: 0; border-right: 1px solid var(--d-line); } [dir="rtl"] .dash-stat:first-child { border-right: 0; }
 [dir="rtl"] .dash-score { text-align: left; } [dir="rtl"] .d-nav { margin-left: 0; margin-right: 8px; }
@@ -116,7 +116,7 @@ window.PageLang = (function () {
 </script>
 <script src="/assets/auth.js?v=20261125"></script>
 <script src="/assets/staff-guard.js"></script>
-<script src="/assets/dash-review.js"></script>
+<script src="/assets/dash-review.js?v=20261214"></script>
 <script>
 (function () {
   "use strict";
@@ -291,12 +291,19 @@ window.PageLang = (function () {
       missedTimes: function (n) { return "غلطت فيه " + n + " مرات"; },
       quizPct: function (p) { return "كويز " + p + "%"; }, assignScore: function (c, t) { return "واجب " + c + "/" + t; },
       meterTitle: function (c, t) { return c + " من " + t + " إجابة صح في الكويزات"; },
-      assignOnly: "واجبات بس", noChapter: "من غير باب", lessons: nL
+      assignOnly: "واجبات بس", noChapter: "من غير باب", lessons: nL,
+      showPhoto: "اعرض صورة إجابتك", loadingPhoto: "بنحمّل الصورة…", photoFailed: "الصورة ماتحمّلتش. جرّب تاني.",
+      mcq: "اختيار من متعدد", written: "المقالي", totalMark: "المجموع", writtenWaiting: "المقالي مستني تصحيح المدرس"
     };
   }
-  var R = null;
+  var R = null, SESSION = null;
   function makeR() {
-    R = window.DashReview.create({ el: el, fmtWhen: fmtWhen, whenMs: whenMs, isTruthyFlag: isTruthyFlag, t: reviewWording() });
+    R = window.DashReview.create({ el: el, fmtWhen: fmtWhen, whenMs: whenMs, isTruthyFlag: isTruthyFlag, t: reviewWording(), photo: function (sid, qid) {   // the photo of a written answer (the owner, or the student who wrote it)
+      return window.AuthEngine.adminCall(SESSION, { action: "get_written_image", submission_id: sid, question_id: qid }).then(function (r) {
+        if (!r || r.ok === false) throw new Error((r && r.error) || "failed");
+        return "data:" + r.content_type + ";base64," + r.data_base64;
+      });
+    } });
   }
 
   // -- Per-question detail (one attempt) -------------------------------------
@@ -312,6 +319,7 @@ window.PageLang = (function () {
       group: "", label: "",
       // written (teacher-graded) answers: marks + note once graded; pending until then (never a mistake)
       awarded: q.awarded, max: q.max, note: q.note || "",
+      sid: q._sid || "", qid: q.id != null ? String(q.id) : (q.qid != null ? String(q.qid) : ""),
       pending: q.type === "written" && isTruthyFlag(q.pending) && (q.awarded === undefined || q.awarded === null || q.awarded === ""),
     };
   }
@@ -382,6 +390,7 @@ window.PageLang = (function () {
       el("div", { class: "dash-row-main" }, [
         el("div", { class: "at-title" }, [el("div", { class: "dash-row-title", dir: "auto" }, [o.title])]),
         trail(o.trail),
+        o.breakdown ? el("div", { class: "dash-breakdown", dir: "auto" }, [o.breakdown]) : null,
       ]),
       el("div", { class: "dash-score " + scoreClass(o.score, o.total) }, [o.score + "/" + o.total, el("small", {}, [fmtPct(o.score, o.total)])]),
       toggle,
@@ -470,9 +479,11 @@ window.PageLang = (function () {
       var score = Number(r.score) || 0, total = Number(r.total) || 0;
       var took = durationLabel(r.start_time, r.end_time);
       var qs = parseJsonList(r.questions_json);
+      qs.forEach(function (q) { if (q && typeof q === "object") q._sid = r.dedupe_key; });
       var slug = r.lesson || "";
       var info = R.lessonInfo(slug);
       list.appendChild(attemptRow({
+        breakdown: R.markBreakdown(r, qs),
         title: info.name || r.quiz_title || r.lesson || x("كويز", "Quiz"),
         trail: [R.chip("quiz", x("كويز", "Quiz"))].concat(lessonTrail(r.subject, slug, attemptChapter(qs, slug)),
           [fmtWhen(r.start_time || r.date), took ? x("المدة ", "Time ") + took : ""]),
@@ -501,12 +512,13 @@ window.PageLang = (function () {
       var slug = r.lesson || "";
       var info = R.lessonInfo(slug);
       var answers = r.submission_type === "graded" ? parseJsonList(r.answers_json) : [];
+      answers.forEach(function (q) { if (q && typeof q === "object") q._sid = r.dedupe_key; });
       var chapter = attemptChapter(answers, slug);
       var tr = [R.chip("assign", x("واجب", "Assignment"))].concat(lessonTrail(r.subject, slug, chapter), [when]);
       var title = info.name || r.lesson || x("واجب", "Assignment");
       if (r.submission_type === "graded" && Number(r.total) > 0) {
         list.appendChild(attemptRow({
-          title: title, trail: tr,
+          title: title, trail: tr, breakdown: R.markBreakdown(r, answers),
           score: Number(r.score) || 0, total: Number(r.total),
           items: function () { return answers; },
         }));
@@ -701,6 +713,7 @@ window.PageLang = (function () {
       });
     }
     view.kind = "loading"; redraw();
+    SESSION = session;
     window.AuthEngine.getMyResults(session)
       .then(function (data) { view = { kind: "dash", session: session, data: data }; redraw(); if (G && STAFF[G.roleOf(session)]) staffLinks(G.roleOf(session)); })
       .catch(function (err) { view = { kind: "error", msg: err && err.message ? err.message : "" }; redraw(); });

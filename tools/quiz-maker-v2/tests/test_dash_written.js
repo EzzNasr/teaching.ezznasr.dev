@@ -1,5 +1,5 @@
 // Written (teacher-graded) answers in the student + master dashboards. node tests/test_dash_written.js
-// Guards: graded written cards show marks + teacher's note and no empty "Correct answer" row; full marks = correct;
+// Guards (the mark is a box with big numbers since Dec 2026: «3 | / 5» in the joined text): graded written cards show marks + teacher's note and no empty "Correct answer" row; full marks = correct;
 // partial = to review; a pending written answer is NOT a mistake (the 2026-12-07 "Missed: 3 of 2" header).
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..', '..', '..');
@@ -46,9 +46,9 @@ for (const file of ['dashboard/student.html', 'dashboard/master.html']) {
   t(tag + 'MCQ unchanged', nq(mcq[0]).ok === true && nq(mcq[1]).ok === false && nq(mcq[1]).pending === false);
 
   const full = c.R.attemptQuestion(nq(gradedFull)), part = c.R.attemptQuestion(nq(gradedPart)), wait = c.R.attemptQuestion(nq(pend));
-  t(tag + 'full-marks card: green, shows 5 / 5 and the note', full.cls.includes('is-ok') && /5 \/ 5/.test(text(full)) && /Perfect/.test(text(full)), text(full));
+  t(tag + 'full-marks card: green, shows 5 / 5 and the note', full.cls.includes('is-ok') && /5\s*(\|\s*)?\/ 5/.test(text(full)) && /Perfect/.test(text(full)), text(full));
   t(tag + 'written card never shows a "Correct answer" row', ![full, part, wait].some(n => /Correct answer/.test(text(n))));
-  t(tag + 'partial card: amber, 3 / 5 partial, note', part.cls.includes('is-partial') && /3 \/ 5/.test(text(part)) && /partial/.test(text(part)) && /Missed tuples/.test(text(part)), text(part));
+  t(tag + 'partial card: amber, 3 / 5 partial, note', part.cls.includes('is-partial') && /3\s*(\|\s*)?\/ 5/.test(text(part)) && /partial/.test(text(part)) && /Missed tuples/.test(text(part)), text(part));
   t(tag + 'pending card: grey, waiting, out of 5', wait.cls.includes('is-pending') && /Waiting/.test(text(wait)) && /5/.test(text(wait)), text(wait));
   t(tag + 'MCQ card still shows Correct answer', /Correct answer/.test(text(c.R.attemptQuestion(nq(mcq[1])))));
 
@@ -65,6 +65,6 @@ const ar = page('dashboard/student.html', true);
 // the Arabic wording is in reviewWording(), passed as t; check its keys exist in the page
 const src = read('dashboard/student.html');
 t('student page has Arabic marks / note / waiting wording', /marks: "الدرجة"/.test(src) && /teacherNote: "ملاحظة المدرس"/.test(src) && /waiting: function/.test(src));
-t('arabic page renders a written card', /5 \/ 5/.test(text(ar.R.attemptQuestion(ar.normQ(gradedFull)))));
+t('arabic page renders a written card', /5\s*(\|\s*)?\/ 5/.test(text(ar.R.attemptQuestion(ar.normQ(gradedFull)))));
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);

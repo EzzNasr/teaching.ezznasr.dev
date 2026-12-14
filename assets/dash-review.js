@@ -9,7 +9,8 @@
    talks to the backend — both pages hand it the rows they already fetched.
 
    Usage:
-     var R = DashReview.create({ el, fmtWhen, whenMs, isTruthyFlag });
+     var R = DashReview.create({ el, fmtWhen, whenMs, isTruthyFlag, photo });
+   photo(submission_id, question_id) -> Promise of a data: URL (optional): shows the photo of a written answer.
      R.registerLessons(quizRows);
      var tree = R.buildTree(quizRows, subRows);
      node.appendChild(R.renderChapters(tree, { mode: "student" | "master" }));
@@ -24,6 +25,7 @@
     var fmtWhen = h.fmtWhen || String;
     var whenMs = h.whenMs || function () { return NaN; };
     var truthy = h.isTruthyFlag || function (v) { return v === true || String(v).toUpperCase() === "TRUE"; };
+    var photo = h.photo || null;
     // Wording. Pass h.t to translate any of these (the student page does, in Arabic); master keeps English.
     var T = {
       chapter: "Chapter", lesson: "Lesson", quiz: "Quiz", assign: "Assignment", other: "Other lessons", subjects: SUBJECTS,
@@ -33,6 +35,8 @@
       chip: function (n, mode) { return n ? n + (mode === "master" ? " missed" : " to review") : (mode === "master" ? "No misses" : "All clear"); },
       lastMissed: "Last missed ", yourAnswer: "Your answer", correctAnswer: "Correct answer",
       marks: "Marks", teacherNote: "Teacher’s note", fullMarks: "full marks", partial: "partial",
+      showPhoto: "Show the answer photo", loadingPhoto: "Loading the photo…", photoFailed: "Couldn't load the photo.", photoN: function (i) { return "Photo " + i; },
+      mcq: "MCQ", written: "Written", totalMark: "Total", writtenWaiting: "Written: waiting for grading",
       waiting: function (max) { return "Waiting for grading (out of " + max + ")"; },
       missedTimes: function (n) { return "Missed " + n + " times"; },
       quizPct: function (p) { return "Quiz " + p + "%"; }, assignScore: function (c, t) { return "Assignment " + c + "/" + t; },
@@ -167,8 +171,14 @@
         if (ctx.student) it.students[ctx.student] = true;
         var ms = whenMs(ctx.when);
         var stamp = isNaN(ms) ? 0 : ms;
-        if (stamp >= it.lastMs) { it.lastMs = stamp; it.lastAnswer = a; it.lastWhen = ctx.when; }
+        if (stamp >= it.lastMs) { it.lastMs = stamp; it.lastAnswer = a; it.lastWhen = ctx.when; it.w = q.w || null; it.lastStudent = ctx.student || ""; }
       }
+    }
+
+    // A graded written answer: marks, note and where its photo is (null for anything else).
+    function writtenInfo(q, sid) {
+      if (!q || q.type !== "written" || q.awarded === undefined || q.awarded === null || q.awarded === "") return null;
+      return { awarded: Number(q.awarded) || 0, max: Number(q.max) || 1, note: q.note || "", sid: String(sid || ""), qid: String(q.id != null ? q.id : (q.qid != null ? q.qid : "")) };
     }
 
     // opts.groupOf(row) may return a label (e.g. "Senior 2") that keeps
@@ -193,9 +203,10 @@
           if (q.pending) return;   // photo answer not graded yet: neither right nor wrong
           var L = lessonNode(groupOf(row), chapterOf(q.chapter, slug), slug, row.subject);
           touch(L, "quiz", rowKey);
+          var w = writtenInfo(q, row.dedupe_key);
           record(L, "quiz", {
             question: q.question, chosen: q.your_answer, correct: q.correct_answer,
-            ok: q.is_correct !== undefined ? q.is_correct : false, type: q.type,
+            ok: w ? w.awarded >= w.max : (q.is_correct !== undefined ? q.is_correct : false), type: q.type, w: w,
           }, ctx);
         });
       });
@@ -209,9 +220,10 @@
           if (a.pending) return;
           var L = lessonNode(groupOf(row), chapterOf(a.chapter, slug), slug, row.subject);
           touch(L, "assign", rowKey);
+          var w = writtenInfo(a, row.dedupe_key);
           record(L, "assign", {
-            question: a.prompt, chosen: a.chosen, correct: a.correct_answer,
-            ok: a.is_correct !== undefined ? a.is_correct : false, type: a.type,
+            question: a.prompt || a.question, chosen: a.chosen, correct: a.correct_answer,
+            ok: w ? w.awarded >= w.max : (a.is_correct !== undefined ? a.is_correct : false), type: a.type, w: w,
           }, ctx);
         });
       });
@@ -300,12 +312,77 @@
       ]);
     }
 
+    // A written answer's mark as a box with big numbers ("3 / 4"), beside the question text.
+    function markBox(aw, max, pending) {
+      var tone = pending ? "is-wait" : aw >= max ? "is-full" : aw > 0 ? "is-part" : "is-zero";
+      var label = pending ? T.waiting(max) : aw >= max ? T.fullMarks : aw > 0 ? T.partial : T.marks;
+      return el("div", { class: "q-markbox " + tone }, [
+        el("div", { class: "q-mark-n" }, pending ? ["? ", el("small", {}, ["/ " + max])] : [String(aw) + " ", el("small", {}, ["/ " + max])]),
+        el("div", { class: "q-mark-l" }, [label])]);
+    }
+    function withMark(textNode, box) { return el("div", { class: "q-head" }, [textNode, box]); }
+
+    // The photo of a written answer, loaded only when asked (each is a server call). Click a photo to open it full size.
+    function photoRow(sid, qid, label, kind) {
+      kind = kind || "is-your";
+      var box = el("span", { dir: "auto" }, []);
+      if (!photo || !sid || !qid) { box.appendChild(document.createTextNode("[photo]")); return el("div", { class: "q-ans " + kind }, [el("span", {}, [label]), box]); }
+      var btn = el("button", { type: "button", class: "q-photo-btn" }, ["📷 " + T.showPhoto]);
+      box.appendChild(btn);
+      btn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        btn.disabled = true; btn.textContent = T.loadingPhoto;
+        photo(sid, qid).then(function (url) {
+          var img = el("img", { class: "q-photo", src: url, alt: label });
+          var a = el("a", { href: url, target: "_blank", rel: "noopener" }, [img]);
+          a.addEventListener("click", function (ev) { ev.preventDefault(); ev.stopPropagation(); var w = window.open(); if (w) { w.document.title = label; var im = w.document.createElement("img"); im.src = url; im.style.maxWidth = "100%"; w.document.body.appendChild(im); } });
+          box.replaceChild(a, btn);
+        }, function () { btn.disabled = false; btn.textContent = T.photoFailed; });
+      });
+      return el("div", { class: "q-ans " + kind }, [el("span", {}, [label]), box]);
+    }
+
+    // "MCQ 25/25 · Written 19/20 · Total 44/45" for one quiz or homework attempt (row = a QuizResults or Submissions row,
+    // list = its questions). The written part comes from the grading columns; ungraded photos say "waiting".
+    function markBreakdown(row, list) {
+      var n = function (v) { var x = Number(v); return v === "" || v === null || v === undefined || isNaN(x) ? null : Math.round(x * 100) / 100; };
+      var wm = n(row.written_max), wa = n(row.written_awarded), bs = n(row.base_score), bt = n(row.base_total);
+      var pending = (list || []).some(function (q) { return q && q.type === "written" && truthy(q.pending) && (q.awarded === undefined || q.awarded === null || q.awarded === ""); });
+      var hasWritten = (list || []).some(function (q) { return q && q.type === "written"; });
+      if (!hasWritten && !wm) return "";
+      var parts = [];
+      if (wm) {
+        parts.push(T.mcq + " " + bs + "/" + bt, T.written + " " + wa + "/" + wm, T.totalMark + " " + n(row.score) + "/" + n(row.total));
+        if (pending) parts.push(T.writtenWaiting);
+      } else {
+        parts.push(T.mcq + " " + n(row.score) + "/" + n(row.total));
+        if (pending) parts.push(T.writtenWaiting);
+      }
+      return parts.join(" \u00b7 ");
+    }
+
     function questionCard(L, chKey, source, it, mode) {
       var card = el("div", { class: "q-card" });
       var when = it.lastWhen ? (mode === "master" ? "Latest " : T.lastMissed) + fmtWhen(it.lastWhen) : "";
       card.appendChild(whereLine(L, chKey, source, when));
       if (it.instr) card.appendChild(el("p", { class: "q-instr", dir: "auto" }, [it.instr]));
-      card.appendChild(el("p", { class: "q-text", dir: "auto" }, [it.text]));
+      var qText = el("p", { class: "q-text", dir: "auto" }, [it.text]);
+      if (it.w) {
+        var w = it.w, part = w.awarded > 0 && w.awarded < w.max;
+        card.className += part ? " is-partial" : "";
+        card.appendChild(withMark(qText, markBox(w.awarded, w.max, false)));
+        if (mode === "master" && it.lastStudent) card.appendChild(answerRow("is-your", "Latest", it.lastStudent));
+        card.appendChild(photoRow(w.sid, w.qid, mode === "master" ? "Answer" : T.yourAnswer));
+        if (w.note) card.appendChild(answerRow("is-note", T.teacherNote, w.note));
+        var wf = el("div", { class: "q-foot" });
+        if (mode === "master") {
+          wf.appendChild(chip("bad", "Not full marks in " + it.wrong + " of " + plural(it.total, "attempt")));
+          var wn = Object.keys(it.students).length; if (wn) wf.appendChild(chip("", plural(wn, "student")));
+        } else if (it.wrong > 1) wf.appendChild(chip("bad", T.missedTimes(it.wrong)));
+        if (wf.childNodes.length) card.appendChild(wf);
+        return card;
+      }
+      card.appendChild(qText);
       if (mode === "master") {
         var top = topAnswer(it.answers);
         card.appendChild(answerRow("is-your", top.n > 1 ? "Common mistake" : "Wrong answer", top.text || "\u2014"));
@@ -427,11 +504,9 @@
       var state = q.pending ? " is-pending" : full ? " is-ok" : part ? " is-partial" : "";
       var card = el("div", { class: "q-card" + state });
       if (q.chapter) card.appendChild(el("div", { class: "q-where" }, [el("span", {}, [T.chapter + " " + q.chapter])]));
-      card.appendChild(el("p", { class: "q-text", dir: "auto" }, [q.question]));
-      card.appendChild(answerRow(q.pending ? "is-wait" : full ? "is-right" : "is-your", T.yourAnswer, cleanAns(q.chosen, q.type)));
-      if (q.pending) card.appendChild(answerRow("is-wait", T.marks, T.waiting(max)));
-      else if (graded) card.appendChild(answerRow("is-marks" + (full ? "" : " is-part"), T.marks,
-        aw + " / " + max + (full ? "  ✓ " + T.fullMarks : part ? "  · " + T.partial : "")));
+      card.appendChild(withMark(el("p", { class: "q-text", dir: "auto" }, [q.question]), markBox(aw, max, q.pending)));
+      if (photo && q.sid && q.qid) card.appendChild(photoRow(q.sid, q.qid, T.yourAnswer, q.pending ? "is-wait" : full ? "is-right" : "is-your"));
+      else card.appendChild(answerRow(q.pending ? "is-wait" : full ? "is-right" : "is-your", T.yourAnswer, cleanAns(q.chosen, q.type)));
       if (q.note) card.appendChild(answerRow("is-note", T.teacherNote, q.note));
       return card;
     }
@@ -463,6 +538,7 @@
       totalToReview: totalToReview,
       renderChapters: renderChapters,
       attemptQuestion: attemptQuestion,
+      markBreakdown: markBreakdown,
       chip: chip,
     };
   }

@@ -23,7 +23,7 @@
 <link rel="stylesheet" href="/assets/theme.css">
 <link rel="stylesheet" href="/assets/base.css">
 <link rel="stylesheet" href="/assets/forms.css">
-<link rel="stylesheet" href="/assets/dashboard.css">
+<link rel="stylesheet" href="/assets/dashboard.css?v=20261214">
 <style>:root { --d-w: 1180px; --d-kpis: 4; }</style>
 <style id="mx-redesign">
 /* ==========================================================================
@@ -507,6 +507,7 @@ html[data-theme] .dash-detail {
   padding: 4px 16px 16px; background: var(--mx-surface-2);
   border-top: 1px dashed var(--mx-line); display: flex; flex-direction: column; gap: 8px;
 }
+html[data-theme] .dash-detail[hidden] { display: none; }   /* display:flex above would keep a folded panel open */
 html[data-theme] .dash-detail-h {
   padding-top: 12px; font-family: var(--mx-mono); font-size: 11px; font-weight: 500;
   text-transform: uppercase; letter-spacing: .08em; color: var(--mx-muted);
@@ -701,7 +702,7 @@ html[data-theme] .dash-loadbar-fill {
 <script src="/assets/auth.js?v=20261125"></script>
 <script src="/assets/staff-guard.js"></script>
 <script src="/assets/grades.js"></script>
-<script src="/assets/dash-review.js"></script>
+<script src="/assets/dash-review.js?v=20261214"></script>
 <script>
 (function () {
   "use strict";
@@ -887,7 +888,13 @@ html[data-theme] .dash-loadbar-fill {
     return { rows: out, dup: dup, blank: blank };
   }
 
-  var R = window.DashReview.create({ el: el, fmtWhen: fmtWhen, whenMs: whenMs, isTruthyFlag: isTruthyFlag });
+  var SESSION = null;
+  var R = window.DashReview.create({ el: el, fmtWhen: fmtWhen, whenMs: whenMs, isTruthyFlag: isTruthyFlag, photo: function (sid, qid) {   // the photo of a written answer (the owner, or the student who wrote it)
+      return window.AuthEngine.adminCall(SESSION, { action: "get_written_image", submission_id: sid, question_id: qid }).then(function (r) {
+        if (!r || r.ok === false) throw new Error((r && r.error) || "failed");
+        return "data:" + r.content_type + ";base64," + r.data_base64;
+      });
+    } });
 
   // -- Per-question detail ---------------------------------------------------
   // Quizzes store {question, your_answer, correct_answer, is_correct,
@@ -906,6 +913,7 @@ html[data-theme] .dash-loadbar-fill {
       group: "", label: "",
       // written (teacher-graded) answers: marks + note once graded; pending until then (never a mistake)
       awarded: q.awarded, max: q.max, note: q.note || "",
+      sid: q._sid || "", qid: q.id != null ? String(q.id) : (q.qid != null ? String(q.qid) : ""),
       pending: q.type === "written" && isTruthyFlag(q.pending) && (q.awarded === undefined || q.awarded === null || q.awarded === ""),
     };
   }
@@ -1004,6 +1012,7 @@ html[data-theme] .dash-loadbar-fill {
       el("div", { class: "dash-row-main" }, [
         el("div", { class: "at-title" }, [el("div", { class: "dash-row-title", dir: "auto" }, [o.title])]),
         trail(o.trail),
+        o.breakdown ? el("div", { class: "dash-breakdown", dir: "auto" }, [o.breakdown]) : null,
       ]),
       el("div", { class: "dash-score " + scoreClass(o.score, o.total) }, [o.score + "/" + o.total, el("small", {}, [fmtPct(o.score, o.total)])]),
       toggle,
@@ -1849,10 +1858,12 @@ html[data-theme] .dash-loadbar-fill {
     appendByYear(section, newestFirst(quizRows), rowYear, function (r) {
       var score = Number(r.score) || 0, total = Number(r.total) || 0;
       var qs = parseQuestions(r);
+      qs.forEach(function (q) { if (q && typeof q === "object") q._sid = r.dedupe_key; });
       var slug = r.lesson || "";
       var info = R.lessonInfo(slug);
       var took = durationLabel(r.start_time, r.end_time);
       return attemptRow({
+        breakdown: R.markBreakdown(r, qs),
         title: (r.name || "Unknown") + " \u2014 " + (info.name || r.quiz_title || "Quiz"),
         trail: [R.chip("quiz", "Quiz")].concat(lessonTrail(r.subject, slug, attemptChapter(qs, slug)),
           [fmtWhen(r.start_time || r.date), took ? "took " + took : ""]),
@@ -1879,7 +1890,8 @@ html[data-theme] .dash-loadbar-fill {
       var title = (r.name || "Unknown") + " \u2014 " + (info.name || r.lesson || "Assignment");
       var tr = [R.chip("assign", "Assignment")].concat(lessonTrail(r.subject, slug, attemptChapter(answers, slug)), [when]);
       if (r.submission_type === "graded" && Number(r.total) > 0) {
-        return attemptRow({ title: title, trail: tr, score: Number(r.score) || 0, total: Number(r.total), items: function () { return answers; } });
+        answers.forEach(function (q) { if (q && typeof q === "object") q._sid = r.dedupe_key; });
+        return attemptRow({ title: title, trail: tr, breakdown: R.markBreakdown(r, answers), score: Number(r.score) || 0, total: Number(r.total), items: function () { return answers; } });
       }
       var main = el("div", { class: "dash-row-main" }, [
         el("div", { class: "at-title" }, [el("div", { class: "dash-row-title", dir: "auto" }, [title])]),
@@ -2086,6 +2098,7 @@ html[data-theme] .dash-loadbar-fill {
   }
 
   window.AuthEngine.mount("#authgate", function (session) {
+    SESSION = session;
     document.getElementById("authgate").remove();
     if (!session.session_token) {
       renderNeedsRelogin();

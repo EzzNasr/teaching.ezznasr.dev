@@ -253,6 +253,23 @@ details[open] > summary .rv-caret { transform: rotate(45deg); }
 .q-where .q-when { margin-left: auto; font-weight: 600; }
 .q-instr { margin: 0 0 4px; color: var(--d-ink-3); font-size: 12.5px; font-weight: 600; }
 .q-text { margin: 0 0 12px; color: var(--d-ink); font-weight: 700; font-size: 14.5px; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap; }
+/* written answers: the photo (loaded on request) and an attempt's MCQ / written / total line */
+.q-photo-btn { font: inherit; font-weight: 700; font-size: 12.5px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--d-line, rgba(127,127,127,.3)); background: var(--d-panel, transparent); color: var(--d-ink); cursor: pointer; }
+.q-photo-btn:disabled { opacity: .6; cursor: default; }
+.q-photo { display: block; max-width: min(100%, 520px); max-height: 420px; border-radius: 10px; cursor: zoom-in; }
+.q-card.is-partial { border-inline-start-color: #e5a94f; }
+.q-head { display: flex; align-items: flex-start; gap: 16px; }
+.q-head > .q-text { flex: 1; min-width: 0; }
+.q-markbox { flex: none; min-width: 96px; text-align: center; padding: 10px 14px 9px; border-radius: 14px; border: 1.5px solid; }
+.q-mark-n { font-size: 30px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; direction: ltr; }
+.q-mark-n small { font-size: 17px; font-weight: 700; opacity: .75; }
+.q-mark-l { margin-top: 3px; font-size: 11.5px; font-weight: 700; }
+.q-markbox.is-full { color: #18a865; border-color: color-mix(in srgb, #18a865 45%, transparent); background: color-mix(in srgb, #18a865 10%, transparent); }
+.q-markbox.is-part { color: #d9921f; border-color: color-mix(in srgb, #e5a94f 50%, transparent); background: color-mix(in srgb, #e5a94f 12%, transparent); }
+.q-markbox.is-zero { color: #e2574c; border-color: color-mix(in srgb, #e2574c 45%, transparent); background: color-mix(in srgb, #e2574c 10%, transparent); }
+.q-markbox.is-wait { color: var(--d-ink-dim, #8796ab); border-color: color-mix(in srgb, #8796ab 40%, transparent); border-style: dashed; }
+@media (max-width: 560px) { .q-head { flex-direction: column-reverse; } .q-markbox { align-self: flex-start; } }
+.dash-breakdown { margin-top: 4px; font-size: 12.5px; font-weight: 700; color: var(--d-ink-dim, var(--d-ink)); font-variant-numeric: tabular-nums; }
 .q-ans { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 9px 12px; border-radius: var(--d-r-sm); font-size: 13.5px; line-height: 1.5; }
 .q-ans + .q-ans { margin-top: 6px; }
 .q-ans > span:first-child { font-weight: 700; font-size: 12px; }
