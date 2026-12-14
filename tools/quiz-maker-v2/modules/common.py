@@ -1158,13 +1158,14 @@ def _unit_quiz_link(chapter, href):
 
 
 def _chapter_heading(chapter, quiz_href=None):
+    # English first (big), the Arabic name small after it (Dec 2026).
     if chapter is None:
         return ('<div class="chapter-head" role="heading" aria-level="3" id="intro">'
-                '<span>\u0645\u0642\u062f\u0645\u0629</span><i>Introduction</i></div>')
+                '<span>Introduction</span><i lang="ar">\u0645\u0642\u062f\u0645\u0629</i></div>')
     ar = "\u0627\u0644\u0641\u0635\u0644 " + _AR_ORDINALS.get(chapter, str(chapter))
     quiz = _unit_quiz_link(chapter, quiz_href) if quiz_href else ""
     return ('<div class="chapter-head" role="heading" aria-level="3" id="chapter-{n}">'
-            '<span>{ar}</span><i>Chapter {n}</i>{quiz}</div>').format(n=chapter, ar=ar, quiz=quiz)
+            '<span>Chapter {n}</span><i lang="ar">{ar}</i>{quiz}</div>').format(n=chapter, ar=ar, quiz=quiz)
 
 
 _QUIZ_LINK_RE = re.compile(r'class="lesson-link[^"]*"\s+href="[^"]*/quiz\.html"')
