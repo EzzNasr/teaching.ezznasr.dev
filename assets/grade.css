@@ -195,3 +195,16 @@ html[data-theme="dark"] .grade-page #subscriptions{ --sb-a:color-mix(in srgb, va
   .grade-page .lesson, .gj-link{ transition:none; }
   .grade-page .lesson:hover, .gj-link:hover{ transform:none; }
 }
+
+/* ---- Dec 2026: more eye-catching tagline + English-first chapter headings ---- */
+.grade-page .grade-hero h1 span{ font-size:clamp(28px,3.8vw,42px); position:relative; z-index:0; padding:0 .12em; }
+.grade-page .grade-hero h1 span::after{ content:""; position:absolute; z-index:-1; inset-inline:0; bottom:.08em; height:.38em; border-radius:6px;
+  background:linear-gradient(90deg, color-mix(in srgb, var(--s1) 45%, transparent), color-mix(in srgb, var(--s2) 45%, transparent)); }
+.grade-page .lessons .chapter-head{ padding:16px 18px; border-color:color-mix(in srgb, var(--s1) 35%, var(--g-line));
+  background:linear-gradient(100deg, color-mix(in srgb, var(--s1) 10%, var(--g-card)), var(--g-card) 60%); position:relative; overflow:hidden; }
+.grade-page .lessons .chapter-head::after{ content:""; position:absolute; inset-inline-start:0; top:0; bottom:0; width:5px; background:linear-gradient(180deg, var(--s1), var(--s2)); }
+.grade-page .lessons .chapter-head::before{ width:48px; height:48px; border-radius:14px; font-size:22px; box-shadow:0 6px 16px color-mix(in srgb, var(--s1) 35%, transparent); }
+.grade-page .chapter-head > span:first-of-type{ font:800 clamp(24px,2.6vw,30px)/1.15 'Manrope','Cairo',sans-serif; letter-spacing:-.02em;
+  background:linear-gradient(90deg, var(--s1), var(--s2)); -webkit-background-clip:text; background-clip:text; color:transparent; -webkit-text-fill-color:transparent; }
+.grade-page .chapter-head i[lang="ar"]{ padding:3px 12px; border-radius:999px; font-size:14px; color:var(--g-ink);
+  background:color-mix(in srgb, var(--s1) 14%, transparent); border:1px solid color-mix(in srgb, var(--s1) 30%, transparent); }
