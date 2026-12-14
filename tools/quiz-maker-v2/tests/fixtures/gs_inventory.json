@@ -12,7 +12,7 @@
   "tools/quiz-maker-v2/apps_script/Requirements.gs",
   "tools/quiz-maker-v2/apps_script/Revenue.gs"
  ],
- "count": 1265,
+ "count": 1268,
  "items": {
   "ATTACH_LIST_HEADERS": {
    "kind": "var",
@@ -3969,6 +3969,16 @@
    "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
    "hash": "87f6301b1f2bc9f3"
   },
+  "fu2_wa_hoursAllDay": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
+   "hash": "14441d947b5b9df0"
+  },
+  "fu2_wa_hoursNormal": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
+   "hash": "a91fbcd9d1218dc0"
+  },
   "fu2_wa_hours_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
@@ -3993,6 +4003,11 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
    "hash": "9aa9b65df25a7fa8"
+  },
+  "fu2_wa_inboxOn": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
+   "hash": "5aa271edeffd466d"
   },
   "fu2_wa_inboxPublic_": {
    "kind": "function",

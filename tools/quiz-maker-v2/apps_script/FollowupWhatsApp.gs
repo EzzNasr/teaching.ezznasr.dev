@@ -482,6 +482,15 @@ function fu2_wa_setMode_(m) { _props().setProperty("WA_MODE", m); Logger.log("WA
 function fu2_wa_modeOff() { return fu2_wa_setMode_("off"); }
 function fu2_wa_modeTest() { return fu2_wa_setMode_("test"); }
 function fu2_wa_modeLive() { return fu2_wa_setMode_("live"); }
+// Editor helpers (the Script Properties page holds only 50): send at any hour for a test, then back to WA_HOURS' default 9-21.
+function fu2_wa_hoursAllDay() { _props().setProperty("WA_HOURS", "0-24"); Logger.log("WA_HOURS = 0-24 (run fu2_wa_hoursNormal after the test)"); }
+function fu2_wa_hoursNormal() { _props().deleteProperty("WA_HOURS"); Logger.log("WA_HOURS removed: sending hours are 9-21 again"); }
+/** Turns the inbox on for the owner's personal number; the hourly email goes to the account that runs the script. */
+function fu2_wa_inboxOn() {
+  _props().setProperty("WA_INBOX_SESSION", "ezz-personal");
+  if (!_props().getProperty("WA_INBOX_EMAIL")) _props().setProperty("WA_INBOX_EMAIL", Session.getEffectiveUser().getEmail());
+  Logger.log("inbox on: WA_INBOX_SESSION = ezz-personal, email to " + _props().getProperty("WA_INBOX_EMAIL") + ". Now run fu2_wa_inboxDigest once to allow Gmail.");
+}
 
 // ---------------------------------------------------------------------------------------------
 // the inbox (Dec 2026): incoming messages of ONE number (the owner's personal number) -> WaInbox -> calendar -> hourly email
