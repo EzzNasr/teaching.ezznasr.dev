@@ -12,7 +12,7 @@ const SESSION_V = +fs.readFileSync(path.join(SITE, 'assets/auth.js'), 'utf8').ma
 const read = rel => fs.readFileSync(path.join(SITE, rel), 'utf8');
 const M1 = 'math/sat/chapter-1/lesson-1';
 // 2026-12 role flows: where the guard sends a role that may not open a page
-const HOME_OF = { owner: 'master.html', teacher: 'my-lessons.html', sassistant: 'staff.html', assistant: 'staff.html', student: 'student.html' };
+const HOME_OF = { owner: 'staff.html', teacher: 'staff.html', sassistant: 'staff.html', assistant: 'staff.html', student: 'student.html' };   // Dec 2026: every staff role starts on «شغل النهارده»
 
 const WHO = {
   owner: { kind: 'owner', role: 'admin', scope: ['*'] },
@@ -99,8 +99,8 @@ async function guard() {
   for (const page of Object.keys(pages)) {
     for (const who of Object.keys(WHO)) {
       const r = await ask(WHO[who], page);
-      // 2026-12 role flows: a bounced role goes to its own start page (teacher «دروسي», assistants the staff hub)
-      const HOME = { owner: 'master.html', teacher: 'my-lessons.html', sassistant: 'staff.html', assistant: 'staff.html', student: 'student.html' };
+      // 2026-12 role flows: a bounced staff role goes to «شغل النهارده» (staff.html)
+      const HOME = { owner: 'staff.html', teacher: 'staff.html', sassistant: 'staff.html', assistant: 'staff.html', student: 'student.html' };
       const allowed = !!r.role, bounced = r.hrefs.indexOf(HOME[who]) >= 0;
       t(`guard: ${page} / ${who} -> ${pages[page][who] ? 'allowed' : 'bounced'}`, allowed === !!pages[page][who] && bounced === !pages[page][who], JSON.stringify({ role: r.role, hrefs: r.hrefs }));
     }

@@ -666,7 +666,7 @@ window.PageLang = (function () {
     var d = document.createElement("div");
     d.id = "staff-links"; d.dir = "rtl"; d.style.cssText = "display:flex;gap:12px;flex-wrap:wrap;margin:12px 0";
     var G = window.StaffGuard;
-    [[G ? G.homeOf(role) : "staff.html", role === "teacher" ? "← دروسي" : "← شغل المساعد"]].forEach(function (l) {
+    [[G ? G.homeOf(role) : "staff.html", "← شغل النهارده"]].forEach(function (l) {
       var a = document.createElement("a"); a.href = l[0]; a.textContent = l[1]; a.className = "btn"; d.appendChild(a);
     });
     host.parentNode.insertBefore(d, host);
@@ -680,12 +680,12 @@ window.PageLang = (function () {
       view.kind = "relogin"; redraw();
       return;
     }
-    // Convenience redirect only; master.html re-checks is_admin server-side.
+    // Convenience redirect only; every staff page re-checks is_admin server-side. The owner starts on «شغل النهارده».
     if (session.is_admin) {
-      location.href = "master.html";
+      location.href = "staff.html";
       return;
     }
-    // Staff land on their own start page (teacher: «دروسي», assistants: the staff hub); "?view=student" lets them
+    // Staff land on «شغل النهارده» (staff.html, Dec 2026); "?view=student" lets them
     // open their own student page. Convenience only: every staff page re-checks the role on the server.
     var G = window.StaffGuard, asStudent = /[?&]view=student\b/.test(location.search);
     if (G && STAFF[G.roleOf(session)] && !asStudent) { location.href = G.homeOf(G.roleOf(session)); return; }

@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="/assets/brand.css">
 <script src="/assets/brand.js" defer></script>
 <!-- BRAND:END -->
-<title>شغل المساعد — Handasa</title>
+<title>شغل النهارده — Handasa</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -26,35 +26,49 @@
 <script src="/assets/i18n.js"></script>
 <script src="/assets/i18n/staff.js"></script>
 <style>
-  .sh-hello{margin:56px 0 4px;font-size:26px;font-weight:800;line-height:1.3}
-  .sh-sub{margin:0 0 18px;color:var(--fu-dim)}
-  .sh-cards{display:grid;gap:14px}
-  .sh-card{display:block;text-decoration:none;color:var(--fu-ink)!important;background:var(--fu-card);border:1px solid var(--fu-line);border-radius:var(--fu-r);padding:18px;box-shadow:var(--fu-shadow);position:relative}
-  .sh-card:active{transform:scale(.99)}
-  .sh-card:focus-visible{outline:3px solid var(--fu-teal);outline-offset:2px}
-  .sh-ico{font-size:30px;line-height:1}
-  .sh-t{margin:8px 0 2px;font-size:21px;font-weight:800}
-  .sh-d{margin:0;color:var(--fu-dim);font-size:15px}
-  .sh-steps{margin:10px 0 0;padding:0;list-style:none;font-size:14.5px;color:var(--fu-dim)}
-  .sh-steps li{padding:2px 0}
-  .sh-go{display:inline-block;margin-top:12px;background:var(--fu-teal);color:#fff;border-radius:14px;padding:10px 18px;font-weight:700;min-height:var(--fu-tap);line-height:28px}
-  html[data-theme="dark"] .sh-go{color:#04211f}
-  .sh-badge{position:absolute;top:14px;inset-inline-end:14px;background:var(--fu-warn-bg);color:var(--fu-warn);border-radius:999px;padding:2px 12px;font-weight:800;font-size:15px}
-  .sh-badge.ok{background:var(--fu-ok-bg);color:var(--fu-ok)}
-  .sh-foot{display:flex;gap:10px;flex-wrap:wrap;margin:22px 0 0;font-size:15px}
-  .sh-foot a,.sh-foot button{background:none;border:1px solid var(--fu-line);border-radius:12px;padding:8px 14px;cursor:pointer;min-height:44px;color:var(--fu-ink);text-decoration:none;font-weight:600}
+  /* "Today": the start page of every staff account (Dec 2026 redesign, work/nav-mock v3). Numbers come from
+     existing actions only: admin_grading_queue, admin_access_overview, admin_fu2_wa_status (each best effort). */
+  body.fu{background:var(--bg)}
+  .td{max-width:1180px;margin:0 auto;padding:26px 28px 48px;color:var(--ink);font-family:'Google Sans','Cairo',system-ui,sans-serif}
+  .td-hero{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;margin-bottom:22px}
+  .td-hero h1{margin:0;font-size:30px;font-weight:700;letter-spacing:-.01em}
+  .td-hero p{margin:4px 0 0;color:var(--ink-dim)}
+  .td-sp{flex:1}
+  .td-btn{height:40px;padding:0 16px;border-radius:11px;border:1px solid var(--line-strong);background:var(--panel);color:var(--ink)!important;font:600 14px inherit;font-family:inherit;display:inline-flex;align-items:center;gap:8px;cursor:pointer;text-decoration:none}
+  .td-btn.p{background:var(--accent);border-color:var(--accent);color:#fff!important;box-shadow:0 6px 16px color-mix(in srgb,var(--accent) 35%,transparent)}
+  .td-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+  .td-k{display:block;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 1px 2px rgba(15,29,51,.04),0 8px 24px rgba(15,29,51,.06);color:var(--ink)!important;text-decoration:none;transition:transform .15s}
+  .td-k:hover{transform:translateY(-2px)}
+  .td-t{display:flex;align-items:center;gap:10px;color:var(--ink-dim);font-size:13.5px;font-weight:600}
+  .td-chip{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-size:17px;flex:none}
+  .td-chip.r{background:#fdecea;color:#e2574c}.td-chip.a{background:#fdf3e1;color:#d9921f}.td-chip.g{background:#e3f7ed;color:#18a865}.td-chip.b{background:var(--accent-soft);color:var(--accent)}
+  html[data-theme=dark] .td-chip.r{background:#3a1f22}html[data-theme=dark] .td-chip.a{background:#3a2d16}html[data-theme=dark] .td-chip.g{background:#123326}
+  .td-v{font-size:38px;font-weight:700;margin:12px 0 2px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .td-s{font-size:13px;color:var(--ink-dim)}
+  .td-grid{display:grid;grid-template-columns:1.6fr 1fr;gap:16px;margin-top:16px;align-items:start}
+  .td-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:0 1px 2px rgba(15,29,51,.04),0 8px 24px rgba(15,29,51,.06);overflow:hidden}
+  .td-card+.td-card{margin-top:16px}
+  .td-card h2{margin:0;padding:15px 18px;font-size:15.5px;font-weight:700;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px}
+  .td-row{display:flex;align-items:center;gap:12px;padding:12px 18px;border-top:1px solid var(--line);font-size:14px}
+  .td-row:first-of-type{border-top:0}
+  .td-row b{font-weight:600;display:block}.td-row small{color:var(--ink-dim);font-size:12.5px;display:block}
+  .td-row .td-btn{height:32px;font-size:13px;padding:0 12px;margin-inline-start:auto}
+  .td-empty{padding:16px 18px;color:var(--ink-dim);font-size:14px}
+  .td-dot{width:9px;height:9px;border-radius:50%;flex:none;background:#18a865;box-shadow:0 0 0 4px color-mix(in srgb,#18a865 18%,transparent)}
+  .td-dot.off{background:#e2574c;box-shadow:0 0 0 4px color-mix(in srgb,#e2574c 18%,transparent)}
+  .td-num{display:flex;align-items:center;gap:12px;padding:11px 18px;border-top:1px solid var(--line);font-size:14px}
+  .td-num:first-of-type{border-top:0}.td-num span:last-child{margin-inline-start:auto;color:var(--ink-dim);font-size:12.5px}
+  .td-links{display:flex;flex-wrap:wrap;gap:8px;padding:14px 18px}
+  @media(max-width:1180px){.td-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.td-grid{grid-template-columns:1fr}}
+  @media(max-width:819px){.td{padding:18px 14px 40px}.td-hero h1{font-size:24px}.td-hero .td-btn{display:none}.td-kpis{gap:12px}.td-v{font-size:30px}}
 </style>
 </head>
 <body class="fu">
 
-<header class="fu-top">
-  <div class="fu-top-row">
-    <a class="brand-home" href="/" aria-label="Handasa"><img class="brand-logo" src="/assets/brand/handasa-mark.svg" alt="" width="28" height="28"></a><h1 class="fu-title">الرئيسية</h1>
-    <button class="fu-ibtn" id="theme-toggle" type="button" aria-label="الوضع الداكن" aria-pressed="false"><span class="theme-icon" aria-hidden="true"></span></button>
-  </div>
+<button id="theme-toggle" type="button" hidden aria-hidden="true"><span class="theme-icon"></span></button>
 </header>
 
-<main class="fu-wrap">
+<main class="td" data-i18n-skip translate="no">
   <div id="authgate"></div>
   <div id="sh-root" aria-live="polite"></div>
 </main>
@@ -77,57 +91,128 @@
   }
   function firstName(n) { return String(n || "").trim().split(/\s+/)[0] || ""; }
 
-  function card(href, ico, title, desc, steps, cta) {
-    var ul = el("ul", { class: "sh-steps" }, steps.map(function (s) { return el("li", { text: s }); }));
-    var badge = el("span", { class: "sh-badge", hidden: "hidden" });
-    var a = el("a", { class: "sh-card", href: href }, [
-      badge, el("div", { class: "sh-ico", "aria-hidden": "true", text: ico }),
-      el("h2", { class: "sh-t", text: title }), el("p", { class: "sh-d", text: desc }), ul,
-      el("span", { class: "sh-go", text: cta })
-    ]);
-    a._badge = badge;
-    return a;
+  var L = "ar";
+  function T(ar, en) { return L === "en" ? en : ar; }
+  function n(x) { return L === "en" ? String(x) : String(x).replace(/\d/g, function (d) { return "٠١٢٣٤٥٦٧٨٩"[d]; }); }
+  function lessonLabel(l) { return String(l || "").split("/").pop().replace(/-/g, " "); }
+  function kpi(href, chip, ico, title, valueNode, sub) {
+    return el("a", { class: "td-k", href: href }, [el("div", { class: "td-t" }, [el("span", { class: "td-chip " + chip, "aria-hidden": "true", text: ico }), el("span", { text: title })]), valueNode, sub]);
   }
+  function v(t) { return el("div", { class: "td-v", text: t }); }
+  function s_(t) { return el("div", { class: "td-s", text: t }); }
+  function row(chip, ico, title, sub, href, cta) {
+    return el("div", { class: "td-row" }, [el("span", { class: "td-chip " + chip, "aria-hidden": "true", text: ico }), el("div", {}, [el("b", { text: title }), el("small", { text: sub })]), el("a", { class: "td-btn", href: href, text: cta })]);
+  }
+  var SES = null, ROLE = "", DATA = { grade: null, pay: null, wa: null };
 
   function start(session, role) {
+    SES = session; ROLE = role;
+    draw();
+    if (window.I18n && I18n.onChange) I18n.onChange(draw);
+    var call = function (p) { return window.AuthEngine.adminCall(session, p).then(function (r) { if (!r || r.ok === false) throw new Error((r && r.error) || "failed"); return r; }); };
+    call({ action: "admin_grading_queue", status: "pending" }).then(function (r) { DATA.grade = r.items || []; draw(); }, function () { DATA.grade = false; draw(); });
+    if (["admin", "teacher", "sassistant"].indexOf(role) !== -1)
+      call({ action: "admin_access_overview" }).then(function (r) { DATA.pay = (r.payments || []).filter(function (p) { return p.status === "pending"; }); draw(); }, function () { DATA.pay = false; draw(); });
+    else DATA.pay = false;
+    if (role === "admin") call({ action: "admin_fu2_wa_status" }).then(function (r) { DATA.wa = r; draw(); }, function () { DATA.wa = false; draw(); });
+    else DATA.wa = false;
+  }
+
+  function draw() {
+    L = window.I18n && I18n.lang ? I18n.lang() : "ar";
+    var session = SES, role = ROLE, G = DATA.grade, P = DATA.pay, W = DATA.wa;
     root.textContent = "";
-    root.appendChild(el("h2", { class: "sh-hello" }, ["أهلاً", " ", el("span", { translate: "no", text: firstName(session.student_name) }), " 👋"]));
-    root.appendChild(el("p", { class: "sh-sub", text: "اختار اللي عايز تعمله. كل حاجة هنا بتتحفظ لوحدها." }));
+    var h = new Date().getHours(), hello = h < 12 ? T("صباح الخير", "Good morning") : T("مساء الخير", "Good evening");
+    var name = firstName(session.student_name);
+    var gradeN = G ? G.length : null, payN = P ? P.length : null;
+    var kinds = { quiz: 0, homework: 0, exam: 0 }, groups = {};
+    (G || []).forEach(function (x) {
+      var k = /general-exam/.test(x.lesson || "") ? "exam" : x.kind === "homework" ? "homework" : "quiz"; kinds[k]++;
+      var g = groups[k + "|" + x.lesson] = groups[k + "|" + x.lesson] || { kind: k, lesson: x.lesson, n: 0, st: {} };
+      g.n++; g.st[x.student_id] = 1;
+    });
+    var waiting = (gradeN || 0) + (payN || 0);
+    var dateTxt = new Date().toLocaleDateString(L === "en" ? "en-GB" : "ar-EG", { weekday: "long", day: "numeric", month: "long" });
+    var exam = kinds.exam > 0;
+    root.appendChild(el("div", { class: "td-hero" }, [
+      el("div", {}, [el("h1", { text: hello + (name ? T(" يا ", ", ") + name : "") }),
+        el("p", { text: dateTxt + (G === null ? "" : " · " + (waiting ? n(waiting) + T(" حاجة مستنياك", " things are waiting for you") : T("مفيش حاجة مستنياك 🎉", "nothing is waiting for you 🎉"))) })]),
+      el("span", { class: "td-sp" }),
+      role === "teacher" || role === "admin" ? el("a", { class: "td-btn", href: "my-messages.html", text: "💬 " + T("ابعت درجات", "Send marks") }) : null,
+      el("a", { class: "td-btn p", href: "grading.html" + (exam ? "?kind=exam" : ""), text: "✍️ " + T("ابدأ التصحيح", "Start grading") })]));
 
-    var follow = card("followup.html", "📋", "متابعة الطلاب",
-      "الحضور، الواجبات، ورسائل أولياء الأمور.",
-      ["١. اختار الجروب", "٢. علّم الحضور", "٣. ابعت رسالة لولي الأمر بضغطة"], "افتح المتابعة ←");
-    var grade = card("grading.html", "✍️", "تصحيح الإجابات",
-      "إجابات الطلاب المكتوبة اللي مستنية درجة.",
-      ["١. شوف صورة إجابة الطالب", "٢. قارنها بالإجابة النموذجية", "٣. اكتب الدرجة واحفظ"], "ابدأ التصحيح ←");
-    root.appendChild(el("div", { class: "sh-cards" }, [follow, grade]));
+    var dash = "—";
+    var cards = [
+      kpi("grading.html" + (exam ? "?kind=exam" : ""), "r", "✍️", T("إجابات مستنية تصحيح", "Answers to grade"), v(G === null ? "…" : G === false ? dash : n(gradeN)),
+        s_(G ? T("امتحانات " + n(kinds.exam) + " · كويزات " + n(kinds.quiz) + " · واجبات " + n(kinds.homework), "exams " + kinds.exam + " · quizzes " + kinds.quiz + " · homework " + kinds.homework) : ""))
+    ];
+    if (P !== false) cards.push(kpi("access.html?tab=requests", "r", "💳", T("طلبات دفع جديدة", "Payment requests"), v(P === null ? "…" : n(payN)), s_(T("مستنية موافقتك", "waiting for your approval"))));
+    cards.push(kpi("followup.html", "a", "📋", T("متابعة الطلاب", "Student follow-up"), v("→"), s_(T("الحضور والواجبات ورسايل أولياء الأمور", "attendance, homework and parent messages"))));
+    if (W !== false) {
+      var ses = W && W.phone && W.phone.sessions ? W.phone.sessions : {}, names = Object.keys(ses), on = names.filter(function (k) { return ses[k] === "connected" || ses[k] === "open"; }).length;
+      cards.push(kpi("followup.html", W && W.mode === "live" ? "g" : "a", "📱", T("الواتساب", "WhatsApp"), v(W === null ? "…" : names.length ? n(on) + "/" + n(names.length) : dash),
+        s_(W ? (W.mode === "live" ? T("وضع حقيقي", "live") : T("وضع تجربة: كله بيروح لرقمك", "test mode: all goes to your number")) + " · " + T("اتبعت النهارده ", "sent today ") + n(W.sent_today || 0) : "")));
+    } else cards.push(kpi("my-lessons.html", "b", "📚", T("الدروس والأسئلة", "Lessons and questions"), v("→"), s_(T("فيديوهات وكويزات وملفات", "videos, quizzes and files"))));
+    root.appendChild(el("div", { class: "td-kpis" }, cards));
 
-    var foot = el("div", { class: "sh-foot" });
-    foot.appendChild(el("a", { href: "requirements.html", text: "المطلوبات" }));
-    if (role === "admin") foot.appendChild(el("a", { href: "master.html", text: "لوحة المدرّس" }));
-    if (role === "teacher") foot.appendChild(el("a", { href: "my-lessons.html", text: "دروسي" }));
-    if (role === "teacher") foot.appendChild(el("a", { href: "my-revenue.html", text: "إيراداتي" }));
-    if (role === "teacher") foot.appendChild(el("a", { href: "packages.html", text: "الباقات" }));
-    if (role === "teacher") foot.appendChild(el("a", { href: "my-team.html", text: "فريقي" }));
-    foot.appendChild(el("a", { href: "student.html?view=student", text: "صفحتي كطالب" }));
-    foot.appendChild(el("button", { type: "button", id: "sh-out", text: "تسجيل خروج" }));
-    root.appendChild(foot);
-    // A teacher and a teacher's assistant don't get «المطلوبات» (the owner's team only, for now).
-    if (window.StaffGuard && window.StaffGuard.hideBlockedLinks) window.StaffGuard.hideBlockedLinks(root, role);
-    document.getElementById("sh-out").addEventListener("click", function () { window.AuthEngine.clearSession(); location.reload(); });
+    // needs you now
+    var need = el("div", { class: "td-card" }, [el("h2", { text: T("محتاجينك دلوقتي", "Needs you now") })]);
+    var rows = 0;
+    (P || []).slice(0, 4).forEach(function (p) {
+      rows++;
+      need.appendChild(row("r", "💳", T("دفع: ", "Payment: ") + ((p.info && p.info.plan) || lessonLabel(p.scope)), [p.name || p.phone, p.amount ? p.amount + T(" جنيه", " EGP") : "", p.method || ""].filter(Boolean).join(" · "), "access.html?tab=requests", T("راجع", "Review")));
+    });
+    Object.keys(groups).map(function (k) { return groups[k]; }).sort(function (a, b) { return (b.kind === "exam") - (a.kind === "exam") || b.n - a.n; }).slice(0, 5).forEach(function (g) {
+      rows++;
+      var kindTxt = g.kind === "exam" ? T("امتحان", "Exam") : g.kind === "homework" ? T("واجب", "Homework") : T("كويز", "Quiz");
+      need.appendChild(row(g.kind === "exam" ? "b" : "r", "✍️", T("صحّح ", "Grade ") + kindTxt + ": " + lessonLabel(g.lesson),
+        n(Object.keys(g.st).length) + T(" طالب · ", " students · ") + n(g.n) + T(" إجابة مكتوبة", " written answers"), "grading.html?kind=" + g.kind, T("افتح", "Open")));
+    });
+    if (W && W.counts && W.counts.queued) { rows++; need.appendChild(row("b", "💬", n(W.counts.queued) + T(" رسالة واتساب في الطابور", " WhatsApp messages queued"), T("بتتبعت من ٩ الصبح لـ ٩ بالليل", "sent between 9:00 and 21:00"), "followup.html", T("شوف", "View"))); }
+    if (!rows) need.appendChild(el("div", { class: "td-empty", text: G === null ? T("بنحمّل…", "Loading…") : T("مفيش حاجة مستنياك دلوقتي. 🎉", "Nothing needs you right now. 🎉") }));
 
-    // Live "waiting for marks" count. Best effort: a failure just leaves the badge off.
-    window.AuthEngine.adminCall(session, { action: "admin_grading_queue", status: "pending" }).then(function (r) {
-      var n = r && r.counts ? r.counts.pending : (r && r.items ? r.items.length : null);
-      if (n === null || n === undefined) return;
-      grade._badge.hidden = false;
-      if (n > 0) grade._badge.textContent = n + " مستني";
-      else { grade._badge.textContent = "خلصت ✓"; grade._badge.className += " ok"; }
-    }, function () {});
+    var side = el("div", {});
+    if (W) {
+      var wa = el("div", { class: "td-card" }, [el("h2", {}, [el("span", { class: "td-dot" + (W.mode === "live" ? "" : " off") }), T("أرقام الواتساب", "WhatsApp numbers")])]);
+      var sesN = W.phone && W.phone.sessions ? W.phone.sessions : {};
+      Object.keys(sesN).forEach(function (k) {
+        var ok = sesN[k] === "connected" || sesN[k] === "open";
+        wa.appendChild(el("div", { class: "td-num" }, [el("span", { class: "td-dot" + (ok ? "" : " off") }), el("b", { text: k }), el("span", { text: ok ? T("متصل", "connected") : sesN[k] })]));
+      });
+      if (!Object.keys(sesN).length) wa.appendChild(el("div", { class: "td-empty", text: T("التابلت مبعتش حالته لسه.", "The tablet hasn't reported yet.") }));
+      if (W.phone && W.phone.at) wa.appendChild(el("div", { class: "td-empty", text: T("آخر إشارة: ", "Last heard: ") + W.phone.at }));
+      side.appendChild(wa);
+    }
+    var quick = el("div", { class: "td-card" }, [el("h2", { text: T("روابط سريعة", "Quick links") })]);
+    var links = el("div", { class: "td-links" });
+    [["followup.html", "📋", "المتابعة", "Follow-up"], ["grading.html", "✍️", "التصحيح", "Grading"], ["requirements.html", "✅", "المطلوبات", "Requirements"],
+     ["my-lessons.html", "📚", "الدروس", "Lessons"], ["packages.html", "📦", "الباقات", "Packages"], ["master.html", "📊", "النتايج", "Results"],
+     ["student.html?view=student", "🎓", "صفحتي كطالب", "My student page"]].forEach(function (l) {
+      links.appendChild(el("a", { class: "td-btn", href: l[0], text: l[1] + " " + T(l[2], l[3]) }));
+    });
+    var out = el("button", { class: "td-btn", type: "button", text: "↩ " + T("تسجيل خروج", "Sign out") });
+    out.addEventListener("click", function () { window.AuthEngine.clearSession(); location.reload(); });
+    links.appendChild(out);
+    quick.appendChild(links);
+    if (window.StaffGuard && window.StaffGuard.hideBlockedLinks) window.StaffGuard.hideBlockedLinks(quick, role);
+    side.appendChild(quick);
+    root.appendChild(el("div", { class: "td-grid" }, [need, side]));
+
+    // the shared sidebar shows these as badges (assets/site-shell.js reads them)
+    try { sessionStorage.setItem("hs-counts", JSON.stringify({ at: Date.now(), grading: gradeN, payments: payN, followup: null })); if (window.SiteShell) window.SiteShell.redraw(); } catch (e) {}
   }
 
   function boot() {
-    root.appendChild(el("span", { class: "fu-dim", text: "جاري التحقق من تسجيل الدخول…" }));
+    if (/[?&]mock=1\b/.test(location.search)) {   // sample data, for checking the layout without signing in
+      var L1 = "programming/baccalaureate/grade-2-secondary/chapter-3-general-exam", L2 = "programming/baccalaureate/grade-2-secondary/chapter-4-lesson-3-web";
+      var items = [1, 2, 3, 4, 5, 6].map(function (i) { return { kind: "quiz", lesson: L1, student_id: "s" + (i % 4) }; }).concat([{ kind: "homework", lesson: L2, student_id: "s1" }, { kind: "quiz", lesson: L2, student_id: "s2" }]);
+      var R = { admin_grading_queue: { ok: true, items: items }, admin_access_overview: { ok: true, payments: [{ status: "pending", name: "Farida Mohamed", amount: 300, method: "Vodafone Cash", info: { plan: "Programming package" } }] },
+        admin_fu2_wa_status: { ok: true, mode: "live", sent_today: 3, counts: { queued: 2 }, phone: { at: "2026-12-14 07:10", sessions: { "ezz-main": "connected", "adam-assistant": "connected", "sherif-assistant": "connected", "ezz-personal": "connected" } } } };
+      window.AuthEngine = { adminCall: function (s, p) { return Promise.resolve(R[p.action]); }, clearSession: function () {} };
+      var g = document.getElementById("authgate"); if (g) g.remove();
+      return loadScript("/assets/staff-guard.js").then(function () { start({ student_name: "EzzNasr" }, "admin"); });
+    }
+    root.appendChild(el("span", { class: "td-s", text: "جاري التحقق من تسجيل الدخول…" }));
     loadScript("/assets/auth.js").then(function () { return loadScript("/assets/staff-guard.js"); }).then(function () {
       window.AuthEngine.mount("#authgate", function (session) {
         var gate = document.getElementById("authgate"); if (gate) gate.remove();

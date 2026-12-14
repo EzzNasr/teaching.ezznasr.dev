@@ -50,7 +50,7 @@
   var SESSION_KEY = "teaching_session";   // same key auth.js uses
   var HOME = "student.html";
   // Where each role starts, and where it is sent when it opens a page it may not use.
-  var HOMES = { admin: "master.html", teacher: "my-lessons.html", assistant: "staff.html", sassistant: "staff.html", student: "student.html" };
+  var HOMES = { admin: "staff.html", teacher: "staff.html", assistant: "staff.html", sassistant: "staff.html", student: "student.html" };   // staff.html = «شغل النهارده» (Today, Dec 2026)
   function homeOf(role) { return HOMES[role] || HOME; }
   var STATE = { kind: "", scope: [], principalName: "", role: "" };
 

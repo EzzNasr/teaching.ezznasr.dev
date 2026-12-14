@@ -1,5 +1,5 @@
 // Role flows (2026-12): each role starts on its own page and sees only links it may open.
-//   teacher -> «دروسي» (my-lessons.html) · assistants -> the staff hub · the owner -> master.html · a student stays.
+//   every staff role -> «شغل النهارده» (staff.html, Dec 2026) · a student stays.
 //   A page a role may not open sends it to its own start page (not to student.html).
 //   «المطلوبات» is the owner's team only for now (per-teacher requirements are a later revamp).
 // Convenience only: the server re-checks every call (p4_gate). Usage: node tests/test_role_flows.js
@@ -17,7 +17,7 @@ const WHO = {
   student: { kind: 'student', role: 'student', scope: [] }
 };
 const KEY = { owner: 'admin', teacher: 'teacher', sassistant: 'sassistant', assistant: 'assistant', student: 'student' };
-const HOME = { owner: 'master.html', teacher: 'my-lessons.html', sassistant: 'staff.html', assistant: 'staff.html', student: 'student.html' };
+const HOME = { owner: 'staff.html', teacher: 'staff.html', sassistant: 'staff.html', assistant: 'staff.html', student: 'student.html' };   // Dec 2026: every staff role starts on «شغل النهارده»
 
 async function idle(calls) {
   let last = -1, stable = 0;
@@ -116,20 +116,20 @@ const pageOf = href => { const m = /^(?:\.\/|\/dashboard\/)?([a-z-]+)(?:\.html)?
     t(`student page: a ${who} who signs in is sent to ${HOME[who]}`, !r.err && r.hrefs.join() === HOME[who], (r.err && r.err.message) || r.hrefs.join());
   }
   const owner = await runPage('student.html', 'owner');
-  t('student page: the owner is sent to master.html (as before)', owner.hrefs.join() === 'master.html', owner.hrefs.join());
+  t('student page: the owner is sent to staff.html (Today)', owner.hrefs.join() === 'staff.html', owner.hrefs.join());
   const st = await runPage('student.html', 'student');
   t('student page: a student stays, after one role check', !st.err && !st.hrefs.length && st.calls.join() === 'p4_session_scope', (st.err && st.err.message) || st.hrefs.join() + ' / ' + st.calls.join());
   t('student page: the check is remembered for this sign-in', /^tok\|\d+$/.test(st.win.localStorage.getItem('teaching_role_checked') || ''));
   const again = await runPage('student.html', 'student', { store: { teaching_role_checked: 'tok|' + Date.now() } });
   t('student page: no second role check within 6 hours', !again.calls.length, again.calls.join());
   const stale = await runPage('student.html', 'teacher', { store: { teaching_role_checked: 'tok|' + (Date.now() - 7 * 3600 * 1000) } });
-  t('student page: after 6 hours it asks again (a student made a teacher is moved on)', stale.hrefs.join() === 'my-lessons.html', stale.hrefs.join());
+  t('student page: after 6 hours it asks again (a student made a teacher is moved on)', stale.hrefs.join() === 'staff.html', stale.hrefs.join());
   const other = await runPage('student.html', 'teacher', { store: { teaching_role_checked: 'old-token|' + Date.now() } });
-  t('student page: a new sign-in asks again', other.hrefs.join() === 'my-lessons.html', other.hrefs.join());
+  t('student page: a new sign-in asks again', other.hrefs.join() === 'staff.html', other.hrefs.join());
   const own = await runPage('student.html', 'teacher', { search: '?view=student' });
   t('student page: ?view=student lets staff open their own student page', !own.hrefs.length && !own.calls.length, own.hrefs.join());
   const cached = await runPage('student.html', 'teacher', { session: { role: 'teacher' } });
-  t('student page: a remembered teacher role goes straight to «دروسي» without asking', cached.hrefs.join() === 'my-lessons.html' && !cached.calls.length, cached.hrefs.join() + ' / ' + cached.calls.join());
+  t('student page: a remembered teacher role goes straight to «شغل النهارده» without asking', cached.hrefs.join() === 'staff.html' && !cached.calls.length, cached.hrefs.join() + ' / ' + cached.calls.join());
 
   // ---- the saved sign-in keeps a teacher's role (it used to fall back to "student") -------------------------------
   for (const f of ['assets/auth.js', 'tools/quiz-maker-v2/assets_templates/auth.js']) {

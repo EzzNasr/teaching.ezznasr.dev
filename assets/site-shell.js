@@ -22,17 +22,17 @@
   ];
   // p: the page (clean address); href if it differs; s: section ("" = top); roles: as staff-guard.js PAGES
   var PAGES = [
-    { p: "master", en: "Results", ar: "النتايج", s: "", ic: "home", roles: WORK, home: ["admin"] },
-    { p: "staff", en: "Home", ar: "الرئيسية", s: "", ic: "home", roles: ALL_STAFF, home: ["assistant", "sassistant"] },
+    { p: "staff", en: "Today", ar: "شغل النهارده", s: "", ic: "home", roles: ALL_STAFF, home: ["admin", "teacher", "assistant", "sassistant"] },
+    { p: "master", en: "Results", ar: "النتايج", s: "students", ic: "chart", roles: WORK },
     { p: "followup", en: "Follow-up", ar: "المتابعة", s: "students", ic: "list", roles: ALL_STAFF },
     { p: "student-summary", en: "Student summary", ar: "ملخص الطالب", s: "students", ic: "user", roles: ALL_STAFF, noMenu: true },
     { p: "requirements", en: "Requirements", ar: "المطلوبات", s: "students", ic: "check", roles: OWNER_TEAM },
     { p: "attend-admin", href: "/attend/admin/", en: "Attendance", ar: "الحضور", s: "students", ic: "pin", roles: ["admin"], ext: true },
     { p: "wrong-questions", en: "Wrong questions", ar: "الأسئلة الغلط", s: "students", ic: "x", roles: ["admin"] },
-    { p: "my-lessons", en: "Lessons and questions", ar: "الدروس والأسئلة", s: "teaching", ic: "book", roles: ["teacher", "admin"], home: ["teacher"] },
-    { p: "grading", en: "Grading", ar: "التصحيح", s: "teaching", ic: "pen", roles: ALL_STAFF },
+    { p: "my-lessons", en: "Lessons and questions", ar: "الدروس والأسئلة", s: "teaching", ic: "book", roles: ["teacher", "admin"] },
+    { p: "grading", en: "Grading", ar: "التصحيح", s: "teaching", ic: "pen", roles: ALL_STAFF, count: "grading" },
     { p: "my-messages", en: "Marks on WhatsApp", ar: "رسايل الدرجات", s: "teaching", ic: "msg", roles: ["teacher", "admin"] },
-    { p: "access-requests", href: "access?tab=requests", en: "Pending payments", ar: "طلبات الدفع", s: "money", ic: "card", roles: WORK, page: "access" },
+    { p: "access-requests", href: "access?tab=requests", en: "Pending payments", ar: "طلبات الدفع", s: "money", ic: "card", roles: WORK, page: "access", count: "payments" },
     { p: "access", en: "Lesson access", ar: "الوصول للدروس", s: "money", ic: "key", roles: WORK },
     { p: "packages", en: "Packages", ar: "الباقات", s: "money", ic: "box", roles: ["teacher", "admin"] },
     { p: "my-revenue", en: "My revenue", ar: "إيراداتي", s: "money", ic: "wallet", roles: ["teacher", "admin"] },
@@ -123,6 +123,7 @@
     ".hs-sec a:hover{background:var(--panel)!important}",
     ".hs-g{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--ink-dim);padding:8px 10px 6px}",
     ".hs-g::before{content:'';width:8px;height:8px;border-radius:3px;background:var(--gc)}",
+    ".hs-pill{margin-inline-start:auto;min-width:22px;height:20px;padding:0 7px;border-radius:99px;font-size:11.5px;font-weight:700;display:grid;place-items:center;background:var(--hs-red-soft);color:var(--hs-red)}",
     ".hs-foot{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}",
     "#hs-tabs{display:none}",
     "#hs-pal{display:none;position:fixed;inset:0;z-index:1100;background:rgba(10,20,36,.38);backdrop-filter:blur(3px);justify-content:center;align-items:flex-start;padding-top:110px}",
@@ -187,6 +188,8 @@
     if (name === "access" && /tab=requests/.test(location.search)) name = "access-requests";
     return name;
   }
+  // Counts for the badges: written by the Today page (dashboard/staff.html), kept for 30 minutes.
+  function counts() { try { var c = JSON.parse(sessionStorage.getItem("hs-counts") || "null"); return c && Date.now() - c.at < 1800000 ? c : null; } catch (e) { return null; } }
   function homeFor(role) { var h = PAGES.filter(function (p) { return p.home && p.home.indexOf(role) !== -1; })[0]; return h || PAGES[0]; }
 
   // ---------- theme + language: drive the page's own switches so every existing script stays in step ----------
@@ -236,8 +239,12 @@
     ].forEach(function (n) { top.appendChild(n); });
 
     var side = shellNode("nav", "hs-side", { "aria-label": L === "en" ? "Dashboard" : "لوحة التحكم" });
-    function link(p, label, ic, on) { return el("a", { href: hrefOf(p), "aria-current": on ? "page" : null }, [icon(ic || p.ic), el("span", {}, [label || T(p)])]); }
-    side.appendChild(link(home, null, null, home.p === cur));
+    var C = counts(), total = 0;
+    function pill(nm) { var v = C && p_(C[nm]); if (!v) return null; total += v; return el("span", { "class": "hs-pill" }, [String(v)]); }
+    function p_(x) { return typeof x === "number" && x > 0 ? x : 0; }
+    function link(p, label, ic, on, badge) { return el("a", { href: hrefOf(p), "aria-current": on ? "page" : null }, [icon(ic || p.ic), el("span", {}, [label || T(p)]), badge === undefined ? (p.count ? pill(p.count) : null) : badge]); }
+    var homeLink = link(home, null, null, home.p === cur, null);
+    side.appendChild(homeLink);
     SECTIONS.forEach(function (sc) {
       var list = mine.filter(function (p) { return p.s === sc.id && !p.noMenu; });
       if (!list.length) return;
@@ -245,6 +252,7 @@
       list.forEach(function (p) { box.appendChild(link(p, null, null, p.p === cur)); });
       side.appendChild(box);
     });
+    if (total) homeLink.appendChild(el("span", { "class": "hs-pill" }, [String(total)]));
     side.appendChild(el("div.hs-foot", {}, [el("a", { href: "/" }, [icon("out"), el("span", {}, [L === "en" ? "Open the site" : "افتح الموقع"])])]));
 
     var tabs = shellNode("nav", "hs-tabs");
