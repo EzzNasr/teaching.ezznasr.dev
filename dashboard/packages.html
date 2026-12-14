@@ -75,7 +75,7 @@
     <button class="fu-ibtn" id="theme-toggle" type="button" aria-label="الوضع الداكن" aria-pressed="false"><span class="theme-icon" aria-hidden="true"></span></button>
   </div>
 </header>
-<!-- links to the other admin pages now live in the shared sidebar (assets/biz-nav.js) -->
+<!-- links to the other admin pages now live in the shared header and sidebar (assets/site-shell.js) -->
 
 <main class="fu-wrap">
   <div id="authgate"></div>
@@ -84,7 +84,6 @@
 </main>
 
 <script src="/assets/staff-guard.js"></script>
-<script src="/assets/biz-nav.js?v=6" defer></script>
 <script>
 (function () {
   "use strict";
@@ -450,5 +449,6 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 })();
 </script>
+<script src="/assets/site-shell.js?v=1" defer></script>
 </body>
 </html>
