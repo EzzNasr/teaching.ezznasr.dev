@@ -5,6 +5,7 @@ termux-wake-lock 2>/dev/null           # keep the CPU awake while the screen is 
 cd "$HOME/teaching.ezznasr.dev/tools/wa-sender" || exit 1
 mkdir -p data
 echo $$ > data/loop.pid
+[ -n "$TZ" ] || export TZ="$(getprop persist.sys.timezone 2>/dev/null)"   # Termux has no TZ: node read the clock as UTC, so 9-21 meant 11-23 in Egypt
 while true; do
   if [ -f data/hold ]; then sleep 10; continue; fi   # held by the Quiz Maker app (setup, linking, migration): do not start
   node sender.js >> data/sender.log 2>&1
