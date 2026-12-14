@@ -362,7 +362,8 @@ function pi_tryMatch_(ss, focus, mode) {
   });
   if (!claimed) return { result: "raced" };
   try {
-    handleAdminDecidePayment({ token: _props().getProperty("ADMIN_TOKEN"), payment_id: r.payment_id, decision: "approve" });
+    var dec = handleAdminDecidePayment({ token: _props().getProperty("ADMIN_TOKEN"), payment_id: r.payment_id, decision: "approve",
+      settle_note: "\u2705 <b>Auto-approved</b> \u00b7 SMS " + _esc(t.txn_id) + " \u00b7 " + _esc(t.amount) + " EGP" });
   } catch (e) {
     _withLock(function () {
       var L3 = pi_ledger_(ss), row = L3.rows.filter(function (x) { return pi_sameId_(x.txn_id, t.txn_id); })[0];
@@ -371,7 +372,7 @@ function pi_tryMatch_(ss, focus, mode) {
     _notifyAdmin(pi_pairText_("⚠️ <b>Auto-approve failed</b>", t, r) + "\n" + _esc(String(e.message || e)), r.payment_id);
     return { result: "failed", payment_id: r.payment_id, txn_id: t.txn_id };
   }
-  _notifyAdmin(pi_pairText_("✅ <b>Auto-approved</b>", t, r));
+  if (!(dec && dec.tg_settled)) _notifyAdmin(pi_pairText_("✅ <b>Auto-approved</b>", t, r));   // no open request message to edit
   return { result: "approved", payment_id: r.payment_id, txn_id: t.txn_id };
 }
 

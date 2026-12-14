@@ -351,20 +351,49 @@ function _notifyAdmin(text, paymentId, subject, opts) {
     } else if (opts && opts.rows && opts.rows.length) {
       body.reply_markup = { inline_keyboard: opts.rows };   // buttons with no payment (e.g. «SMS already counted»)
     }
+    var sent = [];
     _tgAdminIds(botKey).forEach(function (id) {
       try {
         body.chat_id = id;
-        _tgCall("sendMessage", body, botKey);
+        var resp = _tgCall("sendMessage", body, botKey);
+        if (paymentId) { var mid = JSON.parse(resp.getContentText()).result.message_id; if (mid) sent.push({ c: id, m: mid, k: botKey || "", t: body.text }); }
       } catch (err) {
         console.error("notifyAdmin failed for " + id + ": " + err);
       }
     });
+    if (paymentId && sent.length) _tgRememberPaymentMsgs_(paymentId, sent);
     if (paymentId) {   // P4/S6: also ping linked teachers whose subject covers this payment (never throws)
       try { if (typeof p4_tg_notifyPayment === "function") p4_tg_notifyPayment(paymentId); } catch (e) {}
     }
   } catch (err) {
     console.error("notifyAdmin failed: " + err);
   }
+}
+
+// Dec 2026: every admin message sent for a payment (request, "would approve", "check it") is remembered for 6 h, so once
+// the payment is decided (a tap, the dashboard or auto-approve) those messages are EDITED to show the outcome and lose
+// their buttons, instead of staying open next to a new message.
+function _tgRememberPaymentMsgs_(pid, list) {
+  try {
+    var cache = CacheService.getScriptCache(), key = "tgpay:" + pid, old = JSON.parse(cache.get(key) || "[]");
+    cache.put(key, JSON.stringify(old.concat(list).slice(-12)), 21600);
+  } catch (e) {}
+}
+/** Edits the remembered messages of a decided payment: original text + the verdict line, buttons removed. -> count edited */
+function _tgSettlePaymentMsgs_(pid, verdictHtml) {
+  var n = 0;
+  try {
+    var cache = CacheService.getScriptCache(), key = "tgpay:" + pid, list = JSON.parse(cache.get(key) || "[]");
+    cache.remove(key);
+    list.forEach(function (x) {
+      try {
+        var r = _tgCall("editMessageText", { chat_id: x.c, message_id: x.m, parse_mode: "HTML", disable_web_page_preview: true,
+          text: String(x.t || "").slice(0, 3500) + "\n\n" + verdictHtml }, x.k);
+        if (r.getResponseCode() === 200) n++;
+      } catch (e) {}
+    });
+  } catch (e) {}
+  return n;
 }
 
 // Text goes to Telegram as HTML, so anything a student typed must be escaped.
@@ -3427,6 +3456,9 @@ function handleAdminDecidePayment(payload) {
     return out;
   });
   if (typeof pi_onDecided_ === "function") pi_onDecided_(res, payload.txn_hint);   // PaymentIntake.gs: use up its SMS
+  var verdict = payload.settle_note ? String(payload.settle_note)
+    : decision === "free" ? "\ud83c\udf81 <b>Free access</b> (not a sale)" : decision === "approve" ? "\u2705 Approved" : "\u274c Rejected";
+  res.tg_settled = _tgSettlePaymentMsgs_(id, verdict);
   return res;
 }
 

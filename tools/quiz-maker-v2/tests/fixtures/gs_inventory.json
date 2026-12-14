@@ -12,7 +12,7 @@
   "tools/quiz-maker-v2/apps_script/Requirements.gs",
   "tools/quiz-maker-v2/apps_script/Revenue.gs"
  ],
- "count": 1276,
+ "count": 1279,
  "items": {
   "ATTACH_LIST_HEADERS": {
    "kind": "var",
@@ -1672,7 +1672,7 @@
   "_notifyAdmin": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "8c643a08fe0b2dbf"
+   "hash": "19e7aed2e3988275"
   },
   "_notifyQuiz": {
    "kind": "function",
@@ -2408,6 +2408,16 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
    "hash": "849b05d8d3e92a9d"
+  },
+  "_tgRememberPaymentMsgs_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "1d67a497b54aecdc"
+  },
+  "_tgSettlePaymentMsgs_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "043c63b617c5db78"
   },
   "_tgSubjectOfPayload_": {
    "kind": "function",
@@ -4169,10 +4179,15 @@
    "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
    "hash": "e8f430321c8eed45"
   },
+  "fu2_wa_revokeOldSenderAction_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
+   "hash": "4b0c6b9eac8e70f1"
+  },
   "fu2_wa_routes_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
-   "hash": "3b0289518e063609"
+   "hash": "66e71cfe0bccbe20"
   },
   "fu2_wa_rows_": {
    "kind": "function",
@@ -4282,7 +4297,7 @@
   "handleAdminDecidePayment": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "9fb2f8ba822dc53a"
+   "hash": "af9b82c88ad02853"
   },
   "handleAdminFollowupOverview": {
    "kind": "function",
@@ -5857,7 +5872,7 @@
   "pi_tryMatch_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/PaymentIntake.gs",
-   "hash": "60f24bd7dd436c23"
+   "hash": "e4a73dc8b565c921"
   },
   "pi_unusedIn_": {
    "kind": "function",

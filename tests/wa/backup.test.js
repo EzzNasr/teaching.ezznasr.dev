@@ -79,6 +79,10 @@ const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), "wab-"));
     const t1 = env.post({ action: "admin_fu2_wa_set_teacher_session", token: "tok", phone: "01000000055", session: "sherif-01" });
     ok(t1.ok && t1.session === "sherif-01", "set_teacher_session points a teacher at a number, from the app");
     ok(env.post({ action: "admin_fu2_wa_set_teacher_session", token: "tok", phone: "01099999999", session: "x" }).ok === false, "an unknown teacher phone is refused");
+    env.props.WA_SENDER_TOKEN = "old-y7-key";
+    ok(env.post({ action: "admin_fu2_wa_revoke_old_sender", token: "x" }).ok === false && env.props.WA_SENDER_TOKEN === "old-y7-key", "revoke_old_sender needs the admin token");
+    const rv = env.post({ action: "admin_fu2_wa_revoke_old_sender", token: "tok" });
+    ok(rv.ok && rv.removed === true && !env.props.WA_SENDER_TOKEN && env.props.WA_DEVICE_TOKEN, "revoke_old_sender removes the first phone's key and keeps the device key");
 
     const tok = s1.token, data = Buffer.from("fake tgz bytes");
     const up = (kind, extra) => env.post(Object.assign({ action: "admin_fu2_wa_backup", wa_token: tok, kind, size: data.length, sha256: crypto.createHash("sha256").update(data).digest("hex"), data_b64: data.toString("base64"), device: "tab-a7" }, extra || {}));
