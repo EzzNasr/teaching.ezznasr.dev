@@ -320,6 +320,9 @@ class WaPhoneTab(ttk.Frame):
             code, out = self._run(phone, W.script_pair(name), timeout=240)
             if "Linked and connected" in out or "already linked" in out:
                 self._say("%s is linked." % name)
+            elif "config.json" in out or "No session" in out:   # the phone's settings do not have this number yet
+                raise W.PhoneError("The phone's settings are not ready for %s: press Save to phone first, then Link.\n\n%s"
+                                   % (name, next((l for l in out.splitlines() if "config.json" in l or "No session" in l), "")))
             else:
                 raise W.PhoneError("%s was not linked (no code typed in time?). Press Link again." % name)
         finally:
