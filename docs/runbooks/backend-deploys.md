@@ -35,3 +35,4 @@ Older, hand-pasted deploys are recorded in `docs/attendance/decisions.md`.*
 | 2026-12-07 20:49 | 95 | `a49f153` | 94 | PaymentIntake | smoke green |
 | 2026-12-11 14:10 | 96 | `b39519f` | 95 | PaymentIntake | smoke green |
 | 2026-12-14 01:23 | 97 | `9b39ce2` | 96 | FollowupWhatsApp | smoke green |
+| 2026-12-14 03:57 | 98 | `9da11f8` | 97 | FollowupWhatsApp | smoke green |
