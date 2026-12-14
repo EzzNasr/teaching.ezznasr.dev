@@ -495,7 +495,9 @@ function fu2_wa_modeLive() { return fu2_wa_setMode_("live"); }
 // No page action reads WaInbox. Rows older than FU2_WA_INBOX_KEEP_DAYS are deleted.
 var FU2_WA_INBOX_SHEET = "WaInbox";
 var FU2_WA_INBOX_HEADERS = ["id", "received_at", "session", "chat", "chat_alt", "is_group", "sender", "sender_name", "msg_at", "text",
-  "wa_msg_id", "calendar_state", "event_title", "event_when", "event_id", "note", "handled_at", "emailed_at"];
+  "wa_msg_id", "calendar_state", "event_title", "event_when", "event_id", "note", "handled_at", "emailed_at",
+  "notion_state", "notion_title", "notion_url"];   // Dec 2026: the same task also adds a card to the owner's Notion "Topics" (📥 Inbox)
+var FU2_WA_NOTION_STATES = { added: 1, updated: 1, none: 1 };
 var FU2_WA_INBOX_STATES = { added: 1, updated: 1, asked: 1, ignored: 1 };
 var FU2_WA_INBOX_KEEP_DAYS = 90;
 var FU2_WA_INBOX_BATCH = 50;
@@ -525,7 +527,7 @@ function fu2_wa_inboxWrite_(sh, row, o) {
 function fu2_wa_inboxPublic_(r) {
   return { id: r.id, received_at: r.received_at, msg_at: r.msg_at, chat: r.chat, chat_alt: r.chat_alt, is_group: r.is_group === "yes",
     sender: r.sender, sender_name: r.sender_name, text: r.text, calendar_state: r.calendar_state, event_title: r.event_title,
-    event_when: r.event_when, event_id: r.event_id, note: r.note };
+    event_when: r.event_when, event_id: r.event_id, note: r.note, notion_state: r.notion_state, notion_title: r.notion_title, notion_url: r.notion_url };
 }
 
 /** phone: {messages:[{session, wa_msg_id, chat, chat_alt, is_group, sender, sender_name, msg_at, text}]} -> {stored, dup, refused} */
@@ -564,11 +566,14 @@ function fu2_wa_inboxNew_(payload) {
   return { ok: true, session: ses, rows: rows.slice(0, lim).map(fu2_wa_inboxPublic_), more: rows.length > lim };
 }
 
-/** owner: {marks:[{id, state: added|updated|asked|ignored, event_title?, event_when?, event_id?, note?}]} -> {updated, missing} */
+/** owner: {marks:[{id, state: added|updated|asked|ignored, event_title?, event_when?, event_id?, note?,
+ *                  notion_state?: added|updated|none, notion_title?, notion_url?}]} -> {updated, missing} */
 function fu2_wa_inboxMark_(payload) {
   var marks = Array.isArray(payload.marks) ? payload.marks.slice(0, 200) : [];
   marks.forEach(function (m) {
     if (!m || !FU2_WA_INBOX_STATES[String(m.state || "")]) throw new Error("state must be added, updated, asked or ignored (" + (m && m.id) + ").");
+    if (m.notion_state != null && m.notion_state !== "" && !FU2_WA_NOTION_STATES[String(m.notion_state)]) throw new Error("notion_state must be added, updated or none (" + m.id + ").");
+    if (m.notion_url && !/^https:\/\/([a-z0-9-]+\.)*notion\.(so|com)\//.test(String(m.notion_url))) throw new Error("notion_url must be a Notion link (" + m.id + ").");
   });
   return _withLock(function () {
     var sh = fu2_wa_inboxSheet_(), byId = {}, nowStr = fu2_wa_nowStr_(), n = 0, missing = [];
@@ -579,6 +584,9 @@ function fu2_wa_inboxMark_(payload) {
       r.calendar_state = String(m.state);
       ["event_title", "event_when", "event_id"].forEach(function (k) { if (m[k] != null) r[k] = fu2_wa_clip_(m[k], 200); });
       if (m.note != null) r.note = fu2_wa_clip_(m.note, 500);
+      if (m.notion_state != null) r.notion_state = String(m.notion_state);
+      if (m.notion_title != null) r.notion_title = fu2_wa_clip_(m.notion_title, 200);
+      if (m.notion_url != null) r.notion_url = fu2_wa_clip_(m.notion_url, 300);
       r.handled_at = nowStr; r.emailed_at = "";
       fu2_wa_inboxWrite_(sh, r._row, r); n++;
     });
@@ -586,7 +594,7 @@ function fu2_wa_inboxMark_(payload) {
   });
 }
 
-/** Hourly (from fu2_wa_watchdog): ONE email to the owner about the calendar changes since the last email; none when there are none.
+/** Hourly (from fu2_wa_watchdog): ONE email to the owner about the calendar AND Notion changes since the last email; none when there are none.
  *  Also deletes rows older than FU2_WA_INBOX_KEEP_DAYS. Runs whatever WA_MODE is (the inbox does not send anything). */
 function fu2_wa_inboxDigest() {
   if (!_dataSs().getSheetByName(FU2_WA_INBOX_SHEET)) return { ok: true, sent: false, why: "no inbox yet" };
@@ -600,7 +608,8 @@ function fu2_wa_inboxDigest() {
   if (!todo.length) return { ok: true, sent: false, why: "nothing new" };
   var by = { added: [], updated: [], asked: [], ignored: [] };
   todo.forEach(function (r) { (by[r.calendar_state] || by.ignored).push(r); });
-  var changes = by.added.length + by.updated.length + by.asked.length, sent = false, why = "";
+  var notion = todo.filter(function (r) { return r.notion_state === "added" || r.notion_state === "updated"; });
+  var changes = by.added.length + by.updated.length + by.asked.length + notion.length, sent = false, why = "";
   if (changes) {
     var to = String(_props().getProperty("WA_INBOX_EMAIL") || "").trim();
     if (!to) { try { to = Session.getEffectiveUser().getEmail(); } catch (e) { to = ""; } }
@@ -611,11 +620,18 @@ function fu2_wa_inboxDigest() {
         "<br><small>" + _esc(r.sender_name || r.sender) + " · " + _esc(r.msg_at || r.received_at) + ": " + _esc(String(r.text).slice(0, 200)) +
         (r.note ? "<br>" + _esc(r.note) : "") + "</small></li>";
     };
+    var nline = function (r) {
+      var t = _esc(r.notion_title || r.event_title || "(no title)");
+      return "<li>" + (r.notion_state === "updated" ? "updated: " : "") + (r.notion_url ? '<a href="' + _esc(r.notion_url) + '">' + t + "</a>" : "<b>" + t + "</b>") +
+        (r.event_when ? " · " + _esc(r.event_when) : "") + "<br><small>" + _esc(r.sender_name || r.sender) + ": " + _esc(String(r.text).slice(0, 200)) + "</small></li>";
+    };
     var part = function (title, list) { return list.length ? "<h3>" + title + " (" + list.length + ")</h3><ul>" + list.map(line).join("") + "</ul>" : ""; };
     var subj = [by.added.length ? by.added.length + " added" : "", by.updated.length ? by.updated.length + " updated" : "",
-      by.asked.length ? by.asked.length + " waiting for your answer" : ""].filter(String).join(", ");
-    MailApp.sendEmail({ to: to, subject: "Calendar from WhatsApp: " + subj, name: "Handasa WhatsApp inbox",
-      htmlBody: part("Added", by.added) + part("Updated", by.updated) + part("Waiting for your answer (Telegram)", by.asked) +
+      by.asked.length ? by.asked.length + " waiting for your answer" : "", notion.length ? notion.length + " in Notion" : ""].filter(String).join(", ");
+    MailApp.sendEmail({ to: to, subject: "WhatsApp inbox: " + subj, name: "Handasa WhatsApp inbox",
+      htmlBody: (by.added.length + by.updated.length + by.asked.length ? "<h2>Calendar</h2>" : "") +
+        part("Added", by.added) + part("Updated", by.updated) + part("Waiting for your answer", by.asked) +
+        (notion.length ? "<h2>Notion (📥 Inbox)</h2><ul>" + notion.map(nline).join("") + "</ul>" : "") +
         (by.ignored.length ? "<p><small>" + by.ignored.length + " other message" + (by.ignored.length === 1 ? "" : "s") + " had nothing for the calendar.</small></p>" : "") });
     sent = true;
   } else why = "only messages with nothing for the calendar";

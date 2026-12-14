@@ -183,6 +183,21 @@ const bmsg = (id, jid, text, extra) => Object.assign({ key: Object.assign({ id, 
     env.ctx.fu2_wa_watchdog();
     ok(mails.length === 2 && /1 waiting for your answer/.test(mails[1].subject), "a date waiting for my answer is in the email too");
 
+    up([msg("D7", "ezz-personal", "Quiz on Sunday, bring calculators")]);
+    const n5 = env.post({ action: "admin_fu2_wa_inbox_new", token: "tok" });
+    ok(env.post({ action: "admin_fu2_wa_inbox_mark", token: "tok", marks: [{ id: n5.rows[0].id, state: "added", notion_state: "maybe" }] }).ok === false, "a wrong notion_state is refused");
+    ok(env.post({ action: "admin_fu2_wa_inbox_mark", token: "tok", marks: [{ id: n5.rows[0].id, state: "added", notion_state: "added", notion_url: "https://evil.example/x" }] }).ok === false, "a notion_url that is not a Notion link is refused");
+    const m5 = env.post({ action: "admin_fu2_wa_inbox_mark", token: "tok", marks: [{ id: n5.rows[0].id, state: "added", event_title: "Quiz", event_when: "Sun 21 Dec (all day)",
+      notion_state: "added", notion_title: "Quiz - bring calculators", notion_url: "https://www.notion.so/abc123" }] });
+    ok(m5.ok && rows().find(r => r.wa_msg_id === "D7").notion_url === "https://www.notion.so/abc123", "inbox_mark records the Notion card too");
+    env.ctx.fu2_wa_watchdog();
+    ok(mails.length === 3 && /1 added/.test(mails[2].subject) && /1 in Notion/.test(mails[2].subject) && /Notion \(📥 Inbox\)/.test(mails[2].htmlBody) &&
+      /href="https:\/\/www\.notion\.so\/abc123"/.test(mails[2].htmlBody), "the email lists the calendar change AND the Notion card, with its link");
+    up([msg("D8", "ezz-personal", "remember the forms")]);
+    const n6 = env.post({ action: "admin_fu2_wa_inbox_new", token: "tok" });
+    env.post({ action: "admin_fu2_wa_inbox_mark", token: "tok", marks: [{ id: n6.rows[0].id, state: "ignored", notion_state: "added", notion_title: "Forms", notion_url: "https://www.notion.so/def" }] });
+    ok(env.ctx.fu2_wa_watchdog().inbox.sent === true && mails.length === 4 && /1 in Notion/.test(mails[3].subject), "a Notion card alone (no calendar change) is emailed too");
+
     env.setNow("2027-03-20T12:00:00+02:00");
     up([msg("D6", "ezz-personal", "new one")]);
     env.ctx.fu2_wa_watchdog();
