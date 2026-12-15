@@ -3,7 +3,7 @@
 // WhatsApp inbox rows are waiting, instead of an hourly run that is usually empty (docs/whatsapp/README.md section F).
 //
 //   iw_tick()      time-driven, every 5 minutes (iw_install makes the trigger, run it once from the editor)
-//   iw_routes_()   {admin_fu2_iw_status}: owner only; merged by fu2_routes_() in FollowupRouter.gs by name
+//   iw_routes_()   {admin_fu2_iw_status, admin_fu2_iw_install, admin_fu2_iw_tick}: owner only; merged by fu2_routes_() in FollowupRouter.gs by name
 //
 // Rules: fire when the inbox session has an unhandled row (calendar_state "", not still waiting for its photo) that
 // arrived 10+ minutes ago AND the last successful fire was 30+ minutes ago. A row the last successful fire already
@@ -112,6 +112,16 @@ function iw_routes_() {
   return {
     admin_fu2_iw_status: function (payload) {
       try { _requireAdminAny(payload || {}); return iw_status_(); }
+      catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+    },
+    // owner: installs (or re-installs) the 5-minute trigger from the app, so nobody has to open the editor.
+    admin_fu2_iw_install: function (payload) {
+      try { _requireAdminAny(payload || {}); var m = iw_install(); var st = iw_status_(); st.installed = m; return st; }
+      catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+    },
+    // owner: runs one tick now (same rules as the trigger: 10 min row age, 30 min gap), for checking it works.
+    admin_fu2_iw_tick: function (payload) {
+      try { _requireAdminAny(payload || {}); return iw_tick(); }
       catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
     },
   };

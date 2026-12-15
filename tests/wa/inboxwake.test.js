@@ -92,4 +92,8 @@ ok(tick().fired === false && status().failures === 4, "HTTP 200 without a sessio
 console.log("installer");
 ok(/every 5 minutes/.test(env.ctx.iw_install()) && triggers.length === 1 && triggers[0].fn === "iw_tick" && triggers[0].n === 5, "iw_install: one trigger, every 5 minutes");
 env.ctx.iw_install(); ok(triggers.length === 1, "run twice: still one trigger");
+ok(env.post({ action: "admin_fu2_iw_install" }).ok === false && env.post({ action: "admin_fu2_iw_tick" }).ok === false, "install / tick actions need the admin token");
+const ia = env.post({ action: "admin_fu2_iw_install", token: "tok" });
+ok(ia.ok && /every 5 minutes/.test(ia.installed) && triggers.length === 1, "admin_fu2_iw_install: the owner installs the trigger from the app, still one");
+ok(env.post({ action: "admin_fu2_iw_tick", token: "tok" }).ok === true, "admin_fu2_iw_tick: the owner runs one tick now");
 console.log("\n" + pass + " checks passed");

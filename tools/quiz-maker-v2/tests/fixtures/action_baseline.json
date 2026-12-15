@@ -19,6 +19,8 @@
   "not_in_p4_actions": [
     "admin_fu2_group_duplicates",
     "admin_fu2_iw_status",
+    "admin_fu2_iw_install",
+    "admin_fu2_iw_tick",
     "admin_fu2_notify_settings_get",
     "admin_fu2_notify_settings_save",
     "admin_fu2_notify_test",
