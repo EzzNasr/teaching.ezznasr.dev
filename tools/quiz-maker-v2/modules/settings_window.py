@@ -1,16 +1,19 @@
-"""settings_window.py - one Settings window for everything that is set once and rarely touched:
-the site folder, the Drive bridge (URL, token, test), the site tools (sync assets, resync stylesheets, run
-the tests) and the keyboard shortcuts. Opened from the sidebar (Settings) or Ctrl+, ; not modal, so the
-main window stays usable. It calls the App's own methods, so behaviour is the same as before it moved here.
+"""settings_window.py - the Settings page of the hub (a page in the main window, not a popup): everything that
+is set once and rarely touched: the site folder, the Drive bridge (URL, token, test), the Claude inbox task key,
+the backend deploy, the site tools (sync assets, resync stylesheets, run the tests) and the keyboard shortcuts.
+Opened from the sidebar (Settings) or Ctrl+, . It calls the App's own methods, so behaviour is the same as
+before it moved here.
 """
 import os
 import tkinter as tk
+from tkinter import messagebox, ttk
 
 from modules import background, common, deploy_flow, deploy_window, drive_bridge, teacher_mode, test_runner, theme
+from modules import wa_phone
 
 SHORTCUTS = (
-    ("Ctrl+1 … Ctrl+4", "Switch section (Quiz, Assignment, Attachments, Lesson tags)"),
-    ("Ctrl+G", "Generate lesson files (Quiz page) / Update assignment page (Assignment page)"),
+    ("Ctrl+1 … Ctrl+7", "Switch page (Lesson, Attachments, Quiz, Assignment, Lesson tags, WhatsApp phone, Settings)"),
+    ("Ctrl+G", "Generate lesson files (Lesson / Quiz page) / Update assignment page (Assignment page)"),
     ("Ctrl+,", "Open Settings"),
     ("F5", "Rescan the site folder for lessons"),
     ("Ctrl+Z / Ctrl+Y", "Undo / redo a change to the question list"),
@@ -19,46 +22,28 @@ SHORTCUTS = (
 )
 
 
-class SettingsWindow(tk.Toplevel):
-    def __init__(self, app):
-        super().__init__(app)
+class SettingsPage(ttk.Frame):
+    """The Settings page. Built once by the App inside its page area; refresh() re-reads what may have changed."""
+
+    def __init__(self, parent, app):
+        super().__init__(parent)
         self.app = app
-        self.title("Settings — Handasa Lesson Maker")
-        self.configure(bg=theme.P["bg"])
-        self._skinned = True                      # styled here, not by the generic dialog skin
-        common.fit_geometry(self, 720, 780, min_w=600, min_h=480)
-        self.transient(app)
-
-        scroll = common.ScrollableFrame(self, bg=theme.P["bg"])
-        scroll.canvas.configure(bg=theme.P["bg"])
-        scroll.pack(fill="both", expand=True)
-        body = scroll.inner
-        body.configure(bg=theme.P["bg"])
-        body._surface = theme.P["bg"]
-        body._themed = False
-
-        tk.Label(body, text="Settings", bg=theme.P["bg"], fg=theme.P["ink"], font=theme.FONTS["title"],
-                 anchor="w").pack(fill="x", padx=24, pady=(20, 2))
-        tk.Label(body, text="Set once, rarely changed. Changes apply right away.", bg=theme.P["bg"],
-                 fg=theme.P["ink_dim"], anchor="w").pack(fill="x", padx=24, pady=(0, 14))
-
+        body = self
         self._build_site(body)
         self._build_drive(body)
+        self._build_claude(body)
         self._build_backend(body)
         self._build_tools(body)
         self._build_shortcuts(body)
 
-        foot = tk.Frame(body)
-        foot.pack(fill="x", padx=24, pady=(4, 20))
-        tk.Button(foot, text="Close", command=self.destroy).pack(side="right")
-
-        theme.skin(body)
-        self.bind("<Escape>", lambda _e: self.destroy())
-        self.protocol("WM_DELETE_WINDOW", self.destroy)
+    def refresh(self):
+        """Called each time the page is shown: the site folder and the backend file list may have changed."""
+        self._show_site()
+        self._show_backend()
 
     def _card(self, parent, title):
         card = tk.LabelFrame(parent, text=title)
-        card.pack(fill="x", padx=24, pady=(0, 14))
+        card.pack(fill="x", pady=(0, 14))
         return card
 
     # -- site folder -----------------------------------------------------------------------------------------
@@ -91,7 +76,7 @@ class SettingsWindow(tk.Toplevel):
     def _change_site(self):
         self.app._pick_site_root(parent=self)
         self._show_site()
-        self.lift()
+        self._show_backend()
 
     def _open_site(self):
         path = self.app.site_root_var.get().strip()
@@ -159,6 +144,79 @@ class SettingsWindow(tk.Toplevel):
         self.drive_msg_var.set(text)
         self._drive_msg.configure(fg=theme.P["ink_dim"] if ok is None else
                                   theme.P["success"] if ok else theme.P["danger"])
+
+    # -- the Claude inbox task key (was on the WhatsApp phone page) ------------------------------------------------
+
+    def _build_claude(self, body):
+        """The key that lets the backend wake the cloud WhatsApp inbox task (admin_fu2_wa_claude_key_*). Owner only.
+        The key is sent once and never shown again: the backend answers only "set, ending ...abcd"."""
+        card = self.claude_card = self._card(body, "Claude inbox task key")
+        tk.Label(card, text="Lets the backend start the WhatsApp inbox task on claude.ai when messages arrive. Get it "
+                            "on claude.ai: the task > edit > Add trigger > API > Generate token. It is stored in the "
+                            "backend only; this app never keeps it.",
+                 fg="gray30", font=("TkDefaultFont", 8), justify="left").pack(anchor="w", padx=8, pady=(0, 6))
+        row = tk.Frame(card)
+        row.pack(fill="x", padx=8, pady=(0, 4))
+        tk.Label(row, text="Key").pack(side="left")
+        self.ck_var = tk.StringVar()
+        self.ck_entry = tk.Entry(row, textvariable=self.ck_var, show="\u2022")
+        self.ck_entry.pack(side="left", fill="x", expand=True, padx=(10, 8))
+        self.ck_save_btn = tk.Button(row, text="Save key", command=self._ck_save, font=("TkDefaultFont", 10, "bold"))
+        self.ck_save_btn.pack(side="left")
+        self.ck_check_btn = tk.Button(row, text="Check", command=self._ck_check)
+        self.ck_check_btn.pack(side="left", padx=6)
+        self.ck_clear_btn = tk.Button(row, text="Remove key", command=self._ck_clear, fg="#8a1f1f")
+        self.ck_clear_btn.pack(side="left")
+        self.ck_state = tk.StringVar(value="Not checked yet. Click Check to see if a key is saved.")
+        self._ck_msg = tk.Label(card, textvariable=self.ck_state, anchor="w", justify="left", wraplength=560)
+        self._ck_msg.pack(fill="x", padx=8, pady=(2, 8))
+        self._ck_buttons = [self.ck_save_btn, self.ck_check_btn, self.ck_clear_btn]
+
+    def _ck_owner(self):
+        if teacher_mode.is_restricted(teacher_mode.current_identity()):
+            messagebox.showerror("Claude key", "Only the owner can manage the Claude inbox task key.")
+            return False
+        return True
+
+    def _ck_run(self, name, task):
+        if not self._ck_owner():
+            return
+        drive = common.get_drive_config(self.app.config_data)
+        if not drive["web_app_url"]:
+            messagebox.showinfo("Claude key", "Set up the Drive bridge above first.")
+            return
+
+        def done(st):
+            if not st.get("ok"):
+                return failed(Exception(st.get("error") or "No answer from the backend."))
+            self.ck_state.set(wa_phone.claude_key_text(st))
+            self._ck_msg.configure(fg=theme.P["success"] if st.get("set") else theme.P["ink_dim"])
+            self.app.status_var.set("Claude key: " + wa_phone.claude_key_text(st))
+
+        def failed(e):
+            self.ck_state.set("\u2715  " + (str(e) or e.__class__.__name__))
+            self._ck_msg.configure(fg=theme.P["danger"])
+
+        self.ck_state.set("Asking the backend\u2026")
+        self._ck_msg.configure(fg=theme.P["ink_dim"])
+        background.run_in_background(self, lambda job: task(drive), done, failed, name=name,
+                                     disable=self._ck_buttons)
+
+    def _ck_save(self):
+        key = self.ck_var.get().strip()
+        if not key:
+            messagebox.showinfo("Claude key", "Paste the key from claude.ai first.")
+            return
+        self.ck_var.set("")                       # never keep the key on screen
+        self._ck_run("Saving the Claude key", lambda drive: wa_phone.backend_claude_key_set(drive, key))
+
+    def _ck_check(self):
+        self._ck_run("Checking the Claude key", wa_phone.backend_claude_key_status)
+
+    def _ck_clear(self):
+        if messagebox.askyesno("Claude key", "Remove the key? The backend then stops waking the inbox task "
+                                             "(the 07:05 daily run still happens)."):
+            self._ck_run("Removing the Claude key", wa_phone.backend_claude_key_clear)
 
     # -- backend deploy ------------------------------------------------------------------------------------------
 

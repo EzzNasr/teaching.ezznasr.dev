@@ -239,9 +239,12 @@ class AssignmentTab(ttk.Frame):
                         ("<Control-Shift-Z>", self._handle_redo), ("<Control-Shift-z>", self._handle_redo)):
             top.bind_all(seq, fn, add="+")      # add: the Quiz page binds the same keys for its own list
 
+    # Set by the hub (app_main) to "is this tab's page showing"; on its own the tab is always active.
+    is_shown = None
+
     def _is_active_tab(self):
         try:
-            return self.master.select() == str(self)
+            return self.is_shown() if self.is_shown else True
         except Exception:
             return False
 

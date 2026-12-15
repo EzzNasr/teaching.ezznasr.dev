@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """
-app_main.py — Handasa Lesson Maker for teaching.ezznasr.dev: four sections (left sidebar) sharing one
-site root and one Drive bridge config:
+app_main.py — Handasa Lesson Maker for teaching.ezznasr.dev: one hub window. The left sidebar has
 
-  1. Quiz Maker        — generate a lesson (index/quiz/assignment/attachments.json)
-  2. Assignment Maker   — bigger description + text/url/file/both submission mode
-  3. Attachment Maker   — upload files to your Drive, embedded on the lesson page
-  4. Lesson Tags        — tag lessons with chapter/term for the grade subscriptions
+  LESSON         Lesson       — open / new / Load for editing, the lesson's details and assignment switch
+                 Attachments  — upload files to your Drive, embedded on the lesson page
+                 Quiz         — the quiz questions, the quiz-page video, Generate lesson files
+                 Assignment   — submission type, description, graded questions and videos
+                 Lesson tags  — chapter/term tags for the grade subscriptions
+  TOOLS          WhatsApp phone, Settings (site folder, Drive bridge, Claude key, backend, site tools)
+
+The Lesson sub-pages share one selected lesson: what you pick on one is picked on the next one you open.
 
 Run:  python3 app_main.py
 Requires only the Python standard library (tkinter, urllib).
@@ -20,7 +23,7 @@ from tkinter import ttk, messagebox, filedialog
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from modules import common, drive_bridge, test_runner, teacher_mode, background, theme, deploy_runner
-from modules.settings_window import SettingsWindow
+from modules.settings_window import SettingsPage
 from modules.quiz_tab import QuizTab
 from modules.assignment_tab import AssignmentTab
 from modules.attachment_tab import AttachmentTab
@@ -82,13 +85,21 @@ class DriveConfigDialog(tk.Toplevel):
         self.destroy()
 
 
-SECTIONS = (
-    ("✎", "Quiz & lesson", "Make a new lesson, or open one to edit its page, quiz and assignment."),
-    ("☑", "Assignment", "How students submit, the description, graded questions and videos."),
-    ("⇪", "Attachments", "Upload files to your Drive and show them on a lesson page."),
-    ("#", "Lesson tags", "Chapter and term tags on grade 1 and 2 lessons, for the subscriptions."),
-    ("\u260e", "WhatsApp phone", "The sender phone: its numbers, linking, backups in Drive, and moving to another phone."),
+# The hub's pages: (key, sidebar group, icon, title, subtitle). Ctrl+1 … Ctrl+7 follow this order.
+PAGES = (
+    ("lesson", "LESSON", "\u270e", "Lesson", "Open a lesson to edit, or start a new one: its name, description, video "
+                                          "and assignment page."),
+    ("attachments", "LESSON", "\u21ea", "Attachments", "Upload files to your Drive and show them on a lesson page."),
+    ("quiz", "LESSON", "\u2611", "Quiz", "The lesson's quiz questions and quiz-page video, then Generate lesson files."),
+    ("assignment", "LESSON", "\u270d", "Assignment", "How students submit, the description, graded questions and videos."),
+    ("tags", "LESSON", "#", "Lesson tags", "Chapter and term tags on grade 1 and 2 lessons, for the subscriptions."),
+    ("whatsapp", "TOOLS", "\u260e", "WhatsApp phone", "The sender phone: its numbers, linking, backups in Drive, and "
+                                                   "moving to another phone."),
+    ("settings", "TOOLS", "\u2699", "Settings", "Set once, rarely changed: site folder, Drive bridge, Claude key, backend "
+                                            "and site tools. Changes apply right away."),
 )
+PAGE_KEYS = [p[0] for p in PAGES]
+LESSON_PAGES = ("lesson", "attachments", "quiz", "assignment", "tags")
 
 
 class App(tk.Tk):
@@ -239,10 +250,12 @@ class App(tk.Tk):
         # deletes or rewrites a lesson page is offered.
         self.quiz_tab.apply_teacher_lock(teacher_mode.locks_lessons())
         self.assignment_tab.apply_teacher_lock(teacher_mode.locks_lessons())
+        if teacher_mode.is_restricted(teacher_mode.current_identity()):
+            self.settings_page.claude_card.pack_forget()      # the Claude key is the owner's
         theme.skin(self.content)
         self.quiz_tab.on_dirty_changed = self._show_dirty
-        last = self.config_data.get("ui_last_section", 0)
-        self.show_section(last if isinstance(last, int) and 0 <= last < len(SECTIONS) else 0)
+        last = self.config_data.get("ui_last_page", "lesson")
+        self.show_page(last if last in PAGE_KEYS else "lesson")
         common.enable_select_all_shortcut(self)
         self._bind_shortcuts()
         self._toast = None
@@ -261,14 +274,14 @@ class App(tk.Tk):
         quiz = getattr(self, "quiz_tab", None)
         if quiz is not None and getattr(quiz, "dirty", False) and job is None and not messagebox.askyesno(
                 "Unsaved changes",
-                "The lesson in the Quiz page has changes that were not generated yet.\n\nClose anyway and lose them?",
+                "The lesson (Lesson / Quiz pages) has changes that were not generated yet.\n\nClose anyway and lose them?",
                 icon="warning"):
             return
         try:
             self.config_data["ui_window_geometry"] = self.geometry()
-            self.config_data["ui_last_section"] = getattr(self, "_section", 0)
+            self.config_data["ui_last_page"] = getattr(self, "_page", "lesson")
             common.update_config(ui_window_geometry=self.config_data["ui_window_geometry"],
-                                 ui_last_section=self.config_data["ui_last_section"])
+                                 ui_last_page=self.config_data["ui_last_page"])
         except Exception:
             pass
         common.stop_preview_server()
@@ -321,10 +334,10 @@ class App(tk.Tk):
         return b
 
     def _build_top_bar(self):
-        """Sidebar footer: the Drive bridge status and the Settings button. The site folder, the bridge's URL and
-        token and the site tools live in the Settings window (modules/settings_window.py)."""
+        """Sidebar footer: the Drive bridge status (a click opens the Settings page). The site folder, the bridge's
+        URL and token, the Claude key and the site tools live on the Settings page (modules/settings_window.py)."""
         P = theme.P
-        self.sync_btn = self.resync_btn = None        # these buttons live in the Settings window while it is open
+        self.sync_btn = self.resync_btn = None        # set by the Settings page when it is built
         tools = self.tools_frame
         conn = tk.Frame(tools, bg=P["nav_hover"], cursor="hand2")
         conn.pack(fill="x", padx=14, pady=(14, 8))
@@ -345,9 +358,6 @@ class App(tk.Tk):
         for w in (conn, row, status_lbl, self._drive_dot):
             w.bind("<Button-1>", lambda _e: self._configure_drive())
         theme.Tooltip(conn, "Open Settings to change the Drive bridge, the site folder, or run the site tools")
-        settings = self._sidebar_button(tools, "\u2699   Settings", self._configure_drive, "Settings (Ctrl+,)")
-        settings.configure(font=theme.FONTS["nav"], pady=9)
-        settings.pack(fill="x")
         self._update_drive_status()
 
     def _run_tests(self, mode):
@@ -396,14 +406,8 @@ class App(tk.Tk):
             self._drive_dot.configure(fg=theme.P["warn"])
 
     def _configure_drive(self):
-        """Open (or bring forward) the Settings window."""
-        win = getattr(self, "_settings_win", None)
-        if win is not None and win.winfo_exists():
-            win.deiconify()
-            win.lift()
-            win.focus_set()
-            return
-        self._settings_win = SettingsWindow(self)
+        """Show the Settings page (sidebar, Ctrl+, , or a click on the Drive bridge status)."""
+        self.show_page("settings")
 
     def _apply_drive_settings(self, url, token):
         """Save the Drive bridge URL/token (from the Settings window) and re-check who the token belongs to."""
@@ -463,7 +467,7 @@ class App(tk.Tk):
     # -- keyboard shortcuts, page action, unsaved marker --------------------------------------------------------
 
     def _bind_shortcuts(self):
-        for i in range(len(SECTIONS)):
+        for i in range(len(PAGES)):
             self.bind_all("<Control-Key-%d>" % (i + 1), lambda _e, i=i: self.show_section(i))
         self.bind_all("<Control-comma>", lambda _e: self._configure_drive())
         self.bind_all("<Control-g>", lambda _e: self._page_action())
@@ -472,14 +476,10 @@ class App(tk.Tk):
     def _page_action(self):
         if teacher_mode.locks_lessons():
             return          # Generate / Update assignment page write lesson pages: the owner's job
-        tab = self.notebook.nametowidget(self.notebook.select())
-        if tab is self.quiz_tab:
+        if self._page in ("lesson", "quiz"):
             self.quiz_tab._generate()
-        elif tab is self.assignment_tab:
+        elif self._page == "assignment":
             self.assignment_tab._update()
-
-    def _show_dirty(self, dirty):
-        self.dirty_var.set("\u25cf  Unsaved changes" if dirty else "")
 
     def _sync_assets(self):
         site_root = self.site_root_var.get().strip()
@@ -546,66 +546,90 @@ class App(tk.Tk):
             lambda e: self._job_failed("Resync lesson stylesheets", e),
             name="Resyncing lesson stylesheets", disable=[self.sync_btn, self.resync_btn])
 
-    # -- tabs ----------------------------------------------------------------
+    # -- the hub: sidebar entries and the page area ------------------------------------------------------------
 
     def _build_notebook(self):
-        notebook = ttk.Notebook(self.content, style="Pages.TNotebook")
-        notebook.pack(fill="both", expand=True, padx=28, pady=(20, 28))
-
-        self.quiz_tab = QuizTab(notebook, self.site_root_var, self.status_var,
-                                 on_lessons_changed=self._refresh_all_lessons)
-        self.assignment_tab = AssignmentTab(notebook, self.site_root_var, self.status_var)
-        self.attachment_tab = AttachmentTab(notebook, self.site_root_var, self.status_var)
-        self.tags_tab = TagsTab(notebook, self.site_root_var, self.status_var)
-        self.wa_phone_tab = WaPhoneTab(notebook, self.site_root_var, self.status_var)
-
-        notebook.add(self.quiz_tab, text="1. Quiz Maker")
-        notebook.add(self.assignment_tab, text="2. Assignment Maker")
-        notebook.add(self.attachment_tab, text="3. Attachment Maker")
-        notebook.add(self.tags_tab, text="4. Lesson Tags")
-        notebook.add(self.wa_phone_tab, text="5. WhatsApp phone")
-
-        self.notebook = notebook
-        # Auto-refresh: whenever you switch into the Assignment or Attachment
-        # tab, re-scan the site for lessons — so a lesson just generated in
-        # the Quiz Maker tab shows up immediately without a manual Refresh.
-        notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
-
-        # The sidebar is the tab row: one entry per section.
+        """Build every page (all at once, as before: each keeps its state while hidden) and the sidebar entries."""
         P = theme.P
-        self._nav_items = []
-        for i, (icon, label, _sub) in enumerate(SECTIONS):
+        area = self.page_area = ttk.Frame(self.content)
+        area.pack(fill="both", expand=True, padx=28, pady=(20, 28))
+
+        self.quiz_tab = QuizTab(area, self.site_root_var, self.status_var,
+                                on_lessons_changed=self._refresh_all_lessons)
+        self.assignment_tab = AssignmentTab(area, self.site_root_var, self.status_var)
+        self.attachment_tab = AttachmentTab(area, self.site_root_var, self.status_var)
+        self.tags_tab = TagsTab(area, self.site_root_var, self.status_var)
+        self.wa_phone_tab = WaPhoneTab(area, self.site_root_var, self.status_var)
+        self.settings_page = SettingsPage(area, self)
+        self._page_widgets = {"lesson": self.quiz_tab, "attachments": self.attachment_tab, "quiz": self.quiz_tab,
+                              "assignment": self.assignment_tab, "tags": self.tags_tab,
+                              "whatsapp": self.wa_phone_tab, "settings": self.settings_page}
+        for tab in (self.quiz_tab, self.assignment_tab):          # undo/redo only on the page that shows
+            tab.is_shown = lambda t=tab: self._page_widgets.get(self._page) is t
+        self._page = None
+        self._shown_widget = None
+
+        # The sidebar: a caption per group, then its entries (the Lesson ones indented as its sub-pages).
+        self._nav_items = {}
+        group = None
+        for key, grp, icon, label, _sub in PAGES:
+            if grp != group:
+                group = grp
+                tk.Label(self.nav_frame, text=grp, bg=P["nav"], fg=P["nav_dim"], font=theme.FONTS["caps"],
+                         anchor="w").pack(fill="x", padx=22, pady=(14 if key != PAGES[0][0] else 4, 4))
             row = tk.Frame(self.nav_frame, bg=P["nav"])
             row.pack(fill="x", pady=1)
             bar = tk.Frame(row, bg=P["nav"], width=4)
             bar.pack(side="left", fill="y")
             btn = tk.Button(row, text="{}    {}".format(icon, label), anchor="w", bg=P["nav"], fg=P["nav_ink"],
                             activebackground=P["nav_hover"], activeforeground="#ffffff", relief="flat", bd=0,
-                            highlightthickness=0, padx=18, pady=9, cursor="hand2", font=theme.FONTS["nav"],
-                            command=lambda i=i: self.show_section(i))
+                            highlightthickness=0, padx=18 if grp != "LESSON" else 26, pady=8, cursor="hand2",
+                            font=theme.FONTS["nav"], command=lambda k=key: self.show_page(k))
             btn.pack(side="left", fill="x", expand=True)
-            btn.bind("<Enter>", lambda _e, i=i: self._nav_hover(i, True))
-            btn.bind("<Leave>", lambda _e, i=i: self._nav_hover(i, False))
-            self._nav_items.append((bar, btn))
-        self._section = 0
+            btn.bind("<Enter>", lambda _e, k=key: self._nav_hover(k, True))
+            btn.bind("<Leave>", lambda _e, k=key: self._nav_hover(k, False))
+            n = PAGE_KEYS.index(key) + 1
+            theme.Tooltip(btn, "{} (Ctrl+{})".format(label, n) if key != "settings" else "Settings (Ctrl+,)")
+            self._nav_items[key] = (bar, btn)
 
     def show_section(self, index):
-        """Switch the page (sidebar click): select the notebook page, light up its sidebar entry, set the header."""
-        self._section = index
-        self.notebook.select(index)
+        """Ctrl+1 … Ctrl+7: the page at this place in the sidebar."""
+        if 0 <= index < len(PAGES):
+            self.show_page(PAGE_KEYS[index])
+
+    def show_page(self, key):
+        """Switch the page (sidebar click): carry the selected lesson over, show the page, light up its sidebar
+        entry, set the header."""
+        if key not in PAGE_KEYS:
+            return
+        old = self._shown_widget
+        pick = self._lesson_pick(old) if old is not None else None
+        widget = self._page_widgets[key]
+        if widget is not old:
+            if old is not None:
+                old.pack_forget()
+            widget.pack(fill="both", expand=True)
+            self._shown_widget = widget
+        self._page = key
+        if widget is self.quiz_tab:
+            self.quiz_tab.show_part("quiz" if key == "quiz" else "lesson")
+        if widget is not old:
+            self._on_tab_changed()                          # rescan the site for lessons
+            if pick:
+                self._apply_lesson_pick(widget, pick)
+        if widget is self.settings_page:
+            self.settings_page.refresh()
+
         P = theme.P
-        for i, (bar, btn) in enumerate(self._nav_items):
-            on = i == index
+        for k, (bar, btn) in self._nav_items.items():
+            on = k == key
             bar.configure(bg=P["accent"] if on else P["nav"])
             btn.configure(bg=P["nav_active"] if on else P["nav"], fg="#ffffff" if on else P["nav_ink"],
                           font=(theme.FONTS["nav"][0], theme.FONTS["nav"][1], "bold") if on else theme.FONTS["nav"])
-        # a ttk.Notebook is as tall as its tallest page; size it to this page so short pages don't scroll
-        # into empty space (and stretchy lists don't grow into it)
-        page = self.notebook.nametowidget(self.notebook.tabs()[index])
-        self.update_idletasks()
-        self.notebook.configure(height=page.winfo_reqheight())
-        action = {0: ("Generate lesson files", "Write this lesson's files and send its quiz (Ctrl+G)"),
-                  1: ("Update assignment page", "Write assignment.html for the selected lesson (Ctrl+G)")}.get(index)
+        action = {"lesson": ("Generate lesson files", "Write this lesson's files and send its quiz (Ctrl+G)"),
+                  "quiz": ("Generate lesson files", "Write this lesson's files and send its quiz (Ctrl+G)"),
+                  "assignment": ("Update assignment page", "Write assignment.html for the selected lesson (Ctrl+G)")
+                  }.get(key)
         if teacher_mode.locks_lessons():
             action = None
         if action:
@@ -614,24 +638,65 @@ class App(tk.Tk):
             self.page_action_btn.pack(side="left")
         else:
             self.page_action_btn.pack_forget()
-        self.dirty_lbl.pack_configure() if index == 0 else None
-        self.dirty_var.set("\u25cf  Unsaved changes" if index == 0 and getattr(self.quiz_tab, "dirty", False) else "")
-        self.page_title_var.set(SECTIONS[index][1])
-        self.page_sub_var.set(SECTIONS[index][2])
+        lesson_page = key in ("lesson", "quiz")
+        self.dirty_var.set("\u25cf  Unsaved changes" if lesson_page and getattr(self.quiz_tab, "dirty", False) else "")
+        _k, grp, _i, title, sub = PAGES[PAGE_KEYS.index(key)]
+        self.page_title_var.set(("Lesson  \u203a  " + title) if grp == "LESSON" and key != "lesson" else title)
+        self.page_sub_var.set(sub)
         self._scroll.canvas.yview_moveto(0)
 
-    def _nav_hover(self, index, inside):
-        if index == self._section:
+    def _show_dirty(self, dirty):
+        self.dirty_var.set("\u25cf  Unsaved changes" if dirty and self._page in ("lesson", "quiz") else "")
+
+    def _nav_hover(self, key, inside):
+        if key == self._page:
             return
-        bar, btn = self._nav_items[index]
+        bar, btn = self._nav_items[key]
         btn.configure(bg=theme.P["nav_hover"] if inside else theme.P["nav"])
 
-    def _on_tab_changed(self, event=None):
-        try:
-            tab = self.notebook.nametowidget(self.notebook.select())
-        except (tk.TclError, KeyError):
+    # -- one selected lesson across the Lesson pages -------------------------------------------------------------
+
+    def _lesson_vars(self, tab):
+        """(subject, group, lesson) StringVars of a tab's lesson picker, or None (pages with no picker)."""
+        if tab is self.quiz_tab:
+            return tab.subject_var, tab.group_var, tab.delete_lesson_var
+        if tab in (self.assignment_tab, self.attachment_tab):
+            return tab.subject_var, tab.group_var, tab.lesson_var
+        return None
+
+    def _lesson_pick(self, tab):
+        v = self._lesson_vars(tab)
+        return tuple(x.get() for x in v) if v else None
+
+    def _apply_lesson_pick(self, tab, pick):
+        """Select the same subject / group / lesson on `tab`, when it has them. The Lesson/Quiz form is never moved
+        while it holds a loaded lesson or unsaved changes (Generate writes to the subject picked there)."""
+        v = self._lesson_vars(tab)
+        subject, group, lesson = pick
+        if not v or not lesson or self._lesson_pick(tab) == pick:
             return
-        if hasattr(tab, "_refresh_lessons"):
+        if tab is self.quiz_tab and (tab.dirty or tab._editing):
+            return
+        subject_var, group_var, lesson_var = v
+        if subject != subject_var.get():
+            if subject not in [label for _s, label in common.SUBJECTS]:
+                return
+            subject_var.set(subject)
+            tab._refresh_groups()
+        if group != group_var.get():
+            if group not in tab.group_combo["values"]:
+                return
+            group_var.set(group)
+            tab._refresh_lessons()
+        combo = tab.delete_lesson_combo if tab is self.quiz_tab else tab.lesson_combo
+        if lesson in combo["values"] and lesson != lesson_var.get():
+            lesson_var.set(lesson)
+            if tab is self.attachment_tab:
+                tab._refresh_attachment_list()
+
+    def _on_tab_changed(self, event=None):
+        tab = getattr(self, "_shown_widget", None)
+        if tab is not None and hasattr(tab, "_refresh_lessons"):
             tab._refresh_lessons()
 
     def _refresh_all_lessons(self):

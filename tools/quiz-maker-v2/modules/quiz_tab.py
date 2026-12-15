@@ -195,6 +195,13 @@ class QuizTab(ttk.Frame):
 
     def _build_form(self):
         pad = {"padx": 10, "pady": 6}
+        # The hub shows this tab as two pages (show_part): "lesson" = open / new / details / assignment, and
+        # "quiz" = the questions, the quiz-page video and Generate. Made first, so the cards packed into them
+        # (pack in_=) stack above them. On its own (no hub) both are shown, one under the other.
+        self.lesson_page = ttk.Frame(self)
+        self.quiz_page = ttk.Frame(self)
+        self.part = None
+        self.lesson_banner_var = tk.StringVar(value="")
 
         info_frame = tk.LabelFrame(self, text="Lesson")
         info_frame.pack(fill="x", **pad)
@@ -305,7 +312,7 @@ class QuizTab(ttk.Frame):
         tk.Button(btn_row_del2, text="Empty trash...", command=self._empty_trash,
                   fg="#8a1f1f").pack(side="left")
         self.open_help = tk.Label(del_frame,
-                 text="Preview/Load/Delete use the Subject selected above. \u201cLoad for editing\u201d pulls that "
+                 text="Preview/Load/Delete use the Subject and Group in the Lesson card below. \u201cLoad for editing\u201d pulls that "
                       "lesson's questions, chapters, name, description, video and assignment prompt back into "
                       "the form below \u2014 change what you need, then Generate lesson files to save it in place "
                       "(existing files are overwritten, its listing card is updated, nothing is duplicated). "
@@ -360,15 +367,51 @@ class QuizTab(ttk.Frame):
         self.teacher_locked = False
         self._frames = {"info": info_frame, "assign": assign_frame, "gen": gen_row}
 
-        # Page order, top to bottom, the way a lesson is made: open (or start) a lesson, its details, the
-        # questions, the assignment, the quiz-page video, then Generate.
-        for frame in (del_frame, info_frame, q_frame, assign_frame, solution_frame, gen_row):
-            info = frame.pack_info()
-            info.pop("in", None)
-            frame.pack_forget()
-            frame.pack(**info)
+        # The Quiz page starts with which lesson these questions belong to (the lesson is picked on the Lesson page).
+        banner = self.lesson_banner = tk.Frame(self)
+        tk.Label(banner, textvariable=self.lesson_banner_var, anchor="w", justify="left",
+                 font=("TkDefaultFont", 10, "bold")).pack(side="left", fill="x", expand=True)
+
+        # Page order, top to bottom, the way a lesson is made. Lesson page: open (or start) a lesson, its details,
+        # its assignment. Quiz page: which lesson, the questions, the quiz-page video, then Generate.
+        for page, frames in ((self.lesson_page, (del_frame, info_frame, assign_frame)),
+                             (self.quiz_page, (banner, q_frame, solution_frame, gen_row))):
+            for frame in frames:
+                info = frame.pack_info() if frame.winfo_manager() == "pack" else dict(pad, fill="x")
+                info.pop("in", None)
+                frame.pack_forget()
+                frame.pack(in_=page, **info)
+                frame.lift(page)
+        self.lesson_name_var.trace_add("write", lambda *_a: self._update_banner())
+        self.show_part(None)
 
         self._refresh_groups()
+
+    # -- the two pages (hub) --------------------------------------------------
+
+    def show_part(self, part):
+        """"lesson", "quiz", or None for both (the tab on its own)."""
+        self.part = part
+        self.lesson_page.pack_forget()
+        self.quiz_page.pack_forget()
+        if part in (None, "lesson"):
+            self.lesson_page.pack(fill="x")
+        if part in (None, "quiz"):
+            self.quiz_page.pack(fill="both", expand=True)
+        self._update_banner()
+
+    def _update_banner(self):
+        name = self.lesson_name_var.get().strip() if hasattr(self, "lesson_name_var") else ""
+        if getattr(self, "_editing", None):
+            text = "Lesson: {}   ({} \u203a {})".format(name or self._editing["lesson_slug"],
+                                                       self._editing["subject_slug"], self._editing["lesson_slug"])
+        elif name:
+            text = "New lesson: {}   (not generated yet)".format(name)
+        else:
+            text = "New lesson. Pick or name it on the Lesson page first."
+        if getattr(self, "dirty", False):
+            text += "   \u25cf unsaved"
+        self.lesson_banner_var.set(text)
 
     # -- groups & delete lesson --------------------------------------------
 
@@ -708,8 +751,7 @@ class QuizTab(ttk.Frame):
             self.save_questions_btn.pack_forget()
             self.teacher_note.pack_forget()
             for w, info in self._saved_pack.items():
-                info.pop("in", None)
-                w.pack(**info)
+                w.pack(**info)                 # same place (its "in" kept: the cards live on the two pages)
 
     def _teacher_refuses(self, what):
         if self.teacher_locked:
@@ -920,6 +962,7 @@ class QuizTab(ttk.Frame):
             self.dirty = True
             if self.on_dirty_changed:
                 self.on_dirty_changed(True)
+            self._update_banner()
 
     def _clear_dirty(self, if_rev=None):
         """Mark the form saved; with if_rev, only when nothing changed since that revision."""
@@ -928,6 +971,7 @@ class QuizTab(ttk.Frame):
         self.dirty = False
         if self.on_dirty_changed:
             self.on_dirty_changed(False)
+        self._update_banner()
 
     def _set_questions(self, items):
         self.questions = items
@@ -1013,9 +1057,12 @@ class QuizTab(ttk.Frame):
         top.bind_all("<Control-Shift-Z>", self._handle_redo)
         top.bind_all("<Control-Shift-z>", self._handle_redo)
 
+    # Set by the hub (app_main) to "is this tab's page showing"; on its own the tab is always active.
+    is_shown = None
+
     def _is_active_tab(self):
         try:
-            return self.master.select() == str(self)
+            return self.is_shown() if self.is_shown else True
         except Exception:
             return False
 
