@@ -500,6 +500,8 @@ function handleReportPhotos(payload) {
   var expected = Math.max(0, Math.min(60, parseInt(payload.expected, 10) || 0));
   var counts = _p2cImageCounts(student, attempt), got = 0;
   Object.keys(counts).forEach(function (k) { got += counts[k]; });
+  // Nothing to upload (expected 0): no "Photos incomplete 0/0" ping. The quiz / homework ping already went.
+  if (!expected) return { ok: true, received: got, skipped: true };
   var cache = CacheService.getScriptCache();
   var ck = "rph:" + attempt + ":" + got + ":" + expected;
   if (cache.get(ck)) return { ok: true, received: got, duplicate: true };

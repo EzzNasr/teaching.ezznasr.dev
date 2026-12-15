@@ -14,9 +14,9 @@ const STUDENTS = [['phone', 'role', 'teacher_scope', 'is_admin'],
                   ['01000000001', 'teacher', 'programming', 'TRUE'],
                   ['01000000002', 'teacher', 'Science', ''],
                   ['01000000003', 'student', '', '']];
-function build(props, students) {
+function build(props, students, counts) {
   const calls = [], reads = { n: 0 };
-  const ctx = vm.createContext({ console, calls, reads, ROWS: students || STUDENTS, PAYS: { ps: { scope: 'science/grade-2/chapter-1' } },
+  const ctx = vm.createContext({ console, calls, reads, ROWS: students || STUDENTS, COUNTS: counts || { a: 2 }, PAYS: { ps: { scope: 'science/grade-2/chapter-1' } },
     props: Object.assign({ TELEGRAM_BOT_TOKEN: MAIN, TELEGRAM_ADMIN_CHAT_ID: '111' }, props), JSON, String, Object, Array, Number, Math });
   vm.runInContext([
     line('TG_SUBJECT_BOTS'), line('P4_SUBJECTS'),
@@ -25,7 +25,7 @@ function build(props, students) {
     'function p4_readStudents_(){ reads.n++; var c = {}; ROWS[0].forEach(function(h, k){ c[h] = k + 1; }); return { values: ROWS, c: c }; }',
     'var UrlFetchApp = { fetch: function(url, o){ calls.push({ token: (/\\/bot([^/]+)\\//.exec(url) || [])[1], body: JSON.parse(o.payload) }); return { getContentText: function(){ return "{}"; } }; } };',
     'var _c = {}; var CacheService = { getScriptCache: function(){ return { get: function(k){ return k in _c ? _c[k] : null; }, put: function(k, v){ _c[k] = v; } }; } };',
-    'function _normalizePhone(p){ return String(p); } function _p2cImageCounts(){ return { a: 2 }; }',
+    'function _normalizePhone(p){ return String(p); } function _p2cImageCounts(){ return COUNTS; }',
     ['p4_subjectOf', 'p4_parseScope_', 'p4_cell_', 'p4_roleOf_', 'p4_scopeOf_', '_isTruthyFlag', '_tgBotKeyFor_', '_tgAdminIds', '_tgCall',
      '_tgUpdatesKeyFor_', '_tgTeacherSubjects_', '_tgSubjectOfPayload_', '_notifyAdmin', '_esc', '_prettyLesson', '_lessonWithTitle_',
      '_autoScoreLine', '_writtenLine', '_notifySubmission', '_notifyQuiz', 'handleReportPhotos'].map(pick).join('\n'),
@@ -36,7 +36,7 @@ let pass = 0, fail = 0; const t = (n, ok, d) => { ok ? pass++ : fail++; console.
 const ok = { ok: true };
 const hw = l => ({ name: 'Sara', student_id: '0100', lesson_path: l, answers: [], submission_type: 'graded' });
 const quiz = (l, subject) => ({ name: 'Ali', student_id: '0101', lesson_path: l, subject: subject, questions: [{ type: 'mcq', is_correct: true }] });
-const photos = l => ({ student_id: '0102', attempt_id: 'abcdefgh12', expected: 2, kind: 'quiz', lesson_path: l });
+const photos = (l, expected) => ({ student_id: '0102', attempt_id: 'abcdefgh12', expected: expected === undefined ? 2 : expected, kind: 'quiz', lesson_path: l });
 const one = b => b.calls.length === 1 ? b.calls[0] : null;
 
 // --- set up with its own bot
@@ -76,5 +76,15 @@ b.ctx._notifyQuiz(quiz('science/x'), ok);
 t('no science teacher any more: science becomes the owner\'s', one(b) && one(b).token === MINE, b.calls);
 b = build({ TELEGRAM_BOT_TOKEN_MINE: MINE }); b.ctx._notifyQuiz(quiz('programming/x'), ok); b.ctx._notifyQuiz(quiz('math/x'), ok);
 t('teacher list is cached (one sheet read for many pings)', b.reads.n === 1, b.reads);
+
+// --- nothing to upload (0/0): no "Photos incomplete" ping (owner report 2026-12-15); real gaps still warn
+b = build({}, null, {}); b.ctx.handleReportPhotos(photos('programming/x/y', 0));
+t('0/0 photos: no Telegram message', b.calls.length === 0, b.calls);
+b = build({}, null, {}); b.ctx.handleReportPhotos(photos('programming/x/y', 2));
+t('0/2 photos: still warns "Photos incomplete"', one(b) && /Photos incomplete<\/b> 0\/2/.test(one(b).body.text), b.calls);
+b = build({}, null, { a: 1 }); b.ctx.handleReportPhotos(photos('programming/x/y', 3));
+t('1/3 photos: still warns "Photos incomplete"', one(b) && /Photos incomplete<\/b> 1\/3/.test(one(b).body.text), b.calls);
+b = build({}, null, {}); b.ctx._notifyQuiz(quiz('programming/x'), ok);
+t('quiz with no written questions: score ping kept, no photo warning', one(b) && /MCQ 1\/1/.test(one(b).body.text) && !/photo/i.test(one(b).body.text), b.calls);
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);
