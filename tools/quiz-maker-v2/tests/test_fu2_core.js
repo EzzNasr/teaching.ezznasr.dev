@@ -93,7 +93,7 @@ const STUB_ROUTES = `
   const al = e.ctx.P3_STAFF_ALLOW;
   t('the 10 staff actions are on P3_STAFF_ALLOW', STAFF_FU2.every(a => al.indexOf(a) >= 0), al);
   t('the 2 admin-only actions are NOT', ADMIN_ONLY_FU2.every(a => al.indexOf(a) < 0), al);
-  t('the Phase 3 actions are still there (13) and nothing else was added', al.length === 23, al.length);
+  t('the Phase 3 actions are still there (13), plus 10 fu2 and 3 centre results, nothing else', al.length === 26, al.length);
   e.makeAssistant();
   for (const a of STAFF_FU2) {
     const r = e.post(Object.assign({ action: a }, e.SARA));

@@ -16,6 +16,7 @@ const LISTED = ['admin_followup_overview', 'admin_followup_set_attendance', 'adm
   'admin_grading_queue', 'admin_grade_written', 'admin_get_written_models', 'get_written_image'];
 // Follow-up v2 appends these 10 (admin_fu2_notify_test and admin_fu2_group_duplicates stay admin only). Total 23.
 // (the last two, admin_req_month_get / _save, came in Nov 2026 with the month's required lessons)
+const CENTRE = ['admin_centre_exams', 'admin_centre_exam', 'admin_centre_record'];   // centre (paper) results, Dec 2026
 const FU2_STAFF = ['admin_fu2_mark_done', 'admin_fu2_notify_settings_get', 'admin_fu2_notify_settings_save', 'admin_req_get', 'admin_req_save_global',
   'admin_req_save_group', 'admin_req_check', 'admin_req_history', 'admin_req_month_get', 'admin_req_month_save'];
 const FU2_ADMIN_ONLY = ['admin_fu2_notify_test', 'admin_fu2_group_duplicates'];
@@ -37,7 +38,7 @@ function build() {
 // ---- allow-list is exactly the frozen contract
 {
   const api = build();
-  t('P3_STAFF_ALLOW is exactly the 13 Phase 3 actions plus the 10 follow-up v2 ones; the two admin-only fu2 actions are not on it', JSON.stringify(api.env.ctx.P3_STAFF_ALLOW.slice().sort()) === JSON.stringify(LISTED.concat(FU2_STAFF).sort()) && FU2_ADMIN_ONLY.every(a => api.env.ctx.P3_STAFF_ALLOW.indexOf(a) === -1), JSON.stringify(api.env.ctx.P3_STAFF_ALLOW));
+  t('P3_STAFF_ALLOW is exactly the 13 Phase 3 actions plus the 10 follow-up v2 ones and the 3 centre-results ones; the two admin-only fu2 actions are not on it', JSON.stringify(api.env.ctx.P3_STAFF_ALLOW.slice().sort()) === JSON.stringify(LISTED.concat(FU2_STAFF, CENTRE).sort()) && FU2_ADMIN_ONLY.every(a => api.env.ctx.P3_STAFF_ALLOW.indexOf(a) === -1), JSON.stringify(api.env.ctx.P3_STAFF_ALLOW));
 }
 
 // ---- before any role exists: nobody is an assistant, nothing changes
@@ -110,7 +111,7 @@ function build() {
 
   // staff list
   const ls = api.call('p3_admin_list_staff', Object.assign({ action: 'p3_admin_list_staff' }, api.ADMIN));
-  t('list_staff: admin (read-only) + assistant, and the allow-list', ls.ok && ls.staff.length === 2 && ls.staff.some(s => s.role === 'admin') && ls.staff.some(s => s.role === 'assistant' && s.phone === api.P('sara')) && ls.allow.length === 23, JSON.stringify(ls));
+  t('list_staff: admin (read-only) + assistant, and the allow-list', ls.ok && ls.staff.length === 2 && ls.staff.some(s => s.role === 'admin') && ls.staff.some(s => s.role === 'assistant' && s.phone === api.P('sara')) && ls.allow.length === 26, JSON.stringify(ls));
 
   // revoking takes effect on the very next call
   const rv = api.setRole(api.P('sara'), '');

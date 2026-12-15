@@ -628,6 +628,47 @@
       "note": "lesson resolved from the WrittenAnswers row"
     },
     {
+      "action": "admin_centre_exams",
+      "rule": "TEAM",
+      "needs": [],
+      "via": [
+        "ses"
+      ],
+      "filter": null,
+      "fields": {},
+      "note": "centre results: the handler lists only exams of subjects in scope"
+    },
+    {
+      "action": "admin_centre_exam",
+      "rule": "TEAM",
+      "needs": [
+        "L"
+      ],
+      "via": [
+        "ses"
+      ],
+      "filter": null,
+      "fields": {
+        "lesson": "lesson"
+      }
+    },
+    {
+      "action": "admin_centre_record",
+      "rule": "TEAM",
+      "needs": [
+        "L",
+        "St"
+      ],
+      "via": [
+        "ses"
+      ],
+      "filter": null,
+      "fields": {
+        "lesson": "lesson",
+        "student": "student"
+      }
+    },
+    {
       "action": "get_written_image",
       "rule": "TEAM",
       "needs": [

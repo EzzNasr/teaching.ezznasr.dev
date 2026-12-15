@@ -1765,6 +1765,15 @@ function doPost(e) {
       case "admin_grading_queue":   // S4
         return _json(_p2Post("p4_filter", _p2Call("p2_admin_grading_queue", payload), payload));
 
+      case "admin_centre_exams":   // centre (paper) results
+        return _json(handleAdminCentreExams(payload));
+
+      case "admin_centre_exam":
+        return _json(handleAdminCentreExam(payload));
+
+      case "admin_centre_record":
+        return _json(handleAdminCentreRecord(payload));
+
       case "admin_grade_written":   // S4
         return _json(_p2Call("p2_admin_grade_written", payload));
 
@@ -4747,6 +4756,157 @@ function handleAdminGetQuizContent(payload) {
   }
 }
 
+// -- Centre results: an exam solved on paper at the centre, entered by staff ------------------
+// Staff (owner, teachers, assistants) pick one of the synced quizzes (QuizContent), a student, and the questions the
+// student got wrong on paper. The server grades it like an online attempt (_p2cGradeOne for the answer texts) and
+// writes ONE ordinary QuizResults row, with source "centre" (online rows leave it blank). So every dashboard, the
+// follow-up page and the parents' quiz-marks messages (FollowupTeacher.gs) read it exactly like an online attempt.
+// Re-entering the same student + exam + date replaces that row (a correction), never adds a second one.
+// Scope: the P4 gate (LW on lesson, SP on student) for teachers and scoped assistants; the list is filtered here.
+var CENTRE_SOURCE = "centre";
+var CENTRE_EXTRA_COLS = ["source", "entered_by", "note", "base_score", "base_total", "written_awarded", "written_max"];
+
+function _centreCtx_(payload) { return typeof p4_ctx === "function" ? p4_ctx(payload) : null; }
+function _centreInScope_(ctx, lessonPath) { return !ctx || !p4_isScoped_(ctx) || p4_teacherCovers(ctx, lessonPath); }
+
+function _centreQuiz_(lessonPath) {
+  var json = _lookupQuizContent(lessonPath), quiz = null;
+  try { quiz = json ? JSON.parse(json) : null; } catch (e) { quiz = null; }
+  if (!quiz || !Array.isArray(quiz.questions) || !quiz.questions.length) throw new Error("This exam has no questions on the server yet. Generate it from Quiz Maker first.");
+  return quiz;
+}
+
+function handleAdminCentreExams(payload) {
+  _requireAdminSession(payload);
+  var ctx = _centreCtx_(payload), out = [];
+  var sheet = _ss().getSheetByName("QuizContent");
+  if (sheet && sheet.getLastRow() >= 2) {
+    _sheetValuesAsObjects(sheet).forEach(function (r) {
+      var lesson = _canonKey(String(r.lesson || "").trim().toLowerCase());
+      if (!lesson || !_centreInScope_(ctx, lesson)) return;
+      var q = null;
+      try { q = JSON.parse(String(r.content_json || "")); } catch (e) { q = null; }
+      if (!q || !Array.isArray(q.questions) || !q.questions.length) return;
+      out.push({ lesson: lesson, title: String(q.title || "") || _prettyLesson(lesson), subject: String(q.subject || p4_subjectOf(lesson) || ""),
+                 questions: q.questions.length, updated_at: String(r.updated_at || "") });
+    });
+  }
+  out.sort(function (a, b) { return a.updated_at < b.updated_at ? 1 : a.updated_at > b.updated_at ? -1 : (a.title < b.title ? -1 : 1); });
+  return { ok: true, exams: out };
+}
+
+// The exam's questions with their correct answers, numbered 1..n as printed, so staff can check which one was wrong.
+function handleAdminCentreExam(payload) {
+  _requireAdminSession(payload);
+  var lesson = _lessonPath(payload.lesson);
+  if (!_centreInScope_(_centreCtx_(payload), lesson)) throw new Error("Not authorized.");
+  var quiz = _centreQuiz_(lesson);
+  var qs = quiz.questions.map(function (q, i) {
+    var e = _p2cGradeOne(q, i, null, 0);
+    var o = { n: i + 1, qid: e.qid, type: e.type, prompt: e.question || "", correct_answer: e.correct_answer || "", chapter: e.chapter };
+    if (e.type === "written") o.max = e.max;
+    if (Array.isArray(q.options) && e.type !== "match") o.options = q.type === "truefalse" ? ["True", "False"] : q.options;
+    return o;
+  });
+  return { ok: true, exam: { lesson: lesson, title: quiz.title || _prettyLesson(lesson), subject: quiz.subject || p4_subjectOf(lesson) || "", questions: qs } };
+}
+
+// Pure: quiz content + the wrong qids + written marks -> the record fields an online attempt would have.
+function _centreGrade_(quiz, wrong, marks) {
+  var bad = {}, entries = [], base = 0, baseT = 0, wA = 0, wM = 0;
+  (wrong || []).forEach(function (x) { bad[String(x)] = true; });
+  marks = marks || {};
+  quiz.questions.forEach(function (q, i) {
+    var e = _p2cGradeOne(q, i, null, 0), isBad = !!bad[e.qid];
+    e.centre = true;
+    if (e.type === "written") {
+      var m = marks.hasOwnProperty(e.qid) && marks[e.qid] !== "" && marks[e.qid] !== null ? Number(marks[e.qid]) : (isBad ? 0 : e.max);
+      if (!isFinite(m) || m < 0) throw new Error("Question " + (i + 1) + ": marks must be a number from 0.");
+      if (m > e.max) throw new Error("Question " + (i + 1) + ": marks can't be more than " + e.max + ".");
+      e.awarded = Math.round(m * 100) / 100; e.note = ""; e.pending = false; e.image_count = 0; e.your_answer = "[on paper]";
+      e.correct = e.awarded >= e.max; e.is_correct = e.correct; e.partial = e.awarded > 0 && e.awarded < e.max;
+      wA += e.awarded; wM += e.max;
+    } else {
+      e.is_correct = !isBad;
+      e.your_answer = isBad ? "" : e.correct_answer;
+      baseT += 1; if (!isBad) base += 1;
+    }
+    entries.push(e);
+  });
+  return { questions: entries, base_score: base, base_total: baseT, written_awarded: wA, written_max: wM,
+           score: Math.round((base + wA) * 100) / 100, total: Math.round((baseT + wM) * 100) / 100 };
+}
+
+function handleAdminCentreRecord(payload) {
+  _requireAdminSession(payload);
+  var lesson = _lessonPath(payload.lesson);
+  var ctx = _centreCtx_(payload);
+  if (!_centreInScope_(ctx, lesson)) throw new Error("Not authorized.");
+  var quiz = _centreQuiz_(lesson);
+  var phone = _normalizePhone(payload.student);
+  if (!phone) throw new Error("Choose a student.");
+  var stud = null;
+  _sheetValuesAsObjects(_students()).forEach(function (r) { if (!stud && _phonesMatch(r.phone, phone)) stud = r; });
+  if (!stud) throw new Error("That student is not registered.");
+  var date = String(payload.date || "").trim() || _fmt(new Date(), TZ, false);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Date must look like 2026-12-15.");
+  if (payload.wrong !== undefined && !Array.isArray(payload.wrong)) throw new Error("wrong must be a list.");
+  var known = {};
+  quiz.questions.forEach(function (q, i) { known[_p2cQid(q, i)] = true; });
+  (payload.wrong || []).forEach(function (x) { if (!known[String(x)]) throw new Error("Question " + x + " is not in this exam."); });
+  var marks = payload.marks && typeof payload.marks === "object" ? payload.marks : {};
+  Object.keys(marks).forEach(function (k) { if (!known[k]) throw new Error("Question " + k + " is not in this exam."); });
+  var g = _centreGrade_(quiz, payload.wrong, marks);
+  var note = String(payload.note == null ? "" : payload.note).slice(0, 500);
+  var by = _phoneKey(payload.student_id);
+  var slug = String(quiz.lesson || "").trim() || lesson.split("/").pop();
+  var subject = String(quiz.subject || p4_subjectOf(lesson) || "").trim();
+  var key = "centre:" + _phoneKey(phone) + "|" + lesson + "|" + date;
+  var at = date + " " + _fmt(new Date(), TZ, true).slice(11);
+  var rec = {
+    student_id: phone, name: String(stud.display_name || "").trim(), subject: subject, lesson: slug,
+    quiz_title: quiz.title || null, date: date, start_time: at, end_time: at, score: g.score, total: g.total,
+    questions_json: JSON.stringify(g.questions), dedupe_key: key, source: CENTRE_SOURCE, entered_by: by, note: note,
+    base_score: g.base_score, base_total: g.base_total, written_awarded: g.written_awarded, written_max: g.written_max,
+  };
+  var res = _withLock(function () {
+    var sheet = _quizResultsSheet();
+    _ensureColumns(sheet, CENTRE_EXTRA_COLS);
+    var c = _headerIndex(sheet), last = sheet.getLastRow();
+    if (last >= 2 && c.dedupe_key) {
+      var keys = sheet.getRange(2, c.dedupe_key, last - 1, 1).getValues();
+      for (var i = 0; i < keys.length; i++) {
+        if (String(keys[i][0]) !== key) continue;
+        var row = sheet.getRange(i + 2, 1, 1, sheet.getLastColumn()).getValues()[0];
+        Object.keys(c).forEach(function (h) { if (rec.hasOwnProperty(h)) row[c[h] - 1] = rec[h] === null ? "" : rec[h]; });
+        sheet.getRange(i + 2, 1, 1, row.length).setValues([row]);
+        return { ok: true, updated: true };
+      }
+    }
+    _appendByHeader(sheet, rec);
+    return { ok: true, updated: false };
+  }, UPLOAD_LOCK_WAIT_MS);
+  _notifyCentre_(rec, lesson, res, payload);
+  res.score = g.score; res.total = g.total; res.date = date; res.name = rec.name;
+  res.wrong = g.questions.filter(function (q) { return !q.is_correct; }).map(function (q) { return q.i + 1; });
+  return res;
+}
+
+function _notifyCentre_(rec, lesson, res, payload) {
+  try {
+    var pct = rec.total ? " (" + Math.round(rec.score / rec.total * 100) + "%)" : "";
+    var wrong = JSON.parse(rec.questions_json).filter(function (q) { return !q.is_correct; }).map(function (q) { return q.i + 1; });
+    var who = "";
+    try { var s = _sheetValuesAsObjects(_students()).filter(function (r) { return _phoneKey(r.phone) === rec.entered_by; })[0]; who = s ? String(s.display_name || "") : ""; } catch (e) { who = ""; }
+    _notifyAdmin("🏫 <b>Centre exam " + (res.updated ? "corrected" : "recorded") + "</b>\n\n👤 " + _esc(rec.name || rec.student_id) +
+      "\n📘 " + _esc(_lessonWithTitle_(_prettyLesson(lesson), rec.quiz_title)) + "\n🎯 " + rec.score + "/" + rec.total + pct +
+      (wrong.length ? "\n❌ Wrong: " + wrong.join(", ") : "\n✅ No mistakes") + (rec.note ? "\n📝 " + _esc(rec.note) : "") +
+      (who ? "\n✏️ by " + _esc(who) : ""), undefined, _tgSubjectOfPayload_({ lesson_path: lesson, subject: rec.subject }));
+  } catch (err) {
+    console.error("notifyCentre failed: " + err);
+  }
+}
+
 // -- Quiz access overrides: open a locked quiz for one phone/group, for a while ------
 // Layers on top of the global Quizzes lock, the same way Entitlements layer on top of
 // the video lock. A quiz that is OPEN globally ignores this entirely. A quiz that is
@@ -7577,6 +7737,9 @@ function p3_setup_enable_followup_flags() {
 
 // The actions an assistant may call. S3 owns this list; nobody else edits it.
 var P3_STAFF_ALLOW = [
+  "admin_centre_exams",
+  "admin_centre_exam",
+  "admin_centre_record",
   "admin_followup_overview",
   "admin_followup_set_attendance",
   "admin_followup_save_group",
@@ -8628,6 +8791,10 @@ var P4_ACTIONS = (function () {
   add("admin_monthly_review", { rule: "SP", needs: ["SP", "GP"], St: ["student"], G: ["group"], opt: ["SP", "GP"], any: true, ses: true, filter: "p4f_admin_monthly_review" });
   add("admin_log_parent_notification", { rule: "SP", needs: ["SP"], St: ["student"], ses: true });
   // Written answers: the stored answer decides the student and the lesson
+  // Centre (paper) results: the exam list is filtered by the handler; one exam needs its lesson in scope, recording also the student
+  add("admin_centre_exams", { rule: "ALLOW", needs: [], ses: true });
+  add("admin_centre_exam", { rule: "LW", needs: ["LW"], L: ["lesson"], ses: true });
+  add("admin_centre_record", { rule: "LW", needs: ["LW", "SP"], L: ["lesson"], St: ["student"], ses: true });
   add("admin_grade_written get_written_image", { rule: "SP", needs: ["SP", "LW"], res: "written", ses: true });
   // Owner only
   add("admin_migrate_lesson_keys p3_admin_set_role p3_admin_backfill_submission", { rule: "O", needs: [] });

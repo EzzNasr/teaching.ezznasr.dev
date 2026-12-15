@@ -1,0 +1,92 @@
+// Centre (paper) results: staff record an exam a student solved on paper, through the REAL doPost (P4 gate + router).
+//  - who: owner, teacher (own subjects + own students), scoped assistant (teacher's scope), legacy assistant; never a student / nobody
+//  - the exam list and one exam (with correct answers, numbered as printed) come from QuizContent
+//  - the wrong questions + written marks are graded like an online attempt and stored as ONE ordinary QuizResults row,
+//    source "centre", so the dashboards and parents' quiz-marks messages read it like any attempt
+//  - same student + exam + date again replaces the row; a Telegram message goes out
+//   node tests/test_centre_results.js        (run from tools/quiz-maker-v2)
+const fs = require('fs'), path = require('path'), vm = require('vm');
+const { makeWorld, S1PHONE, S2PHONE } = require('./test_p4_s4_support');
+let fails = 0, passes = 0;
+const t = (n, ok, d) => { console.log((ok ? 'PASS ' : 'FAIL ') + n + (ok ? '' : '  ' + String(d === undefined ? '' : d).slice(0, 500))); ok ? passes++ : fails++; };
+const J = o => JSON.stringify(o);
+const NA = r => !!r && r.ok === false && /Not authorized/.test(r.error || '');
+
+const W = makeWorld();
+const { api, post } = W;
+['FollowupRouter.gs', 'FollowupWhatsApp.gs', 'FollowupTeacher.gs'].forEach(f =>
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'apps_script', f), 'utf8'), api.env.ctx, { filename: f }));
+const C = api.env.ctx;
+const as = (who, p) => post(Object.assign({}, p, who));
+const M1 = W.lessons.math, PR = W.lessons.programming;
+
+const QUIZ = { subject: 'math', lesson: 'lesson-1', title: 'Paper exam 1', questions: [
+  { q: 'Legacy 1+1?', options: ['1', '2'], correct: 1 },
+  { type: 'truefalse', prompt: 'Sky is blue', correct: true },
+  { type: 'mcq', prompt: 'Pick primes', options: ['2', '3', '4'], correct: [0, 1] },
+  { type: 'match', prompt: 'Match', rows: [{ label: 'a', correct: 'x' }], options: ['x', 'y'] },
+  { type: 'written', qid: 'w5', prompt: 'Prove it', max_marks: 4 },
+] };
+let r = post({ action: 'admin_set_quiz_content', token: 'tok', lesson: M1, content_json: J(QUIZ) });
+t('setup: math exam synced', r.ok, J(r));
+post({ action: 'admin_set_quiz_content', token: 'tok', lesson: PR, content_json: J({ subject: 'programming', lesson: 'lesson-1', title: 'Loops', questions: [{ q: 'x', options: ['a', 'b'], correct: 0 }] }) });
+
+// ---------------------------------------------------------------- who may call
+const list = { action: 'admin_centre_exams' };
+t('owner lists both exams', (as(W.owner, list).exams || []).length === 2);
+r = as(W.T, list);
+t('teacher sees only math', r.ok && r.exams.length === 1 && r.exams[0].lesson === M1 && r.exams[0].questions === 5 && r.exams[0].title === 'Paper exam 1', J(r));
+r = as(W.A, list);
+t('scoped assistant sees the teacher\'s math only', r.ok && r.exams.length === 1 && r.exams[0].lesson === M1, J(r));
+t('legacy assistant sees both', (as(W.L, list).exams || []).length === 2);
+t('refused: student', as(W.S1, list).ok === false);
+t('refused: nobody', post(list).ok === false);
+
+r = as(W.T, { action: 'admin_centre_exam', lesson: M1 });
+const qs = (r.exam || {}).questions || [];
+t('exam: 5 numbered questions with correct answers', r.ok && qs.length === 5 && qs[0].n === 1 && qs[0].correct_answer === '2' &&
+  qs[1].correct_answer === 'True' && qs[2].correct_answer === '2, 3' && qs[4].type === 'written' && qs[4].max === 4 && qs[4].qid === 'w5', J(r));
+t('teacher cannot open the programming exam', NA(as(W.T, { action: 'admin_centre_exam', lesson: PR })));
+t('student cannot open an exam', as(W.S1, { action: 'admin_centre_exam', lesson: M1 }).ok === false);
+
+// ---------------------------------------------------------------- record
+const rec = { action: 'admin_centre_record', lesson: M1, student: S1PHONE, date: '2026-12-14', wrong: ['1', '2'], marks: { w5: 3 }, note: 'Good effort' };
+const sentBefore = api.fetches.length;
+r = as(W.T, rec);
+t('teacher records for own student: 2/4 MCQ + 3/4 written = 5/8', r.ok && r.updated === false && r.score === 5 && r.total === 8 && J(r.wrong) === '[2,3,5]', J(r));
+const rows = () => C._sheetValuesAsObjects(C._quizResultsSheet()).filter(x => String(x.source) === 'centre');
+let row = rows()[0] || {};
+const qj = JSON.parse(row.questions_json || '[]');
+t('row looks like an online attempt (subject, lesson slug, title, date)', row.subject === 'math' && row.lesson === 'lesson-1' &&
+  row.quiz_title === 'Paper exam 1' && row.date === '2026-12-14' && row.name === 'Owned Student' && Number(row.score) === 5 && Number(row.total) === 8, J(row));
+t('row is marked centre, with who and the note', row.source === 'centre' && String(row.entered_by) === C._phoneKey(W.phones.T) && row.note === 'Good effort', J(row));
+t('entries: wrong ones not correct, correct answer kept; others correct', qj.length === 5 && qj[1].is_correct === false && qj[1].correct_answer === 'True' &&
+  qj[1].your_answer === '' && qj[0].is_correct === true && qj[0].your_answer === '2' && qj[2].is_correct === false && qj[3].is_correct === true, J(qj));
+t('written entry shaped like a graded one (R-DASH-WRITTEN-1): awarded/max, partial, not pending', qj[4].type === 'written' && qj[4].awarded === 3 &&
+  qj[4].max === 4 && qj[4].partial === true && qj[4].pending === false && qj[4].is_correct === false, J(qj[4]));
+t('base / written columns filled like a graded attempt', Number(row.base_score) === 2 && Number(row.base_total) === 4 && Number(row.written_awarded) === 3 && Number(row.written_max) === 4, J(row));
+const tg = api.fetches.slice(sentBefore).map(f => J(f.body)).join(' ');
+t('Telegram message sent', /Centre exam recorded/.test(tg) && /Wrong: 2, 3/.test(tg), tg.slice(0, 300));
+
+r = as(W.A, Object.assign({}, rec, { wrong: [], marks: {} }));
+t('same student/exam/date again (assistant) replaces the row: full marks', r.ok && r.updated === true && r.score === 8 && rows().length === 1, J(r));
+r = as(W.L, Object.assign({}, rec, { date: '2026-12-15', wrong: ['w5'], marks: {} }));
+t('another date adds a second row; a wrong written question with no mark = 0', r.ok && r.updated === false && r.score === 4 && rows().length === 2, J(r));
+
+t('teacher cannot record for a foreign student', NA(as(W.T, Object.assign({}, rec, { student: S2PHONE }))));
+t('teacher cannot record the programming exam', NA(as(W.T, Object.assign({}, rec, { lesson: PR }))));
+t('student cannot record', as(W.S1, rec).ok === false);
+t('unknown question refused', /not in this exam/.test(as(W.owner, Object.assign({}, rec, { wrong: ['9'] })).error || ''));
+t('marks above max refused', /more than 4/.test(as(W.owner, Object.assign({}, rec, { marks: { w5: 5 } })).error || ''));
+t('bad date refused', /Date must/.test(as(W.owner, Object.assign({}, rec, { date: '14/12' })).error || ''));
+t('unregistered student refused', /not registered/.test(as(W.owner, Object.assign({}, rec, { student: '01099999999' })).error || ''));
+t('an exam with no content refused', /no questions/.test(as(W.owner, Object.assign({}, rec, { lesson: 'math/test-course/none' })).error || ''));
+
+// ---------------------------------------------------------------- read like any attempt
+r = as(W.S1, { action: 'get_my_results' });
+t('student dashboard gets the centre rows', r.ok && r.quiz_results.filter(x => x.source === 'centre').length === 2, J(r).slice(0, 300));
+r = as(W.T, { action: 'admin_fu2_tq_marks', quiz: 'math|lesson-1' });
+t("parents' quiz-marks page lists the centre mark", r.ok && r.rows.length === 1 && r.rows[0].out_of === 8, J(r));
+
+console.log(`\n${passes} passed, ${fails} failed`);
+process.exit(fails ? 1 : 0);

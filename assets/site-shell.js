@@ -31,6 +31,7 @@
     { p: "wrong-questions", en: "Wrong questions", ar: "الأسئلة الغلط", s: "students", ic: "x", roles: ["admin"] },
     { p: "my-lessons", en: "Lessons and questions", ar: "الدروس والأسئلة", s: "teaching", ic: "book", roles: ["teacher", "admin"] },
     { p: "grading", en: "Grading", ar: "التصحيح", s: "teaching", ic: "pen", roles: ALL_STAFF, count: "grading" },
+    { p: "centre", en: "Centre results", ar: "درجات السنتر", s: "teaching", ic: "pen", roles: ALL_STAFF },
     { p: "my-messages", en: "Marks on WhatsApp", ar: "رسايل الدرجات", s: "teaching", ic: "msg", roles: ["teacher", "admin"] },
     { p: "access-requests", href: "access?tab=requests", en: "Pending payments", ar: "طلبات الدفع", s: "money", ic: "card", roles: WORK, page: "access", count: "payments" },
     { p: "access", en: "Lesson access", ar: "الوصول للدروس", s: "money", ic: "key", roles: WORK },

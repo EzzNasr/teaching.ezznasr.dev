@@ -477,7 +477,8 @@ window.PageLang = (function () {
     var list = el("div", { class: "d-list" });
     newestFirst(quizRows).forEach(function (r) {
       var score = Number(r.score) || 0, total = Number(r.total) || 0;
-      var took = durationLabel(r.start_time, r.end_time);
+      var centre = String(r.source || "") === "centre";   // solved on paper at the centre, entered by staff (admin_centre_record)
+      var took = centre ? "" : durationLabel(r.start_time, r.end_time);
       var qs = parseJsonList(r.questions_json);
       qs.forEach(function (q) { if (q && typeof q === "object") q._sid = r.dedupe_key; });
       var slug = r.lesson || "";
@@ -485,8 +486,9 @@ window.PageLang = (function () {
       list.appendChild(attemptRow({
         breakdown: R.markBreakdown(r, qs),
         title: info.name || r.quiz_title || r.lesson || x("كويز", "Quiz"),
-        trail: [R.chip("quiz", x("كويز", "Quiz"))].concat(lessonTrail(r.subject, slug, attemptChapter(qs, slug)),
-          [fmtWhen(r.start_time || r.date), took ? x("المدة ", "Time ") + took : ""]),
+        trail: [R.chip("quiz", x("كويز", "Quiz"))].concat(centre ? [R.chip("centre", x("سنتر · ورقي", "Centre · paper"))] : [],
+          lessonTrail(r.subject, slug, attemptChapter(qs, slug)),
+          [fmtWhen(centre ? r.date : (r.start_time || r.date)), took ? x("المدة ", "Time ") + took : "", centre && r.note ? "📝 " + r.note : ""]),
         score: score, total: total,
         items: function () { return qs; },
       }));

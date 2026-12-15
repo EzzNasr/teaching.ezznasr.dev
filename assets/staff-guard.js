@@ -35,6 +35,7 @@
     "requirements": OWNER_TEAM,
     "student-summary": ALL_STAFF,
     "grading": ALL_STAFF,
+    "centre": ALL_STAFF,
     "master": WORK,
     "access": WORK,
     "my-team": ["teacher"],

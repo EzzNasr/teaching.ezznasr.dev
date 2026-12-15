@@ -13,7 +13,7 @@
   "tools/quiz-maker-v2/apps_script/Requirements.gs",
   "tools/quiz-maker-v2/apps_script/Revenue.gs"
  ],
- "count": 1302,
+ "count": 1312,
  "items": {
   "ATTACH_LIST_HEADERS": {
    "kind": "var",
@@ -174,6 +174,16 @@
    "kind": "var",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
    "hash": "076a0b043a830012"
+  },
+  "CENTRE_EXTRA_COLS": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "276f6de754e3c749"
+  },
+  "CENTRE_SOURCE": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "ddff42ec56439fd5"
   },
   "CHAPTER_PRICE_EGP": {
    "kind": "var",
@@ -1255,6 +1265,26 @@
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
    "hash": "0f7b964182c50af3"
   },
+  "_centreCtx_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "83551da964154bc2"
+  },
+  "_centreGrade_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "2d611f2905d3b2bb"
+  },
+  "_centreInScope_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "36ef940632a1008e"
+  },
+  "_centreQuiz_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "22fcc82410dd2450"
+  },
   "_checkOverrideYmd": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
@@ -1714,6 +1744,11 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
    "hash": "19e7aed2e3988275"
+  },
+  "_notifyCentre_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "076bf667beef6527"
   },
   "_notifyQuiz": {
    "kind": "function",
@@ -3563,7 +3598,7 @@
   "doPost": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "fddce90266bb0e5a"
+   "hash": "faf97563c59643b4"
   },
   "findPhoneCollisions": {
    "kind": "function",
@@ -4349,6 +4384,21 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
    "hash": "7081d1c571bed25f"
+  },
+  "handleAdminCentreExam": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "58aa966a36206da7"
+  },
+  "handleAdminCentreExams": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "8c9c6eb61f0fb5d6"
+  },
+  "handleAdminCentreRecord": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "bbf7354d04c5cfdf"
   },
   "handleAdminDecidePayment": {
    "kind": "function",
