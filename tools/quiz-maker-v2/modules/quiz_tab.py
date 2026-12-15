@@ -1212,6 +1212,20 @@ class QuizTab(ttk.Frame):
         track_class = common.track_class_for_group(subject_slug, group_relpath)
         drive_cfg = common.get_drive_config(common.load_config())
 
+        # The solution-video lookups below (quiz, assignment) only READ the Videos sheet, so they start now and
+        # run while the quiz content is sent, instead of one Apps Script round-trip after another. They read the
+        # pages as they are before this generate writes them, exactly as before.
+        quiz_path = os.path.join(lesson_dir, "quiz.html")
+        bridge_on = bool(drive_cfg["web_app_url"] and drive_cfg["admin_token"])
+        quiz_video_wait = common.call_soon(
+            common.video_block_for_regen, drive_cfg["web_app_url"], drive_cfg["admin_token"], location_label,
+            "quiz", quiz_path, lesson_name, parallel=bridge_on)
+        assign_video_wait = None
+        if include_assignment:
+            assign_video_wait = common.call_soon(
+                common.video_block_for_regen, drive_cfg["web_app_url"], drive_cfg["admin_token"], location_label,
+                "assignment", assignment_path, lesson_name, parallel=bridge_on)
+
         # The questions (and their correct answers) now live behind the same
         # lock the "Quiz gate" lock/unlock control sets — get_quiz only hands
         # them to a viewer the server has actually cleared, the same way a
@@ -1248,9 +1262,7 @@ class QuizTab(ttk.Frame):
         # renders the real thing client-side, so baking it back in on every
         # regen would defeat any lock on it. Otherwise preserve whatever's
         # already baked into the page (legacy, not-yet-migrated video, or none).
-        quiz_path = os.path.join(lesson_dir, "quiz.html")
-        quiz_video_block = common.video_block_for_regen(
-            drive_cfg["web_app_url"], drive_cfg["admin_token"], location_label, "quiz", quiz_path, lesson_name)
+        quiz_video_block = quiz_video_wait()     # started above, next to drive_cfg
 
         quiz_html = common.load_template("quiz.html")
         quiz_html = (quiz_html
@@ -1277,9 +1289,7 @@ class QuizTab(ttk.Frame):
             # (via the Assignment Maker tab's "Solution video" control)
             # across regeneration, same as submit_mode above — and same
             # backend-managed-vs-legacy handling as quiz_video_block above.
-            assign_video_block = common.video_block_for_regen(
-                drive_cfg["web_app_url"], drive_cfg["admin_token"], location_label, "assignment",
-                assignment_path, lesson_name)
+            assign_video_block = assign_video_wait()     # started above, next to drive_cfg
 
             assignment_html = common.load_template("assignment.html")
             assignment_html = (assignment_html
