@@ -4638,7 +4638,7 @@
   "handleReportPhotos": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "cac7ccd95bcef0cb"
+   "hash": "f7b73250f5178fdd"
   },
   "handleRequestAccess": {
    "kind": "function",
