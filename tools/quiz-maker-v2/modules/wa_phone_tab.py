@@ -100,6 +100,19 @@ class WaPhoneTab(ttk.Frame):
             self.bk_tree.column(key, width=width, anchor="w")
         self.bk_tree.pack(fill="x", padx=8, pady=(0, 6))
 
+        ck = tk.LabelFrame(self, text="Claude inbox task key (lets the backend wake the WhatsApp inbox task when messages arrive)")
+        ck.pack(fill="x", **pad)
+        c2 = tk.Frame(ck)
+        c2.pack(fill="x", padx=8, pady=6)
+        tk.Label(c2, text="Key from claude.ai (task > edit > Add trigger > API > Generate token):").pack(side="left")
+        self.ck_var = tk.StringVar()
+        tk.Entry(c2, textvariable=self.ck_var, width=34, show="\u2022").pack(side="left", padx=(4, 8))
+        self._btn(c2, "Save key", self._ck_save, bold=True)
+        self._btn(c2, "Check", lambda: self._job("Claude key", self._do_ck_status))
+        self._btn(c2, "Remove key", self._ck_clear)
+        self.ck_state = tk.StringVar(value="")
+        tk.Label(ck, textvariable=self.ck_state, anchor="w").pack(fill="x", padx=8, pady=(0, 6))
+
         lg = tk.LabelFrame(self, text="What the phone says")
         lg.pack(fill="both", expand=True, **pad)
         self.log = tk.Text(lg, height=10, wrap="word", font=("Consolas", 9))
@@ -235,6 +248,37 @@ class WaPhoneTab(ttk.Frame):
         return code, out
 
     # -- buttons --------------------------------------------------------------------------------------------------
+
+    def _ck_save(self):
+        key = self.ck_var.get().strip()
+        if not key:
+            return messagebox.showinfo("Claude key", "Paste the key from claude.ai first.")
+        self._job("Save Claude key", self._do_ck_save, key)
+
+    def _do_ck_save(self, key):
+        st = W.backend_claude_key_set(self._drive(), key)
+        if not st.get("ok"):
+            raise W.PhoneError(st.get("error") or "The backend refused the key.")
+        self._ui(lambda: self.ck_var.set(""))     # never keep the key on screen
+        self._show_ck(st)
+
+    def _ck_clear(self):
+        if messagebox.askyesno("Claude key", "Remove the key? The backend then stops waking the inbox task "
+                                             "(the 07:05 daily run still happens)."):
+            self._job("Remove Claude key", self._do_ck_clear)
+
+    def _do_ck_clear(self):
+        self._show_ck(W.backend_claude_key_clear(self._drive()))
+
+    def _do_ck_status(self):
+        self._show_ck(W.backend_claude_key_status(self._drive()))
+
+    def _show_ck(self, st):
+        if not st.get("ok"):
+            raise W.PhoneError(st.get("error") or "No answer from the backend.")
+        text = W.claude_key_text(st)
+        self._say("Claude key: " + text)
+        self._ui(lambda: self.ck_state.set(text))
 
     def _let_in(self):
         if not self._owner_only():

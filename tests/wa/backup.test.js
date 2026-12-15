@@ -83,6 +83,16 @@ const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), "wab-"));
     ok(env.post({ action: "admin_fu2_wa_revoke_old_sender", token: "x" }).ok === false && env.props.WA_SENDER_TOKEN === "old-y7-key", "revoke_old_sender needs the admin token");
     const rv = env.post({ action: "admin_fu2_wa_revoke_old_sender", token: "tok" });
     ok(rv.ok && rv.removed === true && !env.props.WA_SENDER_TOKEN && env.props.WA_DEVICE_TOKEN, "revoke_old_sender removes the first phone's key and keeps the device key");
+    const KEY = "sk-ant-oat01-" + "A".repeat(40) + "wxyz";
+    ok(env.post({ action: "admin_fu2_wa_claude_key_set", token: "x", key: KEY }).ok === false && !env.props.CLAUDE_ROUTINE_FIRE_TOKEN, "claude_key_set needs the admin token");
+    ok(env.post({ action: "admin_fu2_wa_claude_key_status", token: "x" }).ok === false, "claude_key_status needs the admin token");
+    ok(env.post({ action: "admin_fu2_wa_claude_key_set", token: "tok", key: "hello" }).ok === false && !env.props.CLAUDE_ROUTINE_FIRE_TOKEN, "a value that is not an sk-ant- key is refused");
+    const ck = env.post({ action: "admin_fu2_wa_claude_key_set", token: "tok", key: "  " + KEY + " " });
+    ok(ck.ok && ck.set === true && ck.ends_with === "wxyz" && ck.saved_at && env.props.CLAUDE_ROUTINE_FIRE_TOKEN === KEY, "claude_key_set saves the key (trimmed) and answers set + last 4");
+    const cs = env.post({ action: "admin_fu2_wa_claude_key_status", token: "tok" });
+    ok(cs.ok && cs.set && cs.ends_with === "wxyz" && JSON.stringify(cs).indexOf(KEY) < 0 && JSON.stringify(ck).indexOf(KEY) < 0, "claude_key_status never returns the key itself");
+    const cc = env.post({ action: "admin_fu2_wa_claude_key_set", token: "tok", clear: true });
+    ok(cc.ok && cc.set === false && !env.props.CLAUDE_ROUTINE_FIRE_TOKEN, "clear: true removes the key");
 
     const tok = s1.token, data = Buffer.from("fake tgz bytes");
     const up = (kind, extra) => env.post(Object.assign({ action: "admin_fu2_wa_backup", wa_token: tok, kind, size: data.length, sha256: crypto.createHash("sha256").update(data).digest("hex"), data_b64: data.toString("base64"), device: "tab-a7" }, extra || {}));

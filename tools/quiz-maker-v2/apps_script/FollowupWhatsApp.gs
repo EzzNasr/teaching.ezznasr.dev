@@ -844,5 +844,47 @@ function fu2_wa_routes_() {
     admin_fu2_wa_setup_device: fu2_wa_wrap_(fu2_wa_setupDeviceAction_, true),
     admin_fu2_wa_set_teacher_session: fu2_wa_wrap_(fu2_wa_setTeacherSessionAction_, true),
     admin_fu2_wa_revoke_old_sender: fu2_wa_wrap_(fu2_wa_revokeOldSenderAction_, true),
+    admin_fu2_wa_claude_key_set: fu2_wa_wrap_(ck_setAction_, true),
+    admin_fu2_wa_claude_key_status: fu2_wa_wrap_(ck_statusAction_, true),
   };
 }
+
+// =====================================================================================
+// The Claude inbox task key  (Dec 2026)
+//
+// Saves the key that lets the backend start the cloud task "WhatsApp inbox -> Calendar + Notion" (Anthropic's API
+// trigger for a scheduled task, docs/whatsapp/README.md section F). The key is made once on claude.ai (the task's edit
+// dialog: Add trigger > API > Generate token) and pasted into the Quiz Maker app (tab "WhatsApp phone", owner only),
+// which calls these two actions. The Apps Script settings page only shows 50 Script Properties, so this is the way in.
+//
+//   admin_fu2_wa_claude_key_set     owner: {key} saves it, {clear:true} removes it -> the status below
+//   admin_fu2_wa_claude_key_status  owner: {} -> {ok, set, ends_with, saved_at}  (never the key itself)
+//
+// Routed through fu2_wa_routes_() below. Neither action is in P4_ACTIONS or P3_STAFF_ALLOW, so a
+// teacher token or an assistant session is refused: only the ADMIN_TOKEN (the owner's app) or the owner's session.
+// =====================================================================================
+
+var CK_PROP = "CLAUDE_ROUTINE_FIRE_TOKEN";
+var CK_PROP_AT = "CLAUDE_ROUTINE_FIRE_TOKEN_SAVED_AT";
+
+function ck_status_() {
+  var k = _props().getProperty(CK_PROP) || "";
+  return { ok: true, set: !!k, ends_with: k ? k.slice(-4) : "", saved_at: k ? (_props().getProperty(CK_PROP_AT) || "") : "" };
+}
+
+function ck_setAction_(payload) {
+  if (payload.clear === true) {
+    _props().deleteProperty(CK_PROP);
+    _props().deleteProperty(CK_PROP_AT);
+    return ck_status_();
+  }
+  var key = String(payload.key == null ? "" : payload.key).trim();
+  if (!/^sk-ant-[A-Za-z0-9_\-]{16,400}$/.test(key)) {
+    throw new Error("That does not look like the task's key (it starts with sk-ant-). Copy it again from claude.ai.");
+  }
+  _props().setProperty(CK_PROP, key);
+  _props().setProperty(CK_PROP_AT, _fmt(new Date(), TZ, true));
+  return ck_status_();
+}
+
+function ck_statusAction_(payload) { return ck_status_(); }

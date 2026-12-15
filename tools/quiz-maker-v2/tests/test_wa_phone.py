@@ -116,6 +116,20 @@ except W.PhoneError as e:
     check("no Web App URL: says where to set it", "Settings" in str(e))
 drive_bridge._post_json = real_post
 
+# the Claude inbox task key (admin_fu2_wa_claude_key_*): what is sent, and what the owner sees
+sent = []
+drive_bridge._post_json = lambda url, p, timeout=0: (sent.append(p), {"ok": True, "set": True, "ends_with": "wxyz", "saved_at": "2026-12-15 17:00"})[1]
+st = W.backend_claude_key_set({"web_app_url": "u", "admin_token": "t"}, "sk-ant-oat01-abc")
+check("claude key: saved through admin_fu2_wa_claude_key_set with the admin token", sent[-1]["action"] == "admin_fu2_wa_claude_key_set"
+      and sent[-1]["key"] == "sk-ant-oat01-abc" and sent[-1]["token"] == "t", sent[-1])
+W.backend_claude_key_clear({"web_app_url": "u", "admin_token": "t"})
+check("claude key: remove sends clear", sent[-1].get("clear") is True and "key" not in sent[-1])
+W.backend_claude_key_status({"web_app_url": "u", "admin_token": "t"})
+check("claude key: status action", sent[-1]["action"] == "admin_fu2_wa_claude_key_status")
+check("claude key: shown as set + last 4, never the key", W.claude_key_text(st) == "Set, ending ...wxyz (saved 2026-12-15 17:00).")
+check("claude key: not set says what it means", "cannot start" in W.claude_key_text({"ok": True, "set": False}))
+drive_bridge._post_json = real_post
+
 # the scripts against a fake phone folder, with a real sh when there is one
 sh = shutil.which("sh")
 if sh:

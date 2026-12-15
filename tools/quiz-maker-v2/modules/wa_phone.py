@@ -349,6 +349,25 @@ def _post(drive, action, extra=None, timeout=drive_bridge.DEFAULT_TIMEOUT):
         raise PhoneError(str(e))
 
 
+def backend_claude_key_set(drive, key):
+    """Save the key that lets the backend start the cloud inbox task (FollowupWhatsApp.gs, admin_fu2_wa_claude_key_*). Answers set/ends_with."""
+    return _post(drive, "admin_fu2_wa_claude_key_set", {"key": key})
+
+
+def backend_claude_key_clear(drive):
+    return _post(drive, "admin_fu2_wa_claude_key_set", {"clear": True})
+
+
+def backend_claude_key_status(drive):
+    return _post(drive, "admin_fu2_wa_claude_key_status")
+
+
+def claude_key_text(st):
+    if not st.get("set"):
+        return "Not set: the backend cannot start the inbox task."
+    return "Set, ending ...%s (saved %s)." % (st.get("ends_with", ""), st.get("saved_at", "") or "?")
+
+
 def backend_setup_device(drive, names, rotate=False):
     return _post(drive, "admin_fu2_wa_setup_device", {"sessions": names, "rotate": bool(rotate)})
 
