@@ -135,13 +135,41 @@
     return el("p", { class: "m-state" + (w.ready ? "" : " err"), text: parts.join(" ") });
   }
 
+  // Exam picker sections: one per grade (from the lesson key), then centre / paper exams.
+  // In a grade: general exams first (newest first), then lessons by chapter and lesson number.
+  var GRADE_NAMES = { "grade-1-secondary": "Grade 1 Secondary · أولى ثانوي", "grade-2-secondary": "Grade 2 Secondary · تانية ثانوي",
+    "grade-3-secondary": "Grade 3 Secondary · تالتة ثانوي" };
+  function dmy(s) { var m = /^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(String(s || "")); return m ? m[3] + m[2].padStart(2, "0") + m[1].padStart(2, "0") : ""; }
+  function quizGroups(list) {
+    var groups = {}, order = [];
+    list.forEach(function (q) {
+      var key = String(q.lesson || q.id || ""), gm = /(grade-\d+-[a-z]+)/.exec(key), lm = /chapter-(\d+)-lesson-(\d+)/.exec(key);
+      var gid = /^offline\//.test(key) ? "~offline" : gm ? gm[1] : "~other";
+      var label = gid === "~offline" ? "Centre · paper exams · امتحانات السنتر" : gid === "~other" ? "Other · تاني"
+        : (q.subject ? q.subject.charAt(0).toUpperCase() + q.subject.slice(1) + " · " : "") + (GRADE_NAMES[gid] || gid);
+      if (!groups[gid]) { groups[gid] = { label: label, items: [] }; order.push(gid); }
+      groups[gid].items.push({ q: q, ch: lm ? +lm[1] : 0, ls: lm ? +lm[2] : 0, d: dmy(q.last_date) });
+    });
+    order.sort(function (a, b) { return (a.charAt(0) === "~") - (b.charAt(0) === "~") || (a < b ? -1 : a > b ? 1 : 0); });
+    return order.map(function (gid) {
+      var g = groups[gid];
+      g.items.sort(function (a, b) {
+        return (a.ch > 0) - (b.ch > 0) || a.ch - b.ch || a.ls - b.ls || (a.d < b.d ? 1 : a.d > b.d ? -1 : 0);
+      });
+      return { label: g.label, items: g.items.map(function (x) { return x.q; }) };
+    });
+  }
+
   function render() {
     clear(root);
     var top = el("div", { class: "m-card" }, [el("h2", { text: "١. اختار الامتحان" }), waLine()]);
     if (!S.quizzes.length) { top.appendChild(el("p", { class: "m-state", text: "مفيش امتحانات لطلابك لسه." })); root.appendChild(top); return; }
     var sel = el("select", { class: "m-in", "aria-label": "الامتحان", on: { change: function () { pickQuiz(sel.value); } } },
-      [el("option", { value: "", text: "— اختار —" })].concat(S.quizzes.map(function (q) {
-        return el("option", { value: q.id, selected: q.id === S.quiz, text: q.title + " · " + q.takers + " طالب" + (q.last_date ? " · " + q.last_date : "") });
+      [el("option", { value: "", text: "— اختار —" })].concat(quizGroups(S.quizzes).map(function (g) {
+        return el("optgroup", { label: g.label }, g.items.map(function (q) {
+          return el("option", { value: q.id, selected: q.id === S.quiz,
+            text: q.title + "  —  " + q.takers + " طالب" + (q.last_date ? " · " + q.last_date : "") });
+        }));
       })));
     top.appendChild(sel);
     root.appendChild(top);
