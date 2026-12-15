@@ -38,3 +38,4 @@ Older, hand-pasted deploys are recorded in `docs/attendance/decisions.md`.*
 | 2026-12-14 03:57 | 98 | `9da11f8` | 97 | FollowupWhatsApp | smoke green |
 | 2026-12-14 05:29 | 99 | `5c60589` | 98 | FollowupWhatsApp | smoke green |
 | 2026-12-14 23:44 | 100 | `c24a773` | 99 | Code, FollowupWhatsApp, PaymentIntake | smoke green |
+| 2026-12-15 17:35 | 101 | `bf76394` | 100 | FollowupWhatsApp, Followuprouter, InboxWake (new) | smoke green |
