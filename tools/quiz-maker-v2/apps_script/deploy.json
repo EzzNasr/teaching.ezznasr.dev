@@ -14,6 +14,7 @@
     { "repo": "Revenue.gs", "live": "Revenue.gs" },
     { "repo": "Packages.gs", "live": "Packages" },
     { "repo": "PaymentIntake.gs", "live": "PaymentIntake" },
+    { "repo": "InboxWake.gs", "live": "InboxWake" },
     { "generated": "version", "live": "Version" }
   ]
 }

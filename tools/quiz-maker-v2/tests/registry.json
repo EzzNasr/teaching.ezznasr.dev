@@ -1719,6 +1719,16 @@
       ]
     },
     {
+      "id": "R-WA-INBOXWAKE",
+      "title": "InboxWake: the backend starts the WhatsApp inbox cloud task only when rows wait (10 min old, 30-min gap, 60-min catch-up, no key = nothing, one alert after 3 failures, Retry-After, status hides the key)",
+      "status": "active",
+      "owner": "wa",
+      "cmd": [
+        "node",
+        "../../tests/wa/inboxwake.test.js"
+      ]
+    },
+    {
       "id": "R-QM-DEPLOY",
       "title": "Desktop tool: Settings > Deploy backend lists the files from deploy.json, warns before confirming, deploys with one click when nothing blocks it, and its progress window ticks the script steps (fake script, never Google)",
       "status": "active",
