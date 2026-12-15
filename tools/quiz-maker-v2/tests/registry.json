@@ -1667,6 +1667,17 @@
       ]
     },
     {
+      "id": "R-QM-HUB",
+      "title": "Desktop tool: the hub window: sidebar pages (Lesson > Lesson, Attachments, Quiz, Assignment, Lesson tags; WhatsApp phone; Settings page, no popup), the Lesson/Quiz split, one lesson shared across the Lesson pages, the Claude key on Settings (fake key, fake backend), teacher lock in the hub",
+      "status": "active",
+      "needs": "python",
+      "owner": "quiz-maker",
+      "cmd": [
+        "python",
+        "tests/test_hub_layout.py"
+      ]
+    },
+    {
       "id": "R-QM-QLIST",
       "title": "Desktop tool: question list operations behind multi-select (remove many, keep only, duplicate with a fresh written qid, move as a block, set chapter, summary)",
       "status": "active",
