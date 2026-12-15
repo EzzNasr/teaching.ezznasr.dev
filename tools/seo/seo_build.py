@@ -75,14 +75,35 @@ def fmt(cfg, text, **extra):
 
 
 # --------------------------------------------------------------------------- text helpers
+# During run() each index.html is read once: a lesson's index.html is otherwise read again by each of its pages
+# (name, lede, question count). write() keeps the cached copy current, so a later read sees what is on disk.
+# Only index.html files are kept (the only ones read twice), so the cache stays small.
+_READ_CACHE = None
+
+
+def _cache_key(path):
+    if os.path.basename(path) != "index.html":
+        return None
+    return os.path.normcase(os.path.abspath(path))
+
+
 def read(path):
+    key = _cache_key(path) if _READ_CACHE is not None else None
+    if key is not None and key in _READ_CACHE:
+        return _READ_CACHE[key]
     with open(path, "r", encoding="utf-8", newline="") as f:
-        return f.read()
+        text = f.read()
+    if key is not None:
+        _READ_CACHE[key] = text
+    return text
 
 
 def write(path, text):
     with open(path, "w", encoding="utf-8", newline="") as f:
         f.write(text)
+    key = _cache_key(path) if _READ_CACHE is not None else None
+    if key is not None:
+        _READ_CACHE[key] = text
 
 
 def esc(s):
@@ -202,6 +223,37 @@ def find_git_root(start):
         if parent == cur:
             return None
         cur = parent
+
+
+def git_lastmod_many(root, rels):
+    """{rel: last commit date} for many pages from ONE `git log` (one call per page took ~25 ms each on Windows).
+    A page missing from the map (not committed yet, odd file name) falls back to git_lastmod."""
+    out = {}
+    try:
+        gr = find_git_root(root)
+        if not gr or not rels:
+            return out
+        by_repo_path = {}
+        for rel in rels:
+            rp = os.path.relpath(os.path.join(root, rel), gr).replace(os.sep, "/")
+            by_repo_path[rp] = rel
+        r = subprocess.run(["git", "-c", "core.quotepath=off", "log", "--format=%x01%cs", "--name-only", "--"]
+                           + sorted(by_repo_path), cwd=gr, capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=60)
+        if r.returncode != 0:
+            return {}
+        date = None
+        for line in r.stdout.splitlines():
+            if line.startswith("\x01"):
+                d = line[1:].strip()
+                date = d if re.match(r"^\d{4}-\d{2}-\d{2}$", d) else None
+            elif line and date:
+                rel = by_repo_path.get(line)
+                if rel is not None and rel not in out:
+                    out[rel] = date
+    except Exception:
+        return {}
+    return out
 
 
 def git_lastmod(root, rel):
@@ -550,10 +602,10 @@ def stamp(cfg, root, rel, apply_changes, stats):
 # --------------------------------------------------------------------------- sitemap / robots / manifest
 def write_sitemap(cfg, root, results, apply_changes):
     site = cfg["site_url"]
-    rows = []
-    for r in results:
-        if r["kind"] in ("home", "page", "lesson") and r["meta"].get("robots", "").startswith("index"):
-            rows.append((url_path(r["rel"]), git_lastmod(root, r["rel"])))
+    rels = [r["rel"] for r in results
+            if r["kind"] in ("home", "page", "lesson") and r["meta"].get("robots", "").startswith("index")]
+    known = git_lastmod_many(root, rels)
+    rows = [(url_path(rel), known[rel] if rel in known else git_lastmod(root, rel)) for rel in rels]
     rows.sort(key=lambda t: (t[0] != "/", t[0]))
     out = ['<?xml version="1.0" encoding="UTF-8"?>',
            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
@@ -669,6 +721,15 @@ def run(root=None, check=False, og=False, quiet=False):
         pass
     root = os.path.abspath(root or DEFAULT_ROOT)
     cfg = load_config()
+    global _READ_CACHE
+    _READ_CACHE = {}
+    try:
+        return _run(root, cfg, check, og, quiet)
+    finally:
+        _READ_CACHE = None
+
+
+def _run(root, cfg, check, og, quiet):
     apply_changes = not check
     stats = {"changed": 0, "same": 0, "links": 0}
     results = []
