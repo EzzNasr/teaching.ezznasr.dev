@@ -107,6 +107,8 @@ function fu2_wa_write_(sh, row, o) {
 }
 function fu2_wa_append_(sh, o) { fu2_wa_write_(sh, sh.getLastRow() + 1, o); }
 function fu2_wa_items_(r) { try { var a = JSON.parse(r.log_items || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+// The number + the text with its spacing tidied: two rows with the same key are the same WhatsApp message.
+function fu2_wa_sameKey_(to, text) { return _normalizePhone(to) + "|" + String(text == null ? "" : text).replace(/\s+/g, " ").trim(); }
 function fu2_wa_itemsKey_(items) {
   return items.map(function (it) { return String(it.kind).toLowerCase() + ":" + String(it.ref).toLowerCase(); }).sort().join("|");
 }
@@ -202,8 +204,12 @@ function fu2_wa_enqueue_(payload) {
   var logged = fu2_wa_loggedMap_();
   return _withLock(function () {
     var sh = fu2_wa_sheet_(), rows = fu2_wa_rows_(sh), now = new Date(), nowStr = fu2_wa_nowStr_(), since = _fmt(new Date(now.getTime() - FU2_WA_DEDUPE_DAYS * 86400000), TZ, true);
-    var recent = {}, keys = {};
+    var recent = {}, keys = {}, same = {};
     rows.forEach(function (r) {
+      // Owner rule 2026-12-16: the exact same text to the same number is never queued twice (waiting, in flight, or sent
+      // in the last FU2_WA_DEDUPE_DAYS, live only), whatever its log refs say. A double tap once queued 4 parents twice.
+      if (r.mode === mode && (r.status === "queued" || r.status === "sending" || r.status === "unknown" || (r.status === "sent" && r.sent_at >= since && mode === "live")))
+        same[fu2_wa_sameKey_(r.to, r.text)] = r.status;
       if (r.dedupe_key && r.mode === mode && (r.status === "queued" || r.status === "sending" || r.status === "unknown" || r.status === "sent")) keys[r.dedupe_key] = r.status;
       // test mode: an already-SENT test does not block sending the same student again (the owner re-tests freely);
       // one still waiting or in flight does, so a double tap never queues two
@@ -223,6 +229,7 @@ function fu2_wa_enqueue_(payload) {
       else if (na && +na <= now.getTime()) why = "too late (not_after has passed)";
       else if (!/^[1-9]\d{10,14}$/.test(to)) why = "parent number is not a full international number";
       else if (!text) why = "empty message";
+      else if (same[fu2_wa_sameKey_(to, text)]) why = "same message already " + same[fu2_wa_sameKey_(to, text)];
       else if (text.length > FU2_WA_TEXT_MAX) why = "message too long";
       else if (!items.length) why = "nothing to log";
       else if (recent[key + "#" + fu2_wa_itemsKey_(items)]) why = "already " + recent[key + "#" + fu2_wa_itemsKey_(items)];
@@ -232,7 +239,7 @@ function fu2_wa_enqueue_(payload) {
         group_key: groupKey, group: group, event: event, student_key: key, student_phone: _normalizePhone(it.student_phone || ""), student_name: name,
         to: to, text: text, log_items: JSON.stringify(items), status: "queued", attempts: 0, lease_until: "", sent_at: "", result: "", error: "", updated_at: nowStr,
         teacher_id: teacherId, session: "", not_after: na, dedupe_key: dk };
-      fu2_wa_append_(sh, row); recent[key + "#" + fu2_wa_itemsKey_(items)] = "queued"; if (dk) keys[dk] = "queued"; queued++;
+      fu2_wa_append_(sh, row); recent[key + "#" + fu2_wa_itemsKey_(items)] = "queued"; same[fu2_wa_sameKey_(to, text)] = "queued"; if (dk) keys[dk] = "queued"; queued++;
     });
     return { ok: true, mode: mode, queued: queued, skipped: skipped };
   });

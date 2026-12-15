@@ -59,6 +59,8 @@ const enqueue = (env, items, o) => env.admin(Object.assign({ action: 'admin_fu2_
   t('enqueue: 2 queued, 3 skipped with reasons (local number, empty text, nothing to log)', e1.ok && e1.queued === 2 && e1.skipped.length === 3 &&
     /international/.test(e1.skipped[0].reason) && /empty/.test(e1.skipped[1].reason) && /nothing to log/.test(e1.skipped[2].reason), j(e1));
   t('the same tap again queues nothing (already queued)', enqueue(env, [item(1), item(2, { log_items: [{ kind: 'quiz', ref: L1 }, { kind: 'homework', ref: L1 }] })]).queued === 0);
+  const dup = enqueue(env, [item(1, { log_items: [{ kind: 'custom', ref: 'quiz-marks-parents:other/path' }] })]);
+  t('the same text to the same number under other log refs is refused (same message already queued)', dup.ok && dup.queued === 0 && /same message already queued/.test((dup.skipped[0] || {}).reason || ''), j(dup));
   const rows = env.outbox();
   t('outbox rows: queued, live, text kept, phone digits as text', rows.length === 2 && rows.every(r => r.status === 'queued' && r.mode === 'live') && rows[0].to === '20110000001' && rows[0].text === 'السلام عليكم 1', j(rows.map(r => [r.status, r.to])));
   const c1 = env.phone({ action: 'admin_fu2_wa_claim', max: 1 });
