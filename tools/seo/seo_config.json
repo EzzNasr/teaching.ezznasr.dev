@@ -63,6 +63,10 @@
       "phrase": "Programming lesson",
       "level": "Beginner"
     },
+    "programming/engineering": {
+      "phrase": "Engineering lesson",
+      "level": "University engineering"
+    },
     "english": {
       "phrase": "English lesson",
       "level": "Intermediate to advanced"
@@ -110,6 +114,11 @@
       "title": "More Programming Lessons: Functions & Robotics | {site_name}",
       "description": "Extra programming lessons outside the Baccalaureate track: functions, if/elif/else conditionals and a hands-on robotics session, each with a quiz and assignment.",
       "crumb": "More lessons"
+    },
+    "/programming/engineering/": {
+      "title": "Engineering Lessons: Data Structures & Algorithms | {site_name}",
+      "description": "Lessons for engineering students: data structures and algorithms, each with a video, a quiz and an assignment.",
+      "crumb": "Engineering lessons"
     },
     "/math/": {
       "title": "Math Lessons and Practice | {site_name}",
