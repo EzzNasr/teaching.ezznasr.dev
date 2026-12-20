@@ -21,7 +21,7 @@ bash scripts/test_all.sh --strict                      # fast gate, about a minu
 bash scripts/test_all.sh --strict --e2e --require-all  # full gate, the same as CI
 ```
 
-On Windows, put `PYTHONIOENCODING=utf-8` in front, and do not run anything else heavy while the full gate runs (a few
+On Windows, the gate sets `PYTHONIOENCODING=utf-8` itself; do not run anything else heavy while the full gate runs (a few
 browser tests time out under load and pass alone). A new test goes into `tools/quiz-maker-v2/tests/registry.json`;
 then regenerate the table with `python scripts/gen_regression_table.py`. [docs/TESTING.md](docs/TESTING.md) has the
 details.

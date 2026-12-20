@@ -16,6 +16,9 @@ set -u
 SITE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 QM="$SITE/tools/quiz-maker-v2"
 cd "$SITE" || exit 2
+# Python tests print Arabic. On Windows a piped child (the registry runner, the deploy script) writes in the
+# console code page (cp1252) and crashes on the first Arabic character, so every Python case runs in UTF-8.
+export PYTHONIOENCODING="${PYTHONIOENCODING:-utf-8}"
 
 E2E=0; STRICT=0; LIVE=0; ONLY=""; REQALL=0
 while [ $# -gt 0 ]; do
