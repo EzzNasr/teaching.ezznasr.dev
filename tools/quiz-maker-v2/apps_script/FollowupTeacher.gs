@@ -129,9 +129,42 @@ function fu2_tq_row_(k, s, m) {
     has_parent: !!fu2_tq_wa_(s.parent), has_phone: !!fu2_tq_wa_(s.phone) };
 }
 
+// The contact-log ref one quiz's marks message is queued with (one per audience), the same in queue and status.
+function fu2_tq_ref_(q, aud) {
+  var path = q.lesson.toLowerCase().indexOf(q.subject + "/") === 0 ? q.lesson : q.subject + "/" + q.lesson;
+  return "quiz-marks-" + aud + ":" + path.toLowerCase();
+}
+// Who already got (or is about to get) this quiz's marks, per audience: "sent" (sent for real, or logged as contacted)
+// or "queued" (waiting in the phone's queue or being sent). Test-mode rows went to the test number, so they don't count.
+function fu2_tq_sentState_(q) {
+  var out = {}, refs = { parents: fu2_tq_ref_(q, "parents"), students: fu2_tq_ref_(q, "students") };
+  var put = function (k, aud, st, at) {
+    var o = out[k] || (out[k] = {}), cur = o[aud];
+    if (!cur || (cur.status !== "sent" && st === "sent")) o[aud] = { status: st, at: at || "" };
+  };
+  try {
+    var logged = fu2_wa_loggedMap_();
+    Object.keys(q.marks).forEach(function (k) {
+      ["parents", "students"].forEach(function (aud) { if (logged[k + "|custom|" + refs[aud]]) put(k, aud, "sent", ""); });
+    });
+  } catch (e) { console.error("tq sent log: " + e); }
+  try {
+    var sh = _dataSs().getSheetByName(FU2_WA_SHEET);
+    if (sh) fu2_wa_rows_(sh).forEach(function (r) {
+      if (r.mode !== "live" || !q.marks.hasOwnProperty(r.student_key)) return;
+      var st = r.status === "sent" ? "sent" : (r.status === "queued" || r.status === "sending" || r.status === "unknown") ? "queued" : "";
+      if (!st) return;
+      fu2_wa_items_(r).forEach(function (it) {
+        ["parents", "students"].forEach(function (aud) { if (it.kind === "custom" && it.ref === refs[aud]) put(r.student_key, aud, st, st === "sent" ? r.sent_at : ""); });
+      });
+    });
+  } catch (e) { console.error("tq sent outbox: " + e); }
+  return out;
+}
+
 function fu2_tq_marks_(payload) {
-  var ctx = fu2_tq_ctx_(payload), x = fu2_tq_quizOf_(ctx, payload), q = x.q;
-  var rows = Object.keys(q.marks).map(function (k) { return fu2_tq_row_(k, x.studs[k], q.marks[k]); })
+  var ctx = fu2_tq_ctx_(payload), x = fu2_tq_quizOf_(ctx, payload), q = x.q, sent = fu2_tq_sentState_(q);
+  var rows = Object.keys(q.marks).map(function (k) { var row = fu2_tq_row_(k, x.studs[k], q.marks[k]); row.sent = sent[k] || {}; return row; })
     .sort(function (a, b) { return a.name < b.name ? -1 : a.name > b.name ? 1 : 0; });
   return { ok: true, quiz: { id: q.id, title: q.title || q.lesson, subject: q.subject, lesson: q.lesson }, rows: rows, wa: fu2_tq_waInfo_(ctx) };
 }
@@ -207,7 +240,6 @@ function fu2_tq_queue_(payload) {
   if (!keys.length) throw new Error("Nothing to send.");
 
   var title = q.title || q.lesson, teacher = fu2_tq_teacherName_(ctx), items = [], skipped = [], preview = [];
-  var path = q.lesson.toLowerCase().indexOf(q.subject + "/") === 0 ? q.lesson : q.subject + "/" + q.lesson;
   var who = audience === "both" ? ["parents", "students"] : [audience];
   keys.sort().forEach(function (k) {
     var s = x.studs[k], m = q.marks[k], row = fu2_tq_row_(k, s, m);
@@ -221,7 +253,7 @@ function fu2_tq_queue_(payload) {
       preview.push({ name: s.name, to: label, text: text });
       // one contact-log ref per audience, so "both" queues two rows and a double tap still queues none
       items.push({ student_key: k, student_phone: s.phone, name: s.name, to: to, text: text,
-        log_items: [{ kind: "custom", ref: "quiz-marks-" + aud + ":" + path.toLowerCase() }] });
+        log_items: [{ kind: "custom", ref: fu2_tq_ref_(q, aud) }] });
     });
   });
   if (payload.dry_run) return { ok: true, preview: preview, skipped: skipped, wa: fu2_tq_waInfo_(ctx) };

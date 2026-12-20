@@ -1866,7 +1866,7 @@
     },
     {
       "id": "R-WA-B2-1",
-      "title": "WhatsApp B2: a teacher queues their own students' quiz marks (own subjects and linked students only, one foreign student refuses the whole request, test first, teacher_id on the row, sent only from the teacher's own number)",
+      "title": "WhatsApp B2: a teacher queues their own students' quiz marks (the marks list shows who already got this quiz's message, sent or queued, live only, contact log too; own subjects and linked students only, one foreign student refuses the whole request, test first, teacher_id on the row, sent only from the teacher's own number)",
       "status": "active",
       "owner": "integration",
       "cmd": [

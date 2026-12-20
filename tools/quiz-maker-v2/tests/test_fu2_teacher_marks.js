@@ -145,6 +145,26 @@ t("after wa_session: teacher A's two rows (parent + student) go out on adam-01, 
 t('emojis reach the phone unchanged (claim text = rendered text, no broken pairs)', c.items.every(x => x.text.endsWith(outbox()[0].text) && x.text.includes('🌟') && x.text.includes('✅') &&
   !/[�-�](?![�-�])/.test(x.text)), J(c.items.map(x => x.text)));
 
+// ---------------------------------------------------------------- who already got this quiz's message
+r = as(W.T, { action: 'admin_fu2_tq_marks', quiz: QM });
+t('marks: test-mode rows do not count as sent', r.ok && r.rows.every(x => !x.sent.parents && !x.sent.students), J(r.rows));
+r = as(W.T, { action: 'admin_fu2_tq_queue', quiz: QM, template: TPL, send_to: 'parents' });
+t('live send queued for the parent', r.ok && r.queued === 1 && r.mode === 'live', J(r));
+r = as(W.T, { action: 'admin_fu2_tq_marks', quiz: QM });
+const s1 = (r.rows.filter(x => x.student_key === C._phoneKey(S1PHONE))[0] || {}).sent || {};
+t('marks: a live message waiting in the queue shows as queued', s1.parents && s1.parents.status === 'queued' && !s1.students, J(s1));
+const wsh = C._dataSs().getSheetByName(C.FU2_WA_SHEET);
+C.fu2_wa_rows_(wsh).filter(x => x.mode === 'live').forEach(x => { x.status = 'sent'; x.sent_at = '2026-12-20 10:00:00'; C.fu2_wa_write_(wsh, x._row, x); });
+r = as(W.T, { action: 'admin_fu2_tq_marks', quiz: QM });
+const s2 = (r.rows.filter(x => x.student_key === C._phoneKey(S1PHONE))[0] || {}).sent || {};
+t('marks: once the phone sent it, it shows as sent with the time', s2.parents && s2.parents.status === 'sent' && s2.parents.at === '2026-12-20 10:00:00', J(s2));
+const pn = C._sheetByName(C._ss(), 'ParentNotifications', ['student', 'kind', 'ref']);
+C._appendByHeader(pn, { student: S1PHONE, kind: 'custom', ref: JSON.parse(outbox().filter(x => x.mode === 'live')[0].log_items)[0].ref.replace('parents', 'students') });
+r = as(W.T, { action: 'admin_fu2_tq_marks', quiz: QM });
+const s3 = (r.rows.filter(x => x.student_key === C._phoneKey(S1PHONE))[0] || {}).sent || {};
+t('marks: a contact logged by hand counts as sent', s3.students && s3.students.status === 'sent', J(s3));
+t('a sent message is not queued again', /already/.test(((as(W.T, { action: 'admin_fu2_tq_queue', quiz: QM, template: TPL, send_to: 'parents' }).skipped || [])[0] || {}).reason || ''));
+
 t('cleanup: a lone half emoji is dropped, whole ones kept', C.fu2_tq_clean_('a' + String.fromCharCode(0xD83C) + 'b ' + String.fromCharCode(0xDF1F) + 'c 🌟') === 'ab c 🌟');
 
 console.log('\n' + passes + ' passed, ' + fails + ' failed'); process.exit(fails ? 1 : 0);

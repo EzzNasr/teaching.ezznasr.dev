@@ -108,8 +108,9 @@
   // ---------- mock (?mock=1): the page without a backend ----------
   var MOCK_Q = { ok: true, wa: { mode: "test", ready: true }, quizzes: [{ id: "math|math/sat/lesson-1", title: "Quiz 1", subject: "math", lesson: "math/sat/lesson-1", takers: 2, last_date: "2026-12-01" }] };
   var MOCK_M = { ok: true, quiz: MOCK_Q.quizzes[0], wa: MOCK_Q.wa, rows: [
-    { student_key: "1000000111", name: "Ahmed Ali", mark: 7, out_of: 10, percent: 70, date: "2026-12-01", has_parent: true, has_phone: true },
-    { student_key: "1000000112", name: "Mona Samir", mark: 9, out_of: 10, percent: 90, date: "2026-12-01", has_parent: false, has_phone: true }] };
+    { student_key: "1000000111", name: "Ahmed Ali", mark: 7, out_of: 10, percent: 70, date: "2026-12-01", has_parent: true, has_phone: true, sent: { parents: { status: "sent", at: "2026-12-02 18:05:00" } } },
+    { student_key: "1000000112", name: "Mona Samir", mark: 9, out_of: 10, percent: 90, date: "2026-12-01", has_parent: false, has_phone: true, sent: {} },
+    { student_key: "1000000113", name: "Omar Adel", mark: 8, out_of: 10, percent: 80, date: "2026-12-01", has_parent: true, has_phone: true, sent: { parents: { status: "queued", at: "" } } }] };
   function mock(p) {
     if (p.action === "admin_fu2_tq_quizzes") return MOCK_Q;
     if (p.action === "admin_fu2_tq_marks") return MOCK_M;
@@ -185,14 +186,15 @@
         el("td", { translate: "no", text: r.name }),
         el("td", { class: "num", text: (r.mark == null ? "-" : r.mark) + " / " + (r.out_of == null ? "-" : r.out_of) }),
         el("td", { class: "num", text: r.percent == null ? "-" : r.percent + "%" }),
-        el("td", { text: missingNote(r) })
+        el("td", { text: missingNote(r) }),
+        el("td", { class: "m-sent", text: sentNote(r) })
       ]);
     }));
     root.appendChild(el("div", { class: "m-card" }, [
       el("h2", { text: "٢. الدرجات (" + rows.length + ")" }),
       el("div", { class: "m-table-wrap" }, [el("table", { class: "m-table" }, [
-        el("thead", {}, [el("tr", {}, ["", "الطالب", "الدرجة", "النسبة", ""].map(function (h) { return el("th", { text: h }); }))]), tbody])]),
-      el("p", { class: "m-note", text: "بتظهر آخر محاولة لكل طالب. شيل العلامة من أي طالب مش عايز تبعتله." })
+        el("thead", {}, [el("tr", {}, ["", "الطالب", "الدرجة", "النسبة", "", "اتبعتت؟"].map(function (h) { return el("th", { text: h }); }))]), tbody])]),
+      el("p", { class: "m-note", text: "بتظهر آخر محاولة لكل طالب. اللي اتبعتله رسالة الامتحان ده قبل كده (أو رسالته في الطابور) مش متعلم عليه، علشان ما يتبعتلوش تاني. شيل العلامة من أي طالب مش عايز تبعتله." })
     ]));
 
     // 3. message
@@ -223,9 +225,9 @@
     var bSend = el("button", { type: "button", class: "m-btn", text: "ابعت على واتساب", disabled: S.wa && S.wa.mode === "off", on: { click: function () { send(false, out, [bPrev, bSend]); } } });
     root.appendChild(el("div", { class: "m-card" }, [
       el("h2", { text: "٣. الرسالة" }),
-      el("div", { class: "m-row" }, [radio("aud", "parents", S.audience, "لولي الأمر", function (v) { S.audience = v; render(); }),
-        radio("aud", "students", S.audience, "للطالب نفسه", function (v) { S.audience = v; render(); }),
-        radio("aud", "both", S.audience, "للاتنين", function (v) { S.audience = v; render(); })]),
+      el("div", { class: "m-row" }, [radio("aud", "parents", S.audience, "لولي الأمر", function (v) { S.audience = v; repick(); render(); }),
+        radio("aud", "students", S.audience, "للطالب نفسه", function (v) { S.audience = v; repick(); render(); }),
+        radio("aud", "both", S.audience, "للاتنين", function (v) { S.audience = v; repick(); render(); })]),
       el("p", { class: "m-note", text: "ولي الأمر على رقمه المسجل. «للاتنين» = رسالتين لكل طالب. الإيموجي بيوصل زي ما هو على واتساب." }),
       chips, ta, tplBtns,
       el("div", { class: "m-row" }, [radio("to", "test", S.sendTo, "تجربة الأول (لرقم التجربة)", function (v) { S.sendTo = v; }),
@@ -242,6 +244,21 @@
     if (S.audience !== "parents" && !r.has_phone) miss.push("الطالب");
     return miss.length ? "مفيش رقم: " + miss.join(" و") : "";
   }
+  // This quiz's message already sent (or waiting in the phone's queue) to everyone the chosen audience means.
+  function auds() { return S.audience === "both" ? ["parents", "students"] : [S.audience]; }
+  function stateOf(r, aud) { var x = r.sent && r.sent[aud]; return x && x.status ? x : null; }
+  function alreadyDone(r) {
+    var need = auds().filter(function (a) { return a === "parents" ? r.has_parent : r.has_phone; });
+    return need.length > 0 && need.every(function (a) { return !!stateOf(r, a); });
+  }
+  function sentNote(r) {
+    return auds().map(function (a) {
+      var x = stateOf(r, a); if (!x) return "";
+      var who = S.audience === "both" ? (a === "parents" ? "ولي الأمر: " : "الطالب: ") : "";
+      return who + (x.status === "sent" ? "اتبعتت ✓" + (x.at ? " " + String(x.at).slice(5, 16) : "") : "في الطابور ⏳");
+    }).filter(Boolean).join(" · ");
+  }
+  function repick() { S.picked = {}; (S.marks ? S.marks.rows : []).forEach(function (x) { S.picked[x.student_key] = !alreadyDone(x); }); }
   function chosen() { return S.marks.rows.filter(function (r) { return S.picked[r.student_key] && hasNumber(r); }).map(function (r) { return r.student_key; }); }
   var TO_LABEL = { parent: "لولي الأمر", student: "للطالب" };
 
@@ -267,7 +284,7 @@
     root.appendChild(el("p", { class: "m-state", text: "بنجيب الدرجات…" }));
     api({ action: "admin_fu2_tq_marks", quiz: id }).then(function (r) {
       S.marks = r; S.wa = r.wa || S.wa;
-      r.rows.forEach(function (x) { S.picked[x.student_key] = true; });
+      repick();
       render();
     }, function (e) { root.appendChild(el("p", { class: "m-state err", text: e.message })); });
   }
