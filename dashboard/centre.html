@@ -144,7 +144,7 @@
         { lesson: "science/secondary/grade-1-secondary/ko-exams", title: "KO exams", subject: "science", questions: 20, mine: false } ] });
       else if (p.action === "admin_centre_exam") res({ ok: true, exam: MOCK_EXAM });
       else if (p.action === "admin_list_groups") res({ ok: true, groups: [{ group: "Sat 5pm", members: [{ phone: "0100", name: "Sara" }, { phone: "0101", name: "Omar" }] }, { group: "Sun 3pm", members: [{ phone: "0102", name: "Mona" }] }] });
-      else if (p.action === "admin_remark_saved") { window.__lastRemark = p; res({ ok: true, applied: p.apply === true, checked: 12, changed: 2, skipped: 1,
+      else if (p.action === "admin_remark_saved") { window.__lastRemark = p; res({ ok: true, applied: p.apply === true, checked: 12, matched: 11, changed: 2, skipped: 1, partial: 0, skipped_examples: [{ name: "Mona", date: "2026-11-02", score: "4/5" }],
         examples: [{ name: "Sara", date: "2026-12-14", source: "centre", before: "6/7", after: "7/8" }, { name: "Omar", date: "2026-12-10", source: "online", before: "3/4", after: "3/5" }] }); }
       else if (p.action === "admin_centre_record") { window.__lastRecord = p; res({ ok: true, updated: false, score: 5, total: 7, name: "Sara", wrong: [2] }); }
       else res({ ok: true });
@@ -262,11 +262,16 @@
       box.appendChild(el("p", { class: "c-a", text: "Adds up every saved result for this exam again with today's marks per question. Written marks stay as graded. Parent messages already sent don't change; new ones use the new marks." }));
       if (R.err) box.appendChild(el("p", { class: "c-msg c-err", text: R.err }));
       if (R.res) {
-        var x = R.res, n = x.changed;
+        var x = R.res, n = x.changed, m = typeof x.matched === "number" ? x.matched : x.checked - (x.skipped || 0);
         box.appendChild(el("p", { id: "c-remark-sum", class: "c-msg " + (x.applied ? "c-ok" : ""), text: x.applied
           ? "Updated " + n + " saved result" + (n === 1 ? "" : "s") + "."
-          : n ? n + " of " + x.checked + " saved results would change." : "All " + x.checked + " saved results already match the marks." }));
-        if (x.skipped) box.appendChild(el("p", { class: "c-a", text: x.skipped + " couldn't be matched to today's questions (a question was removed or added), so they stay as they are." }));
+          : !x.checked ? "No saved results for this exam yet."
+          : n ? n + " of " + x.checked + " saved results would change."
+          : m ? (m === 1 ? "The 1 saved result that matches today's questions already has these marks." : "The " + m + " saved results that match today's questions already have these marks.")
+          : "None of the " + x.checked + " saved results match today's questions." }));
+        if (x.partial) box.appendChild(el("p", { class: "c-a", text: x.partial + " of them answered a question that is no longer in the exam; that question keeps its old marks." }));
+        if (x.skipped) box.appendChild(el("p", { class: "c-a", text: x.skipped + " saved result" + (x.skipped === 1 ? "" : "s") + " share no question with today's exam, so " + (x.skipped === 1 ? "it stays" : "they stay") + " as " + (x.skipped === 1 ? "it is" : "they are") + "." +
+          (x.skipped_examples && x.skipped_examples.length ? " For example: " + x.skipped_examples.map(function (e) { return (e.name || "") + " · " + (e.date || "") + " · " + e.score; }).join("; ") + "." : "") }));
         if (x.examples && x.examples.length) box.appendChild(el("ul", { id: "c-remark-ex", class: "c-a" }, x.examples.map(function (e) {
           return el("li", { text: (e.name || "") + " · " + (e.date || "") + (e.source === "centre" ? " · centre" : "") + ": " + e.before + " → " + e.after });
         })));

@@ -2264,7 +2264,7 @@
     },
     {
       "id": "R-CENTRE-1",
-      "title": "Centre (paper) results: staff pick a synced exam, a student and the wrong questions; the server grades it like an online attempt and writes one QuizResults row (source centre, written marks like a graded attempt, marks above a written question's max kept as a bonus) read by the dashboards and the parents' quiz-marks page; same student/exam/date replaces the row; Telegram message; questions worth their marks; admin_remark_saved recalculates saved results after a marks change (dry run first, written part kept, unmatched rows skipped; owner and teachers, not assistants); the exam list marks each exam as mine (owner: subjects no teacher holds); owner, teacher (own subjects + students), scoped and legacy assistants allowed, students and nobody refused",
+      "title": "Centre (paper) results: staff pick a synced exam, a student and the wrong questions; the server grades it like an online attempt and writes one QuizResults row (source centre, written marks like a graded attempt, marks above a written question's max kept as a bonus) read by the dashboards and the parents' quiz-marks page; same student/exam/date replaces the row; Telegram message; questions worth their marks; admin_remark_saved recalculates saved results after a marks change (dry run first, answers matched by question text then id then position, written part kept, a removed question keeps its old marks, rows sharing no question skipped; owner and teachers, not assistants); the exam list marks each exam as mine (owner: subjects no teacher holds); owner, teacher (own subjects + students), scoped and legacy assistants allowed, students and nobody refused",
       "status": "active",
       "owner": "centre-results",
       "cmd": [

@@ -13,7 +13,7 @@
   "tools/quiz-maker-v2/apps_script/Requirements.gs",
   "tools/quiz-maker-v2/apps_script/Revenue.gs"
  ],
- "count": 1318,
+ "count": 1320,
  "items": {
   "ATTACH_LIST_HEADERS": {
    "kind": "var",
@@ -2298,7 +2298,17 @@
   "_remarkEntries_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "c0053804583a66a4"
+   "hash": "1ea06b9c8f1a3be6"
+  },
+  "_remarkNorm_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "e7f4056b5ed12204"
+  },
+  "_remarkType_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "a58907f2409b3b9f"
   },
   "_rememberGroupGrant": {
    "kind": "function",
@@ -4548,7 +4558,7 @@
   "handleAdminRemarkSaved": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "7268a05440cd1691"
+   "hash": "6472a804a71cc410"
   },
   "handleAdminRevokeAccess": {
    "kind": "function",

@@ -132,6 +132,22 @@ t('centre row: written part kept, base updated', Number(o.score) === 5.5 && Numb
 t('questions_json carries the new marks', (JSON.parse(o.questions_json)[0] || {}).marks === 2, o.questions_json);
 t('the badly shaped row is untouched', Number(byKey('c:bad-shape').score) === 1 && Number(byKey('c:bad-shape').total) === 3);
 t('second run changes nothing', as(W.owner, { action: 'admin_remark_saved', lesson: M1 }).changed === 0);
+// matching by question text: ids are positions (editor questions) or restart at g1 per bulk paste, so they shift
+const X = { questions: [
+  { type: 'truefalse', prompt: 'New first question', correct: true, marks: 3 },
+  { type: 'truefalse', prompt: 'Sky is <b>blue</b>', correct: true, marks: 2 },
+  { q: 'Legacy 1+1?', options: ['1', '2'], correct: 1, marks: 2 },
+] };
+let got = C._remarkEntries_(X, [{ qid: '0', type: 'mcq', question: 'Legacy 1+1?', is_correct: true }, { qid: '1', type: 'truefalse', question: 'Sky is blue', is_correct: false }]);
+t('matched by text after questions moved (not by their old numbers)', got && got.base === 2 && got.baseT === 4 && got.missing === 0, J(got));
+got = C._remarkEntries_(X, [{ type: 'mcq', question: 'Legacy 1+1?', is_correct: true }, { type: 'mcq', question: 'A question removed since', is_correct: true, marks: 1 }]);
+t('a question no longer in the exam keeps its old marks', got && got.base === 3 && got.baseT === 3 && got.missing === 1, J(got));
+got = C._remarkEntries_(X, [{ type: 'mcq', question: 'gone 1', is_correct: true }, { type: 'mcq', question: 'gone 2', is_correct: true }]);
+t('nothing in today\'s exam: the row is skipped', got === null, J(got));
+got = C._remarkEntries_(X, [{ qid: '1', type: 'truefalse', question: 'Sky is blue (reworded)', is_correct: true }]);
+t('reworded question: falls back to its id', got && got.base === 2 && got.missing === 0, J(got));
+r = as(W.owner, { action: 'admin_remark_saved', lesson: M1 });
+t('dry run reports how many rows it could match', r.matched === 4 && r.skipped === 1 && r.checked === 5 && Array.isArray(r.skipped_examples) && r.skipped_examples.length === 1, J(r));
 r = as(W.owner, Object.assign({}, rec, { date: '2026-12-20', wrong: ['0'], marks: { w5: 4 } }));
 t('a new centre entry counts the marks: 9.5 - 2 for a wrong 2-mark question', r.ok && r.score === 7.5 && r.total === 9.5, J(r));
 

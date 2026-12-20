@@ -4921,24 +4921,49 @@ function handleAdminCentreRecord(payload) {
 // A row whose questions can't be matched to today's exam (a question removed, an old row with no question ids
 // and a different length) is skipped and counted, never guessed.
 
-// Pure: today's quiz + one saved row's entries -> { base, baseT, entries } or null when they don't match.
+// Pure: today's quiz + one saved row's entries -> { base, baseT, entries, missing } or null when none of its
+// questions can be found. Each saved answer is matched to today's question by its text first (question ids are
+// positions for questions made in the editor and restart at g1 with every bulk paste, so they shift when questions
+// are added, removed or moved), then by id, then by position when the counts agree. A saved answer whose question
+// is no longer in the exam keeps the marks it had (missing counts them).
+function _remarkNorm_(s) {
+  return String(s == null ? "" : s).replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").replace(/\s+/g, " ").trim().toLowerCase();
+}
+function _remarkType_(t) { return t ? String(t) : "mcq"; }
 function _remarkEntries_(quiz, entries) {
   if (!Array.isArray(entries) || !entries.length) return null;
-  var qs = quiz.questions, byQid = {};
-  qs.forEach(function (q, i) { byQid[_p2cQid(q, i)] = { q: q, i: i }; });
-  var sameLength = entries.length === qs.length, base = 0, baseT = 0, out = [];
+  var qs = quiz.questions, byQid = {}, byText = {}, objIdx = [], used = {};
+  qs.forEach(function (q, i) {
+    if (!q || q.type === "written") return;
+    objIdx.push(i);
+    var id = _p2cQid(q, i); (byQid[id] = byQid[id] || []).push(i);
+    var tx = _remarkNorm_(q.type ? q.prompt : q.q); if (tx) (byText[tx] = byText[tx] || []).push(i);
+  });
+  var objCount = entries.filter(function (e) { return !e || e.type !== "written"; }).length;
+  var sameLength = objCount === objIdx.length;
+  var free = function (list, type) {
+    for (var j = 0; list && j < list.length; j++) if (!used[list[j]] && _remarkType_(qs[list[j]].type) === type) return list[j];
+    return -1;
+  };
+  var base = 0, baseT = 0, out = [], matched = 0, missing = 0, ok = -1;
   for (var k = 0; k < entries.length; k++) {
-    var e = entries[k] || {}, hit = null;
+    var e = entries[k] || {};
     if (e.type === "written") { out.push(e); continue; }
-    if (e.qid !== undefined && e.qid !== null && e.qid !== "") hit = byQid[String(e.qid)] || null;
-    else if (typeof e.i === "number" && qs[e.i]) hit = { q: qs[e.i], i: e.i };
-    else if (sameLength) hit = { q: qs[k], i: k };
-    if (!hit || hit.q.type === "written") return null;
-    var m = _p2cMarks(hit.q), c = Object.assign({}, e);
-    c.marks = m; out.push(c);
+    ok++;
+    var type = _remarkType_(e.type), tx = _remarkNorm_(e.question), pick = -1;
+    if (tx) pick = free(byText[tx], type);
+    if (pick < 0 && e.qid !== undefined && e.qid !== null && e.qid !== "") {
+      pick = free(byQid[String(e.qid)], type);   // the wording was edited, or the saved answer has no text
+    }
+    if (pick < 0 && !tx && sameLength && !used[objIdx[ok]] && _remarkType_(qs[objIdx[ok]].type) === type) pick = objIdx[ok];
+    var c = Object.assign({}, e), m;
+    if (pick < 0) { m = isFinite(Number(e.marks)) && Number(e.marks) > 0 ? Number(e.marks) : 1; missing++; }
+    else { used[pick] = true; matched++; m = _p2cMarks(qs[pick]); c.marks = m; }
+    out.push(c);
     baseT += m; if (e.is_correct) base += m;
   }
-  return { base: Math.round(base * 100) / 100, baseT: Math.round(baseT * 100) / 100, entries: out };
+  if (!matched) return null;
+  return { base: Math.round(base * 100) / 100, baseT: Math.round(baseT * 100) / 100, entries: out, missing: missing };
 }
 
 function handleAdminRemarkSaved(payload) {
@@ -4952,7 +4977,7 @@ function handleAdminRemarkSaved(payload) {
   var num = function (v) { return v === "" || v === null || v === undefined ? null : (isFinite(Number(v)) ? Number(v) : null); };
   var r2 = function (x) { return Math.round(x * 100) / 100; };
   var run = function () {
-    var sheet = _quizResultsSheet(), out = { ok: true, applied: apply, checked: 0, changed: 0, skipped: 0, examples: [] };
+    var sheet = _quizResultsSheet(), out = { ok: true, applied: apply, checked: 0, matched: 0, changed: 0, skipped: 0, partial: 0, examples: [], skipped_examples: [] };
     if (sheet.getLastRow() < 2) return out;
     var c = _headerIndex(sheet);
     if (!c.questions_json || !c.score || !c.total || !c.lesson) return out;
@@ -4963,7 +4988,14 @@ function handleAdminRemarkSaved(payload) {
       out.checked++;
       var got = _remarkEntries_(quiz, _p2cParse(String(row[c.questions_json - 1])));
       var score = num(row[c.score - 1]), total = num(row[c.total - 1]);
-      if (!got || score === null || total === null) { out.skipped++; return; }
+      if (!got || score === null || total === null) {
+        out.skipped++;
+        if (out.skipped_examples.length < 5) out.skipped_examples.push({ name: String(c.name ? row[c.name - 1] : "") || String(row[c.student_id - 1]),
+          date: c.date ? String(row[c.date - 1] instanceof Date ? _fmt(row[c.date - 1], TZ, false) : row[c.date - 1]) : "", score: score + "/" + total });
+        return;
+      }
+      out.matched++;
+      if (got.missing) out.partial++;
       var bs = c.base_score ? num(row[c.base_score - 1]) : null, bt = c.base_total ? num(row[c.base_total - 1]) : null;
       var graded = bs !== null && bt !== null;          // written answers graded: keep their part as it is
       var ns = r2(got.base + (graded ? score - bs : 0)), nt = r2(got.baseT + (graded ? total - bt : 0));
