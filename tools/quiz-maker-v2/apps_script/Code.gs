@@ -4778,9 +4778,18 @@ function _centreQuiz_(lessonPath) {
   return quiz;
 }
 
+// "mine": the caller's own subjects, so the page can hide other teachers' exams. A teacher or scoped assistant only
+// gets their own anyway; the owner's own are the subjects no teacher is assigned to (as on «إيراداتي»).
+function _centreMySubjects_(ctx) {
+  if (ctx && p4_isScoped_(ctx)) return (ctx.subjects || []).slice();
+  var all = P4_SUBJECTS.slice();
+  try { if (typeof rev_ownerSubjects_ === "function") { var own = rev_ownerSubjects_(); if (own && own.length) return own; } } catch (e) { /* keep all */ }
+  return all;
+}
+
 function handleAdminCentreExams(payload) {
   _requireAdminSession(payload);
-  var ctx = _centreCtx_(payload), out = [];
+  var ctx = _centreCtx_(payload), out = [], mySubs = _centreMySubjects_(ctx);
   var sheet = _ss().getSheetByName("QuizContent");
   if (sheet && sheet.getLastRow() >= 2) {
     _sheetValuesAsObjects(sheet).forEach(function (r) {
@@ -4789,12 +4798,13 @@ function handleAdminCentreExams(payload) {
       var q = null;
       try { q = JSON.parse(String(r.content_json || "")); } catch (e) { q = null; }
       if (!q || !Array.isArray(q.questions) || !q.questions.length) return;
-      out.push({ lesson: lesson, title: String(q.title || "") || _prettyLesson(lesson), subject: String(q.subject || p4_subjectOf(lesson) || ""),
-                 questions: q.questions.length, updated_at: String(r.updated_at || "") });
+      var subject = String(q.subject || p4_subjectOf(lesson) || "").toLowerCase();
+      out.push({ lesson: lesson, title: String(q.title || "") || _prettyLesson(lesson), subject: subject,
+                 questions: q.questions.length, updated_at: String(r.updated_at || ""), mine: mySubs.indexOf(subject) !== -1 });
     });
   }
   out.sort(function (a, b) { return a.updated_at < b.updated_at ? 1 : a.updated_at > b.updated_at ? -1 : (a.title < b.title ? -1 : 1); });
-  return { ok: true, exams: out };
+  return { ok: true, exams: out, my_subjects: mySubs };
 }
 
 // The exam's questions with their correct answers, numbered 1..n as printed, so staff can check which one was wrong.
@@ -4824,9 +4834,11 @@ function _centreGrade_(quiz, wrong, marks) {
     if (e.type === "written") {
       var m = marks.hasOwnProperty(e.qid) && marks[e.qid] !== "" && marks[e.qid] !== null ? Number(marks[e.qid]) : (isBad ? 0 : e.max);
       if (!isFinite(m) || m < 0) throw new Error("Question " + (i + 1) + ": marks must be a number from 0.");
-      if (m > e.max) throw new Error("Question " + (i + 1) + ": marks can't be more than " + e.max + ".");
+      // Marks above the question's max are allowed: the extra is a bonus. It adds to the score, the total stays the
+      // same, so the score can be above the total (e.g. 21/20, 105%).
       e.awarded = Math.round(m * 100) / 100; e.note = ""; e.pending = false; e.image_count = 0; e.your_answer = "[on paper]";
       e.correct = e.awarded >= e.max; e.is_correct = e.correct; e.partial = e.awarded > 0 && e.awarded < e.max;
+      if (e.awarded > e.max) e.bonus = Math.round((e.awarded - e.max) * 100) / 100;
       wA += e.awarded; wM += e.max;
     } else {
       e.is_correct = !isBad;
@@ -4835,7 +4847,9 @@ function _centreGrade_(quiz, wrong, marks) {
     }
     entries.push(e);
   });
-  return { questions: entries, base_score: base, base_total: baseT, written_awarded: wA, written_max: wM,
+  var bonus = 0;
+  entries.forEach(function (e) { if (e.bonus) bonus += e.bonus; });
+  return { questions: entries, base_score: base, base_total: baseT, written_awarded: wA, written_max: wM, bonus: Math.round(bonus * 100) / 100,
            score: Math.round((base + wA) * 100) / 100, total: Math.round((baseT + wM) * 100) / 100 };
 }
 
@@ -4888,6 +4902,7 @@ function handleAdminCentreRecord(payload) {
     _appendByHeader(sheet, rec);
     return { ok: true, updated: false };
   }, UPLOAD_LOCK_WAIT_MS);
+  res.bonus = g.bonus;
   _notifyCentre_(rec, lesson, res, payload);
   res.score = g.score; res.total = g.total; res.date = date; res.name = rec.name;
   res.wrong = g.questions.filter(function (q) { return !q.is_correct; }).map(function (q) { return q.i + 1; });
@@ -4902,7 +4917,8 @@ function _notifyCentre_(rec, lesson, res, payload) {
     try { var s = _sheetValuesAsObjects(_students()).filter(function (r) { return _phoneKey(r.phone) === rec.entered_by; })[0]; who = s ? String(s.display_name || "") : ""; } catch (e) { who = ""; }
     _notifyAdmin("🏫 <b>Centre exam " + (res.updated ? "corrected" : "recorded") + "</b>\n\n👤 " + _esc(rec.name || rec.student_id) +
       "\n📘 " + _esc(_lessonWithTitle_(_prettyLesson(lesson), rec.quiz_title)) + "\n🎯 " + rec.score + "/" + rec.total + pct +
-      (wrong.length ? "\n❌ Wrong: " + wrong.join(", ") : "\n✅ No mistakes") + (rec.note ? "\n📝 " + _esc(rec.note) : "") +
+      (wrong.length ? "\n❌ Wrong: " + wrong.join(", ") : "\n✅ No mistakes") +
+      (res.bonus ? "\n⭐ Bonus +" + res.bonus : "") + (rec.note ? "\n📝 " + _esc(rec.note) : "") +
       (who ? "\n✏️ by " + _esc(who) : ""), undefined, _tgSubjectOfPayload_({ lesson_path: lesson, subject: rec.subject }));
   } catch (err) {
     console.error("notifyCentre failed: " + err);

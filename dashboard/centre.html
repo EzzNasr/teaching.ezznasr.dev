@@ -49,6 +49,13 @@
   .c-ok{ color:#178a3a; }
   .c-note{ width:100%; min-height:56px; box-sizing:border-box; }
   .c-state{ padding:24px; text-align:center; color:var(--ink-dim); }
+  .c-seg{ display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:var(--panel); }
+  .c-seg button{ font:600 13.5px var(--sans); padding:8px 14px; border:0; background:transparent; color:var(--ink-dim); cursor:pointer; }
+  .c-seg button + button{ border-inline-start:1px solid var(--line); }
+  .c-seg button[aria-pressed="true"]{ background:var(--ink); color:var(--bg, #fff); }
+  .c-count{ font:12.5px var(--sans); color:var(--ink-dim); align-self:center; padding-bottom:8px; }
+  .c-bonus{ font:700 12px var(--sans); color:#178a3a; }
+  .c-sub{ font:600 13px var(--sans); color:var(--ink-dim); margin-inline-start:6px; }
 </style>
 <script src="/assets/theme.js" defer></script>
 </head>
@@ -88,12 +95,14 @@
 
 <footer><div class="wrap"><p class="footer-note"><span class="brand-foot" translate="no">Handasa · هندسة · by Eng. EzzNasr ·</span> teaching.ezznasr.dev/dashboard/centre</p></div></footer>
 
+<script src="/assets/centre-logic.js?v=1"></script>
 <script>
 (function () {
   "use strict";
+  var CL = window.CentreLogic;
   var MOCK = /[?&]mock=1\b/.test(location.search);
   var root = document.getElementById("c-root");
-  var S = { session: null, exams: [], groups: [], exam: null, lesson: "", group: "", student: "", date: today(), wrong: {}, marks: {}, note: "", busy: false, msg: null };
+  var S = { session: null, exams: [], mySubjects: null, subject: "mine", kind: "exam", groups: [], exam: null, lesson: "", group: "", student: "", date: today(), wrong: {}, marks: {}, note: "", busy: false, msg: null };
 
   function today() { var d = new Date(); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
   function el(tag, attrs, kids) {
@@ -127,7 +136,12 @@
     { n: 4, qid: "w4", type: "written", prompt: "Prove that the angles of a triangle add up to 180.", correct_answer: "", max: 4 } ] };
   function mockApi(p) {
     return new Promise(function (res) { setTimeout(function () {
-      if (p.action === "admin_centre_exams") res({ ok: true, exams: [{ lesson: MOCK_EXAM.lesson, title: MOCK_EXAM.title, subject: "math", questions: 4 }] });
+      if (p.action === "admin_centre_exams") res({ ok: true, my_subjects: ["math", "programming"], exams: [
+        { lesson: MOCK_EXAM.lesson, title: MOCK_EXAM.title, subject: "math", questions: 4, mine: true },
+        { lesson: "programming/baccalaureate/grade-2-secondary/chapter-10-general-exam", title: "Chapter 10 general exam", subject: "programming", questions: 30, mine: true },
+        { lesson: "programming/baccalaureate/grade-2-secondary/chapter-2-general-exam", title: "Chapter 2 general exam", subject: "programming", questions: 25, mine: true },
+        { lesson: "programming/baccalaureate/grade-2-secondary/chapter-1-lesson-1-intro", title: "Lesson 1 quiz", subject: "programming", questions: 10, mine: true },
+        { lesson: "science/secondary/grade-1-secondary/ko-exams", title: "KO exams", subject: "science", questions: 20, mine: false } ] });
       else if (p.action === "admin_centre_exam") res({ ok: true, exam: MOCK_EXAM });
       else if (p.action === "admin_list_groups") res({ ok: true, groups: [{ group: "Sat 5pm", members: [{ phone: "0100", name: "Sara" }, { phone: "0101", name: "Omar" }] }, { group: "Sun 3pm", members: [{ phone: "0102", name: "Mona" }] }] });
       else if (p.action === "admin_centre_record") { window.__lastRecord = p; res({ ok: true, updated: false, score: 5, total: 7, name: "Sara", wrong: [2] }); }
@@ -136,13 +150,16 @@
   }
 
   // ---------- scoring preview (same rule as the server: 1 per objective question, written by marks) ----------
-  function preview() {
-    var s = 0, t = 0;
-    (S.exam ? S.exam.questions : []).forEach(function (q) {
-      if (q.type === "written") { var m = S.marks.hasOwnProperty(q.qid) && S.marks[q.qid] !== "" ? Number(S.marks[q.qid]) : (S.wrong[q.qid] ? 0 : q.max); s += isFinite(m) ? m : 0; t += q.max; }
-      else { t += 1; if (!S.wrong[q.qid]) s += 1; }
-    });
-    return { s: Math.round(s * 100) / 100, t: t };
+  // Marks above a written question's max count as a bonus (the total stays the same).
+  function preview() { return CL.score(S.exam ? S.exam.questions : [], S.wrong, S.marks); }
+  function visibleExams() { return CL.filter(S.exams, { subject: S.subject, kind: S.kind, mySubjects: S.mySubjects }); }
+  function remember(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  // A lesson asked for by link (or remembered) must show in the list: widen the filters to it.
+  function showLesson(lesson) {
+    var x = S.exams.filter(function (e) { return e.lesson === lesson; })[0];
+    if (!x) return;
+    if (S.kind !== "all" && CL.kindOf(x) !== S.kind) S.kind = CL.kindOf(x);
+    if (!CL.filter([x], { subject: S.subject, kind: "all", mySubjects: S.mySubjects }).length) S.subject = String(x.subject || "").toLowerCase();
   }
   function members() { var g = S.groups.filter(function (x) { return x.group === S.group; })[0]; return g ? g.members.slice().sort(function (a, b) { return String(a.name) < String(b.name) ? -1 : 1; }) : []; }
   function resetMarks() { S.wrong = {}; S.marks = {}; S.note = ""; }
@@ -164,7 +181,7 @@
     S.busy = true; S.msg = null; render();
     api({ action: "admin_centre_record", lesson: S.lesson, student: S.student, date: S.date, wrong: wrong, marks: marks, note: S.note }).then(function (r) {
       S.busy = false;
-      S.msg = { text: (r.updated ? "Corrected: " : "Saved: ") + (r.name || "") + " — " + r.score + "/" + r.total + (r.wrong && r.wrong.length ? " · wrong " + r.wrong.join(", ") : " · no mistakes") };
+      S.msg = { text: (r.updated ? "Corrected: " : "Saved: ") + (r.name || "") + " — " + r.score + "/" + r.total + (r.bonus ? " (includes +" + r.bonus + " bonus)" : "") + (r.wrong && r.wrong.length ? " · wrong " + r.wrong.join(", ") : " · no mistakes") };
       var list = members(), i = list.map(function (m) { return m.phone; }).indexOf(S.student);   // next student in the roster
       S.student = i >= 0 && i + 1 < list.length ? list[i + 1].phone : "";
       resetMarks(); render();
@@ -175,16 +192,33 @@
   function field(label, node) { return el("label", {}, [label, node]); }
   function render() {
     clear(root);
+    var shown = visibleExams();
+    var subjects = CL.subjectChoices(S.exams, S.mySubjects);
+    if (!subjects.some(function (c) { return c.value === S.subject; })) S.subject = subjects.length ? subjects[0].value : "all";
+    var subjSel = el("select", { id: "c-subject", on: { change: function () { S.subject = subjSel.value; remember("centre-subject", S.subject); render(); } } },
+      subjects.map(function (c) { return el("option", { value: c.value, text: c.label, selected: c.value === S.subject }); }));
+    var seg = el("div", { id: "c-kind", class: "c-seg", role: "group", "aria-label": "Exams or quizzes" }, [["exam", "Exams"], ["quiz", "Quizzes"], ["all", "All"]].map(function (k) {
+      return el("button", { type: "button", id: "c-kind-" + k[0], "aria-pressed": S.kind === k[0] ? "true" : "false", text: k[1],
+        on: { click: function () { S.kind = k[0]; remember("centre-kind", S.kind); render(); } } });
+    }));
+    var placeholder = !S.exams.length ? "No exams synced yet" : shown.length ? (S.kind === "quiz" ? "Choose a quiz…" : "Choose an exam…") : "Nothing matches these filters";
     var examSel = el("select", { id: "c-exam", class: "c-wide", on: { change: function () { loadExam(examSel.value); } } },
-      [el("option", { value: "", text: S.exams.length ? "Choose an exam…" : "No exams synced yet" })].concat(S.exams.map(function (x) {
-        return el("option", { value: x.lesson, text: x.title + " · " + x.subject + " (" + x.questions + " q)", selected: x.lesson === S.lesson });
+      [el("option", { value: "", text: placeholder })].concat(CL.group(shown).map(function (g) {
+        return el("optgroup", { label: g.label }, g.exams.map(function (x) { return el("option", { value: x.lesson, text: CL.optionText(x), selected: x.lesson === S.lesson }); }));
       })));
+    // The exam being marked stays pickable even when the filters would hide it.
+    if (S.lesson && !shown.some(function (x) { return x.lesson === S.lesson; })) {
+      var cur = S.exams.filter(function (x) { return x.lesson === S.lesson; })[0];
+      if (cur) examSel.appendChild(el("option", { value: cur.lesson, text: CL.optionText(cur) + " (hidden by the filters)", selected: true }));
+    }
     var groupSel = el("select", { id: "c-group", on: { change: function () { S.group = groupSel.value; S.student = ""; try { localStorage.setItem("centre-group", S.group); } catch (e) {} render(); } } },
       [el("option", { value: "", text: "Choose a group…" })].concat(S.groups.map(function (g) { return el("option", { value: g.group, text: g.group + " (" + g.members.length + ")", selected: g.group === S.group }); })));
     var studSel = el("select", { id: "c-student", class: "c-wide", disabled: !S.group, on: { change: function () { S.student = studSel.value; S.msg = null; render(); } } },
       [el("option", { value: "", text: S.group ? "Choose a student…" : "Pick a group first" })].concat(members().map(function (m) { return el("option", { value: m.phone, text: m.name || m.phone, selected: m.phone === S.student }); })));
     var dateIn = el("input", { id: "c-date", type: "date", value: S.date, on: { change: function () { S.date = dateIn.value; } } });
-    root.appendChild(el("div", { class: "c-bar" }, [field("Exam", examSel), field("Group", groupSel), field("Student", studSel), field("Date", dateIn)]));
+    root.appendChild(el("div", { class: "c-bar" }, [field("Subject", subjSel), field("Type", seg),
+      el("span", { class: "c-count", id: "c-count", text: shown.length + (shown.length === 1 ? " match" : " matches") })]));
+    root.appendChild(el("div", { class: "c-bar" }, [field(S.kind === "quiz" ? "Quiz" : "Exam", examSel), field("Group", groupSel), field("Student", studSel), field("Date", dateIn)]));
 
     if (!S.lesson) { root.appendChild(el("div", { class: "c-state", text: "Pick the exam the students solved on paper." })); return msgLine(); }
     if (!S.exam) { if (!S.msg) root.appendChild(el("div", { class: "c-state", text: "Loading the exam…" })); return msgLine(); }
@@ -209,7 +243,8 @@
     note.value = S.note;
     root.appendChild(el("div", { class: "c-card" }, [note]));
     var btn = el("button", { id: "c-save", class: "c-btn", type: "button", disabled: !S.student || S.busy, text: S.busy ? "Saving…" : "Save result", on: { click: save } });
-    root.appendChild(el("div", { class: "c-foot" }, [el("span", { id: "c-score", class: "c-score", text: p.s + " / " + p.t }), btn,
+    root.appendChild(el("div", { class: "c-foot" }, [el("span", { id: "c-score", class: "c-score", text: p.s + " / " + p.t }),
+      p.bonus ? el("span", { id: "c-bonus", class: "c-bonus", text: "includes +" + p.bonus + " bonus" }) : null, btn,
       !S.student ? el("span", { class: "c-msg", text: "Choose a student to save." }) : null]));
     msgLine();
   }
@@ -219,10 +254,11 @@
     var bad = !!S.wrong[q.qid], ctl;
     if (q.type === "written") {
       var cur = S.marks.hasOwnProperty(q.qid) ? S.marks[q.qid] : (bad ? 0 : q.max);
-      var m = el("input", { type: "number", min: "0", max: String(q.max), step: "0.5", value: String(cur), "aria-label": "Marks for question " + q.n, on: { change: function () {
-        var v = m.value === "" ? "" : Math.max(0, Math.min(q.max, Number(m.value)));
+      var m = el("input", { type: "number", min: "0", step: "0.5", value: String(cur), "aria-label": "Marks for question " + q.n, on: { change: function () {
+        var v = CL.cleanMark(m.value);   // above the max is allowed: the extra is a bonus
         S.marks[q.qid] = v; S.wrong[q.qid] = v !== "" && v < q.max; render(); } } });
-      ctl = el("span", { class: "c-ctl" }, [m, "/ " + q.max]);
+      var extra = Number(cur) > q.max ? Math.round((Number(cur) - q.max) * 100) / 100 : 0;
+      ctl = el("span", { class: "c-ctl" }, [m, "/ " + q.max, extra ? el("span", { class: "c-bonus", text: "+" + extra + " bonus" }) : null]);
     } else {
       var cb = el("input", { type: "checkbox", checked: bad, "aria-label": "Question " + q.n + " wrong", on: { change: function () { S.wrong[q.qid] = cb.checked; render(); } } });
       ctl = el("label", { class: "c-ctl" }, [cb, "Wrong"]);
@@ -230,7 +266,7 @@
     var info = [el("div", { class: "c-p", text: plain(q.prompt) })];
     if (q.options && q.options.length) info.push(el("div", { class: "c-a", text: "Choices: " + q.options.map(plain).join(" · ") }));
     if (q.correct_answer) info.push(el("div", { class: "c-a" }, ["Correct: ", el("b", { text: plain(q.correct_answer) })]));
-    if (q.type === "written") info.push(el("div", { class: "c-a", text: "Written — type the marks the student got" }));
+    if (q.type === "written") info.push(el("div", { class: "c-a", text: "Written — type the marks the student got (more than " + q.max + " counts as bonus)" }));
     return el("div", { class: "c-q" + (bad ? " bad" : "") }, [el("span", { class: "c-n", text: "Q" + q.n }), el("div", {}, info), ctl]);
   }
 
@@ -241,15 +277,21 @@
     if (role === "assistant") Array.prototype.forEach.call(document.querySelectorAll("[data-admin-only]"), function (a) { a.style.display = "none"; });
     clear(root).appendChild(el("div", { class: "c-state", text: "Loading…" }));
     Promise.all([api({ action: "admin_centre_exams" }), api({ action: "admin_list_groups" })]).then(function (r) {
-      S.exams = r[0].exams || []; S.groups = (r[1].groups || []).filter(function (g) { return g.members && g.members.length; });
+      S.exams = r[0].exams || []; S.mySubjects = Array.isArray(r[0].my_subjects) ? r[0].my_subjects : null; S.groups = (r[1].groups || []).filter(function (g) { return g.members && g.members.length; });
       var want = "", g = "";
-      try { want = new URLSearchParams(location.search).get("lesson") || localStorage.getItem("centre-exam") || ""; g = localStorage.getItem("centre-group") || ""; } catch (e) {}
+      try {
+        want = new URLSearchParams(location.search).get("lesson") || localStorage.getItem("centre-exam") || ""; g = localStorage.getItem("centre-group") || "";
+        S.subject = localStorage.getItem("centre-subject") || S.subject;
+        var k = localStorage.getItem("centre-kind"); if (CL.KINDS.indexOf(k) !== -1) S.kind = k;
+      } catch (e) {}
+      showLesson(want);
       if (S.groups.some(function (x) { return x.group === g; })) S.group = g;
       if (S.exams.some(function (x) { return x.lesson === want; })) loadExam(want); else render();
     }).catch(function (e) { clear(root).appendChild(el("div", { class: "c-state c-err", text: e.message })); });
   }
   function loadScript(src) { return new Promise(function (ok, bad) { var s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = function () { bad(new Error("Couldn't load " + src)); }; document.head.appendChild(s); }); }
   function boot() {
+    if (!CL) { clear(root).appendChild(el("div", { class: "c-state c-err", text: "Missing file: assets/centre-logic.js. Reload the page." })); return; }
     if (MOCK) { var g = document.getElementById("authgate"); if (g) g.remove(); start(null, "admin"); return; }
     loadScript("/assets/auth.js").then(function () { return loadScript("/assets/staff-guard.js"); }).then(function () {
       window.AuthEngine.mount("#authgate", function (session) {

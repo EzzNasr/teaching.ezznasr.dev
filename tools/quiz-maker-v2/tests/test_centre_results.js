@@ -14,7 +14,7 @@ const NA = r => !!r && r.ok === false && /Not authorized/.test(r.error || '');
 
 const W = makeWorld();
 const { api, post } = W;
-['FollowupRouter.gs', 'FollowupWhatsApp.gs', 'FollowupTeacher.gs'].forEach(f =>
+['FollowupRouter.gs', 'FollowupWhatsApp.gs', 'FollowupTeacher.gs', 'Revenue.gs'].forEach(f =>
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'apps_script', f), 'utf8'), api.env.ctx, { filename: f }));
 const C = api.env.ctx;
 const as = (who, p) => post(Object.assign({}, p, who));
@@ -33,9 +33,14 @@ post({ action: 'admin_set_quiz_content', token: 'tok', lesson: PR, content_json:
 
 // ---------------------------------------------------------------- who may call
 const list = { action: 'admin_centre_exams' };
-t('owner lists both exams', (as(W.owner, list).exams || []).length === 2);
+r = as(W.owner, list);
+t('owner lists both exams', (r.exams || []).length === 2, J(r));
+const byLesson = x => (r.exams || []).filter(e => e.lesson === x)[0] || {};
+t("owner: the teacher's math is not \"mine\", programming is; my_subjects has no math", byLesson(M1).mine === false && byLesson(PR).mine === true &&
+  Array.isArray(r.my_subjects) && r.my_subjects.indexOf('math') === -1 && r.my_subjects.indexOf('programming') !== -1, J(r));
 r = as(W.T, list);
 t('teacher sees only math', r.ok && r.exams.length === 1 && r.exams[0].lesson === M1 && r.exams[0].questions === 5 && r.exams[0].title === 'Paper exam 1', J(r));
+t('teacher: math is "mine", my_subjects = [math]', r.exams[0].mine === true && J(r.my_subjects) === J(['math']), J(r));
 r = as(W.A, list);
 t('scoped assistant sees the teacher\'s math only', r.ok && r.exams.length === 1 && r.exams[0].lesson === M1, J(r));
 t('legacy assistant sees both', (as(W.L, list).exams || []).length === 2);
@@ -77,14 +82,22 @@ t('teacher cannot record for a foreign student', NA(as(W.T, Object.assign({}, re
 t('teacher cannot record the programming exam', NA(as(W.T, Object.assign({}, rec, { lesson: PR }))));
 t('student cannot record', as(W.S1, rec).ok === false);
 t('unknown question refused', /not in this exam/.test(as(W.owner, Object.assign({}, rec, { wrong: ['9'] })).error || ''));
-t('marks above max refused', /more than 4/.test(as(W.owner, Object.assign({}, rec, { marks: { w5: 5 } })).error || ''));
+const tgBefore = api.fetches.length;
+r = as(W.owner, Object.assign({}, rec, { date: '2026-12-16', wrong: [], marks: { w5: 5.5 } }));
+t('marks above max are a bonus: 4/4 MCQ + 5.5/4 written = 9.5/8', r.ok && r.score === 9.5 && r.total === 8 && r.bonus === 1.5 && J(r.wrong) === '[]', J(r));
+row = rows().filter(x => x.date === '2026-12-16')[0] || {};
+const wq = JSON.parse(row.questions_json || '[]')[4] || {};
+t('bonus entry: awarded above max, correct, not partial, bonus noted', wq.awarded === 5.5 && wq.max === 4 && wq.is_correct === true && wq.partial === false && wq.bonus === 1.5 &&
+  Number(row.score) === 9.5 && Number(row.total) === 8 && Number(row.written_awarded) === 5.5 && Number(row.written_max) === 4, J(wq) + J(row));
+t('Telegram shows the bonus', /Bonus \+1\.5/.test(api.fetches.slice(tgBefore).map(f => J(f.body)).join(' ')));
+t('negative marks still refused', /from 0/.test(as(W.owner, Object.assign({}, rec, { marks: { w5: -1 } })).error || ''));
 t('bad date refused', /Date must/.test(as(W.owner, Object.assign({}, rec, { date: '14/12' })).error || ''));
 t('unregistered student refused', /not registered/.test(as(W.owner, Object.assign({}, rec, { student: '01099999999' })).error || ''));
 t('an exam with no content refused', /no questions/.test(as(W.owner, Object.assign({}, rec, { lesson: 'math/test-course/none' })).error || ''));
 
 // ---------------------------------------------------------------- read like any attempt
 r = as(W.S1, { action: 'get_my_results' });
-t('student dashboard gets the centre rows', r.ok && r.quiz_results.filter(x => x.source === 'centre').length === 2, J(r).slice(0, 300));
+t('student dashboard gets the centre rows', r.ok && r.quiz_results.filter(x => x.source === 'centre').length === 3, J(r).slice(0, 300));
 r = as(W.T, { action: 'admin_fu2_tq_marks', quiz: 'math|lesson-1' });
 t("parents' quiz-marks page lists the centre mark", r.ok && r.rows.length === 1 && r.rows[0].out_of === 8, J(r));
 

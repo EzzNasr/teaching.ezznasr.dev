@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """R-CENTRE-2: dashboard/centre.html in a real browser (mock mode): exam and group dropdowns, the student list is the
 chosen group's roster, the exam's questions (folded or open) show numbered with their correct answers, ticking or typing
-the wrong numbers updates the live score, a written question takes marks, Save sends exactly the exam / student / date /
+the wrong numbers updates the live score, a written question takes marks (above its max as a bonus), the exam list shows
+only "my subjects" by default with a subject dropdown and an Exams / Quizzes / All toggle, grouped by subject and grade in
+chapter order, Save sends exactly the exam / student / date /
 wrong qids / marks / note and then moves to the next student, question HTML is shown as text (never markup)."""
 import json, os, sys, threading
 from functools import partial
@@ -40,6 +42,18 @@ with sync_playwright() as p:
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.goto(base + "/dashboard/centre.html?mock=1")
     pg.wait_for_selector("#c-exam option[value='math/test/lesson-1']", state="attached")
+    vals = lambda: pg.eval_on_selector_all("#c-exam option", "o => o.map(x => x.value).filter(Boolean)")
+    check("default: my subjects, exams only (no science, no lesson quiz)", vals() == ["math/test/lesson-1",
+          "programming/baccalaureate/grade-2-secondary/chapter-2-general-exam", "programming/baccalaureate/grade-2-secondary/chapter-10-general-exam"], vals())
+    groups = pg.eval_on_selector_all("#c-exam optgroup", "o => o.map(x => x.label)")
+    check("grouped by subject and grade", groups == ["Math", "Programming · Senior 2"], groups)
+    check("subject choices", pg.eval_on_selector_all("#c-subject option", "o => o.map(x => x.value)") == ["mine", "math", "programming", "science", "all"])
+    pg.click("#c-kind-quiz")
+    check("Quizzes toggle", vals() == ["programming/baccalaureate/grade-2-secondary/chapter-1-lesson-1-intro"], vals())
+    pg.select_option("#c-subject", "science"); pg.click("#c-kind-exam")
+    check("science exams", vals() == ["science/secondary/grade-1-secondary/ko-exams"], vals())
+    pg.select_option("#c-subject", "mine"); pg.click("#c-kind-all")
+    check("all kinds, my subjects", len(vals()) == 4, vals())
     check("student list waits for a group", pg.is_disabled("#c-student"))
     pg.select_option("#c-group", "Sat 5pm")
     names = pg.eval_on_selector_all("#c-student option", "o => o.map(x => x.textContent)")
@@ -57,6 +71,10 @@ with sync_playwright() as p:
     check("typed wrong numbers tick the rows (written wrong = 0)", pg.inner_text("#c-score") == "2 / 7" and len(pg.query_selector_all("#c-questions .c-q.bad")) == 2, pg.inner_text("#c-score"))
     pg.fill("input[aria-label='Marks for question 4']", "3"); pg.press("input[aria-label='Marks for question 4']", "Tab")
     check("written marks count", pg.inner_text("#c-score") == "5 / 7", pg.inner_text("#c-score"))
+    pg.fill("input[aria-label='Marks for question 4']", "5"); pg.press("input[aria-label='Marks for question 4']", "Tab")
+    check("marks above max kept as a bonus", pg.inner_text("#c-score") == "7 / 7" and "+1 bonus" in pg.inner_text("#c-bonus")
+          and pg.input_value("input[aria-label='Marks for question 4']") == "5", pg.inner_text("#c-score"))
+    pg.fill("input[aria-label='Marks for question 4']", "3"); pg.press("input[aria-label='Marks for question 4']", "Tab")
     pg.click("#c-questions summary")
     check("questions fold", pg.eval_on_selector("#c-questions", "d => !d.open"))
     pg.select_option("#c-student", "0101")
