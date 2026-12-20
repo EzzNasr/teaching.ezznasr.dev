@@ -93,7 +93,11 @@ def row(i, q):
     """(number, chapter, type label, one-line question) for one row of the list."""
     chapter = q.get("chapter")
     text = " ".join(prompt_of(q).split())
-    return (str(i + 1), "" if chapter is None else str(chapter), TYPE_LABELS.get(q.get("type", "mcq"), "?"),
+    label = TYPE_LABELS.get(q.get("type", "mcq"), "?")
+    marks = q.get("max_marks") if q.get("type") == "written" else q.get("marks")
+    if marks not in (None, 1):                  # worth more (or less) than the default 1 mark
+        label += " ({})".format(marks)
+    return (str(i + 1), "" if chapter is None else str(chapter), label,
             text[:140] + ("…" if len(text) > 140 else ""))
 
 
@@ -108,6 +112,15 @@ def summary(items):
     order = [lbl for lbl in TYPE_LABELS.values() if lbl in counts] + [k for k in counts if k not in TYPE_LABELS.values()]
     parts = ["{} question{}".format(len(items), "" if len(items) == 1 else "s"),
              ", ".join("{} {}".format(counts[k], k) for k in order)]
+    if any(q.get("marks") not in (None, 1) for q in items if q.get("type") != "written"):
+        total = 0
+        for q in items:
+            m = q.get("max_marks", 1) if q.get("type") == "written" else q.get("marks", 1)
+            try:
+                total += float(m)
+            except (TypeError, ValueError):
+                total += 1
+        parts.append("{} marks".format(int(total) if total == int(total) else total))
     chapters = sorted({q.get("chapter") for q in items if isinstance(q.get("chapter"), int)})
     if chapters:
         parts.append("chapter {}".format(chapters[0]) if len(chapters) == 1

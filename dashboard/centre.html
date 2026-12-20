@@ -102,7 +102,7 @@
   var CL = window.CentreLogic;
   var MOCK = /[?&]mock=1\b/.test(location.search);
   var root = document.getElementById("c-root");
-  var S = { session: null, exams: [], mySubjects: null, subject: "mine", kind: "exam", groups: [], exam: null, lesson: "", group: "", student: "", date: today(), wrong: {}, marks: {}, note: "", busy: false, msg: null };
+  var S = { session: null, role: "", remark: null, exams: [], mySubjects: null, subject: "mine", kind: "exam", groups: [], exam: null, lesson: "", group: "", student: "", date: today(), wrong: {}, marks: {}, note: "", busy: false, msg: null };
 
   function today() { var d = new Date(); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
   function el(tag, attrs, kids) {
@@ -130,7 +130,7 @@
     });
   }
   var MOCK_EXAM = { lesson: "math/test/lesson-1", title: "Chapter 1 exam", subject: "math", questions: [
-    { n: 1, qid: "0", type: "mcq", prompt: "2 + 2 = ?", options: ["3", "4"], correct_answer: "4" },
+    { n: 1, qid: "0", type: "mcq", prompt: "2 + 2 = ?", options: ["3", "4"], correct_answer: "4", marks: 1 },
     { n: 2, qid: "1", type: "truefalse", prompt: "A square has 4 sides.", options: ["True", "False"], correct_answer: "True" },
     { n: 3, qid: "2", type: "mcq", prompt: "Pick the <code>primes</code>", options: ["2", "3", "4"], correct_answer: "2, 3" },
     { n: 4, qid: "w4", type: "written", prompt: "Prove that the angles of a triangle add up to 180.", correct_answer: "", max: 4 } ] };
@@ -144,6 +144,8 @@
         { lesson: "science/secondary/grade-1-secondary/ko-exams", title: "KO exams", subject: "science", questions: 20, mine: false } ] });
       else if (p.action === "admin_centre_exam") res({ ok: true, exam: MOCK_EXAM });
       else if (p.action === "admin_list_groups") res({ ok: true, groups: [{ group: "Sat 5pm", members: [{ phone: "0100", name: "Sara" }, { phone: "0101", name: "Omar" }] }, { group: "Sun 3pm", members: [{ phone: "0102", name: "Mona" }] }] });
+      else if (p.action === "admin_remark_saved") { window.__lastRemark = p; res({ ok: true, applied: p.apply === true, checked: 12, changed: 2, skipped: 1,
+        examples: [{ name: "Sara", date: "2026-12-14", source: "centre", before: "6/7", after: "7/8" }, { name: "Omar", date: "2026-12-10", source: "online", before: "3/4", after: "3/5" }] }); }
       else if (p.action === "admin_centre_record") { window.__lastRecord = p; res({ ok: true, updated: false, score: 5, total: 7, name: "Sara", wrong: [2] }); }
       else res({ ok: true });
     }, 60); });
@@ -165,7 +167,7 @@
   function resetMarks() { S.wrong = {}; S.marks = {}; S.note = ""; }
 
   function loadExam(lesson) {
-    S.lesson = lesson; S.exam = null; resetMarks(); S.msg = null;
+    S.lesson = lesson; S.exam = null; resetMarks(); S.msg = null; S.remark = null;
     try { localStorage.setItem("centre-exam", lesson); } catch (e) {}
     render();
     if (!lesson) return;
@@ -245,7 +247,44 @@
     root.appendChild(el("div", { class: "c-foot" }, [el("span", { id: "c-score", class: "c-score" }), el("span", { id: "c-bonus", class: "c-bonus" }), btn,
       el("span", { id: "c-hint", class: "c-msg" })]));
     root.appendChild(el("p", { id: "c-msg", class: "c-msg" }));
+    if (S.role !== "assistant") root.appendChild(remarkCard());
     refresh();
+  }
+
+  // Changed a question's marks in Quiz Maker? Saved results (online and centre) can be added up again with the new
+  // marks. "Check" only counts and shows examples; "Update" writes them (the written marks stay as graded).
+  function remarkCard() {
+    var box = el("div", { id: "c-remark" });
+    var det = el("details", { class: "c-card", id: "c-remark-card" }, [el("summary", { text: "Changed this exam's marks? Recalculate saved results" }), box]);
+    function draw() {
+      clear(box);
+      var R = S.remark || {};
+      box.appendChild(el("p", { class: "c-a", text: "Adds up every saved result for this exam again with today's marks per question. Written marks stay as graded. Parent messages already sent don't change; new ones use the new marks." }));
+      if (R.err) box.appendChild(el("p", { class: "c-msg c-err", text: R.err }));
+      if (R.res) {
+        var x = R.res, n = x.changed;
+        box.appendChild(el("p", { id: "c-remark-sum", class: "c-msg " + (x.applied ? "c-ok" : ""), text: x.applied
+          ? "Updated " + n + " saved result" + (n === 1 ? "" : "s") + "."
+          : n ? n + " of " + x.checked + " saved results would change." : "All " + x.checked + " saved results already match the marks." }));
+        if (x.skipped) box.appendChild(el("p", { class: "c-a", text: x.skipped + " couldn't be matched to today's questions (a question was removed or added), so they stay as they are." }));
+        if (x.examples && x.examples.length) box.appendChild(el("ul", { id: "c-remark-ex", class: "c-a" }, x.examples.map(function (e) {
+          return el("li", { text: (e.name || "") + " · " + (e.date || "") + (e.source === "centre" ? " · centre" : "") + ": " + e.before + " → " + e.after });
+        })));
+      }
+      var btns = [el("button", { id: "c-remark-check", class: "c-btn", type: "button", disabled: !!R.busy, text: R.busy === "check" ? "Checking…" : "Check saved results", on: { click: function () { go(false); } } })];
+      if (R.res && !R.res.applied && R.res.changed) btns.push(el("button", { id: "c-remark-apply", class: "c-btn", type: "button", disabled: !!R.busy,
+        text: R.busy === "apply" ? "Updating…" : "Update " + R.res.changed + " result" + (R.res.changed === 1 ? "" : "s"), on: { click: function () { go(true); } } }));
+      box.appendChild(el("div", { class: "c-foot" }, btns));
+    }
+    function go(apply) {
+      var lesson = S.lesson;
+      S.remark = { busy: apply ? "apply" : "check", res: S.remark && S.remark.res }; draw();
+      api({ action: "admin_remark_saved", lesson: lesson, apply: apply }).then(function (r) { if (S.lesson === lesson) { S.remark = { res: r }; draw(); } },
+        function (e) { S.remark = { err: e.message, res: null }; draw(); });
+    }
+    draw();
+    if (S.remark) det.open = true;
+    return det;
   }
   function msgLine() { if (S.msg) root.appendChild(el("p", { id: "c-msg", class: "c-msg " + (S.msg.err ? "c-err" : "c-ok"), text: S.msg.text })); }
 
@@ -294,7 +333,7 @@
       ctl = el("span", { class: "c-ctl" }, [m, "/ " + q.max, el("span", { class: "c-bonus" })]);
     } else {
       var cb = el("input", { type: "checkbox", checked: bad, "aria-label": "Question " + q.n + " wrong", on: { change: function () { S.wrong[q.qid] = cb.checked; refresh(); } } });
-      ctl = el("label", { class: "c-ctl" }, [cb, "Wrong"]);
+      ctl = el("label", { class: "c-ctl" }, [cb, "Wrong", CL.marksOf(q) !== 1 ? el("span", { class: "c-sub", text: CL.marksOf(q) + " marks" }) : null]);
     }
     var info = [el("div", { class: "c-p", text: plain(q.prompt) })];
     if (q.options && q.options.length) info.push(el("div", { class: "c-a", text: "Choices: " + q.options.map(plain).join(" · ") }));
@@ -305,7 +344,7 @@
 
   // ---------- boot ----------
   function start(session, role) {
-    S.session = session;
+    S.session = session; S.role = role || "";
     if (window.StaffGuard) window.StaffGuard.applyVisibility(document, role);
     if (role === "assistant") Array.prototype.forEach.call(document.querySelectorAll("[data-admin-only]"), function (a) { a.style.display = "none"; });
     clear(root).appendChild(el("div", { class: "c-state", text: "Loading…" }));

@@ -1776,6 +1776,9 @@ function doPost(e) {
       case "admin_centre_record":
         return _json(handleAdminCentreRecord(payload));
 
+      case "admin_remark_saved":   // recalculate saved results after a question's marks change (dry run unless apply)
+        return _json(handleAdminRemarkSaved(payload));
+
       case "admin_grade_written":   // S4
         return _json(_p2Call("p2_admin_grade_written", payload));
 
@@ -4816,7 +4819,7 @@ function handleAdminCentreExam(payload) {
   var qs = quiz.questions.map(function (q, i) {
     var e = _p2cGradeOne(q, i, null, 0);
     var o = { n: i + 1, qid: e.qid, type: e.type, prompt: e.question || "", correct_answer: e.correct_answer || "", chapter: e.chapter };
-    if (e.type === "written") o.max = e.max;
+    if (e.type === "written") o.max = e.max; else o.marks = e.marks;
     if (Array.isArray(q.options) && e.type !== "match") o.options = q.type === "truefalse" ? ["True", "False"] : q.options;
     return o;
   });
@@ -4843,12 +4846,13 @@ function _centreGrade_(quiz, wrong, marks) {
     } else {
       e.is_correct = !isBad;
       e.your_answer = isBad ? "" : e.correct_answer;
-      baseT += 1; if (!isBad) base += 1;
+      baseT += e.marks; if (!isBad) base += e.marks;
     }
     entries.push(e);
   });
   var bonus = 0;
   entries.forEach(function (e) { if (e.bonus) bonus += e.bonus; });
+  base = Math.round(base * 100) / 100; baseT = Math.round(baseT * 100) / 100;
   return { questions: entries, base_score: base, base_total: baseT, written_awarded: wA, written_max: wM, bonus: Math.round(bonus * 100) / 100,
            score: Math.round((base + wA) * 100) / 100, total: Math.round((baseT + wM) * 100) / 100 };
 }
@@ -4906,6 +4910,82 @@ function handleAdminCentreRecord(payload) {
   _notifyCentre_(rec, lesson, res, payload);
   res.score = g.score; res.total = g.total; res.date = date; res.name = rec.name;
   res.wrong = g.questions.filter(function (q) { return !q.is_correct; }).map(function (q) { return q.i + 1; });
+  return res;
+}
+
+// -- Recalculate saved results after a question's marks change ---------------------------------------------
+// A saved attempt (online or centre) keeps which questions were right in questions_json. When a question's marks
+// change in Quiz Maker, this adds up the choice / true-false / matching part again with today's marks. The written
+// part (score - base_score, total - base_total, as graded) stays exactly as it was. A dry run (the default) only
+// counts and shows examples; apply: true writes score, total and base_score / base_total under the lock.
+// A row whose questions can't be matched to today's exam (a question removed, an old row with no question ids
+// and a different length) is skipped and counted, never guessed.
+
+// Pure: today's quiz + one saved row's entries -> { base, baseT, entries } or null when they don't match.
+function _remarkEntries_(quiz, entries) {
+  if (!Array.isArray(entries) || !entries.length) return null;
+  var qs = quiz.questions, byQid = {};
+  qs.forEach(function (q, i) { byQid[_p2cQid(q, i)] = { q: q, i: i }; });
+  var sameLength = entries.length === qs.length, base = 0, baseT = 0, out = [];
+  for (var k = 0; k < entries.length; k++) {
+    var e = entries[k] || {}, hit = null;
+    if (e.type === "written") { out.push(e); continue; }
+    if (e.qid !== undefined && e.qid !== null && e.qid !== "") hit = byQid[String(e.qid)] || null;
+    else if (typeof e.i === "number" && qs[e.i]) hit = { q: qs[e.i], i: e.i };
+    else if (sameLength) hit = { q: qs[k], i: k };
+    if (!hit || hit.q.type === "written") return null;
+    var m = _p2cMarks(hit.q), c = Object.assign({}, e);
+    c.marks = m; out.push(c);
+    baseT += m; if (e.is_correct) base += m;
+  }
+  return { base: Math.round(base * 100) / 100, baseT: Math.round(baseT * 100) / 100, entries: out };
+}
+
+function handleAdminRemarkSaved(payload) {
+  _requireAdminSession(payload);
+  var lesson = _lessonPath(payload.lesson);
+  if (!_centreInScope_(_centreCtx_(payload), lesson)) throw new Error("Not authorized.");
+  var quiz = _centreQuiz_(lesson);
+  var apply = payload.apply === true;
+  var subject = String(quiz.subject || p4_subjectOf(lesson) || "").trim().toLowerCase();
+  var slugs = _p2cSlugCandidates(lesson);
+  var num = function (v) { return v === "" || v === null || v === undefined ? null : (isFinite(Number(v)) ? Number(v) : null); };
+  var r2 = function (x) { return Math.round(x * 100) / 100; };
+  var run = function () {
+    var sheet = _quizResultsSheet(), out = { ok: true, applied: apply, checked: 0, changed: 0, skipped: 0, examples: [] };
+    if (sheet.getLastRow() < 2) return out;
+    var c = _headerIndex(sheet);
+    if (!c.questions_json || !c.score || !c.total || !c.lesson) return out;
+    var values = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
+    values.forEach(function (row, idx) {
+      if (slugs.indexOf(String(row[c.lesson - 1]).trim()) === -1) return;
+      if (c.subject && subject && String(row[c.subject - 1]).trim().toLowerCase() !== subject) return;
+      out.checked++;
+      var got = _remarkEntries_(quiz, _p2cParse(String(row[c.questions_json - 1])));
+      var score = num(row[c.score - 1]), total = num(row[c.total - 1]);
+      if (!got || score === null || total === null) { out.skipped++; return; }
+      var bs = c.base_score ? num(row[c.base_score - 1]) : null, bt = c.base_total ? num(row[c.base_total - 1]) : null;
+      var graded = bs !== null && bt !== null;          // written answers graded: keep their part as it is
+      var ns = r2(got.base + (graded ? score - bs : 0)), nt = r2(got.baseT + (graded ? total - bt : 0));
+      if (Math.abs(ns - score) < 1e-9 && Math.abs(nt - total) < 1e-9) return;
+      out.changed++;
+      if (out.examples.length < 8) out.examples.push({ name: String(c.name ? row[c.name - 1] : "") || String(row[c.student_id - 1]),
+        date: c.date ? String(row[c.date - 1] instanceof Date ? _fmt(row[c.date - 1], TZ, false) : row[c.date - 1]) : "",
+        source: c.source ? String(row[c.source - 1] || "online") : "online", before: score + "/" + total, after: ns + "/" + nt });
+      if (!apply) return;
+      var r = idx + 2;
+      sheet.getRange(r, c.score).setValue(ns);
+      sheet.getRange(r, c.total).setValue(nt);
+      if (graded) { sheet.getRange(r, c.base_score).setValue(got.base); sheet.getRange(r, c.base_total).setValue(got.baseT); }
+      sheet.getRange(r, c.questions_json).setValue(JSON.stringify(got.entries));
+    });
+    return out;
+  };
+  var res = apply ? _withLock(run, UPLOAD_LOCK_WAIT_MS) : run();
+  if (apply && res.changed) {
+    try { _notifyAdmin("🔁 <b>Marks recalculated</b>\n\n📘 " + _esc(_lessonWithTitle_(_prettyLesson(lesson), quiz.title)) + "\n✏️ " + res.changed +
+      " saved result" + (res.changed === 1 ? "" : "s") + " updated", undefined, _tgSubjectOfPayload_({ lesson_path: lesson, subject: subject })); } catch (e) { console.error("remark notify failed: " + e); }
+  }
   return res;
 }
 
@@ -6331,10 +6411,17 @@ function _p2cQid(q, i) {
   return String(i);
 }
 
-function _p2cMaxMarks(q) {
-  var m = Number(q && q.max_marks);
-  return isFinite(m) && m >= 1 ? Math.min(100, Math.floor(m)) : 1;
+// Marks are kept in halves (0.5 to 100), as Quiz Maker offers them; anything else is the old default, 1.
+function _p2cHalves_(v) {
+  var m = Number(v);
+  if (!isFinite(m) || !(m > 0)) return 1;
+  m = Math.min(100, Math.round(m * 2) / 2);
+  return m < 0.5 ? 1 : m;
 }
+// A written question's max marks.
+function _p2cMaxMarks(q) { return _p2cHalves_(q && q.max_marks); }
+// What a choice / true-false / matching question is worth: "marks" from Quiz Maker, 1 when unset. All or nothing.
+function _p2cMarks(q) { return q && q.type !== "written" && q.marks !== undefined && q.marks !== null && q.marks !== "" ? _p2cHalves_(q.marks) : 1; }
 
 // ---- get_quiz: tag / strip ------------------------------------------------
 
@@ -6358,6 +6445,7 @@ function _p2cStripQuestion(q, i) {
     out.type = "mcq"; out.prompt = q.prompt; out.options = q.options || [];
     out.multi = Array.isArray(q.correct) && q.correct.length > 1;
   }
+  if (out.type !== "written") out.marks = _p2cMarks(q);
   return out;
 }
 
@@ -6403,7 +6491,7 @@ function _p2cGradeOne(q, i, v, imageCount) {
       if (c !== row.correct) ok = false;
       yours.push(row.label + ": " + c); right.push(row.label + ": " + row.correct);
     });
-    e.your_answer = yours.join("; "); e.correct_answer = right.join("; "); e.is_correct = ok;
+    e.your_answer = yours.join("; "); e.correct_answer = right.join("; "); e.is_correct = ok; e.marks = _p2cMarks(q);
     return e;
   }
   var correctIdx, optList;
@@ -6416,6 +6504,7 @@ function _p2cGradeOne(q, i, v, imageCount) {
   e.is_correct = chosen.length > 0 && chosen.length === want.length && chosen.every(function (x, k) { return x === want[k]; });
   e.your_answer = chosen.map(function (x) { return optList[x]; }).join(", ");
   e.correct_answer = want.map(function (x) { return optList[x]; }).join(", ");
+  e.marks = _p2cMarks(q);
   return e;
 }
 
@@ -6428,10 +6517,10 @@ function _p2cGradeQuiz(quiz, answers, imageCounts) {
     var e = _p2cGradeOne(q, i, byI[i], (imageCounts && imageCounts[_p2cQid(q, i)]) || 0);
     // Written answers are teacher-graded: their marks join score/total only when graded
     // (_gRecomputeAttempt), never at submit. A missing photo no longer lowers the grade.
-    if (e.type !== "written") { total += 1; if (e.is_correct) score += 1; }
+    if (e.type !== "written") { total += e.marks; if (e.is_correct) score += e.marks; }   // each worth its marks (1 unless set)
     entries.push(e);
   });
-  return { score: score, total: total, questions: entries };
+  return { score: Math.round(score * 100) / 100, total: Math.round(total * 100) / 100, questions: entries };
 }
 
 function _p2cImageCounts(studentId, attemptId) {
@@ -6674,6 +6763,7 @@ function p2_get_quiz_review(payload) {
       else { it.status = "wrong"; it.is_correct = false; }
     } else {
       it.is_correct = !!q.is_correct; it.status = q.is_correct ? "correct" : "wrong";
+      it.marks = q.marks === undefined ? 1 : Number(q.marks);
     }
     return it;
   });
@@ -8813,6 +8903,8 @@ var P4_ACTIONS = (function () {
   add("admin_centre_exams", { rule: "ALLOW", needs: [], ses: true });
   add("admin_centre_exam", { rule: "LW", needs: ["LW"], L: ["lesson"], ses: true });
   add("admin_centre_record", { rule: "LW", needs: ["LW", "SP"], L: ["lesson"], St: ["student"], ses: true });
+  // Recalculating saved results: the lesson must be the caller's (owner, or a teacher of its subject). Not for assistants.
+  add("admin_remark_saved", { rule: "LW", needs: ["LW"], L: ["lesson"], ses: true });
   add("admin_grade_written get_written_image", { rule: "SP", needs: ["SP", "LW"], res: "written", ses: true });
   // Owner only
   add("admin_migrate_lesson_keys p3_admin_set_role p3_admin_backfill_submission", { rule: "O", needs: [] });

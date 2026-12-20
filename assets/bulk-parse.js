@@ -43,13 +43,22 @@
     return "w" + h;
   }
 
+  // A choice / true-false / matching question's marks: 0.5 to 100 in halves, else 1 (same as clean_question_marks in
+  // the Quiz Maker and _p2cMarks on the server).
+  function cleanMarks(value) {
+    var v = parseFloat(value);
+    if (!(v > 0)) return 1;
+    v = Math.min(100, Math.round(v * 2) / 2);
+    return v < 0.5 ? 1 : v;
+  }
+
   function parse(text, currentChapter) {
     text = String(text == null ? "" : text).replace(/\r\n?/g, "\n").trim();
     if (!text) return [];
     var items = [], counter = 0, chapter = currentChapter == null ? null : currentChapter;
     var mode = null;
     var qText, options, correct, explain, tfText, tfCorrect, tfExplain, matchPrompt, matchRows, matchExplain;
-    var wPrompt, wMarks, wModel, wExplain, wField;
+    var wPrompt, wMarks, wModel, wExplain, wField, qMarks = 1;   // qMarks: "Marks: 2" under a choice / true-false / matching question
     function reset() {
       qText = null; options = []; correct = []; explain = "";
       tfText = null; tfCorrect = null; tfExplain = "";
@@ -73,9 +82,11 @@
         item = { id: nextId(), type: "match", prompt: matchPrompt, rows: matchRows.slice(), options: pool, explain: matchExplain };
       }
       if (item !== null) {
+        if (item.type !== "written" && qMarks !== 1) item.marks = qMarks;
         if (chapter !== null) item.chapter = chapter;
         items.push(item);
       }
+      qMarks = 1;
     }
 
     var lines = text.split("\n");
@@ -103,6 +114,11 @@
           else wPrompt += "\n" + line;
           continue;
         }
+      }
+
+      if (mode === "mcq" || mode === "tf" || mode === "match") {
+        m = /^(MARKS|MAX):\s*([0-9]+(?:\.[0-9]+)?)/i.exec(line);
+        if (m) { qMarks = cleanMarks(m[2]); continue; }
       }
 
       if (line.indexOf("Q:") === 0) { flush(); mode = "mcq"; qText = line.slice(2).trim(); options = []; correct = []; explain = ""; continue; }
@@ -170,13 +186,14 @@
       "",
       "Rules:",
       "- E: (a short explanation shown after answering) is optional on every question.",
+      "- Every question is worth 1 mark. To make a multiple choice, true/false or matching question worth more, add a line \"Marks: 2\" under it (all or nothing).",
       "- A line \"Ch: 2\" on its own puts the questions after it in chapter 2 (optional).",
       "- Math: write \\( ... \\) for inline math and \\[ ... \\] for display math, on one line. A * inside the math is not an answer marker; for a literal star at the end of an option write \\*. Inside a question write \\lt and \\gt instead of < and >.",
       "- Do not use \"$...$\" for math."
     ].join("\n");
   }
 
-  var api = { parse: parse, splitOptionMarker: splitOptionMarker, instructions: instructions };
+  var api = { parse: parse, splitOptionMarker: splitOptionMarker, instructions: instructions, cleanMarks: cleanMarks };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.BulkParse = api;
 })(typeof window !== "undefined" ? window : this);

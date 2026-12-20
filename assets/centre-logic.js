@@ -97,7 +97,10 @@
     return isFinite(n) ? Math.max(0, n) : "";
   }
 
-  // Same rule as the server: 1 per objective question, written by marks (a wrong written one with no mark = 0).
+  // A choice / true-false / matching question's worth: its "marks" (from the server), else 1. All or nothing.
+  function marksOf(q) { var m = q && q.marks !== undefined && q.marks !== null ? Number(q.marks) : 1; return isFinite(m) && m > 0 ? m : 1; }
+
+  // Same rule as the server: each objective question its marks, written by marks (a wrong written one with no mark = 0).
   function score(questions, wrong, marks) {
     var s = 0, t = 0, bonus = 0;
     wrong = wrong || {}; marks = marks || {};
@@ -107,12 +110,12 @@
         var m = has ? Number(marks[q.qid]) : (wrong[q.qid] ? 0 : q.max);
         if (!isFinite(m)) m = 0;
         s += m; t += q.max; if (m > q.max) bonus += m - q.max;
-      } else { t += 1; if (!wrong[q.qid]) s += 1; }
+      } else { var w = marksOf(q); t += w; if (!wrong[q.qid]) s += w; }
     });
     var r = function (x) { return Math.round(x * 100) / 100; };
     return { s: r(s), t: r(t), bonus: r(bonus) };
   }
 
   return { KINDS: KINDS, SUBJECT_LABELS: SUBJECT_LABELS, kindOf: kindOf, gradeLabel: gradeLabel, subjectLabel: subjectLabel, isMine: isMine,
-    subjectChoices: subjectChoices, filter: filter, group: group, optionText: optionText, cleanMark: cleanMark, score: score };
+    subjectChoices: subjectChoices, filter: filter, group: group, optionText: optionText, cleanMark: cleanMark, score: score, marksOf: marksOf };
 });

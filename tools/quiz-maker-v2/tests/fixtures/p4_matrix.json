@@ -669,6 +669,21 @@
       }
     },
     {
+      "action": "admin_remark_saved",
+      "rule": "T",
+      "needs": [
+        "L"
+      ],
+      "via": [
+        "ses"
+      ],
+      "filter": null,
+      "fields": {
+        "lesson": "lesson"
+      },
+      "note": "recalculate saved results after a marks change: owner or the lesson's teacher, never an assistant"
+    },
+    {
       "action": "get_written_image",
       "rule": "TEAM",
       "needs": [

@@ -13,7 +13,7 @@
   "tools/quiz-maker-v2/apps_script/Requirements.gs",
   "tools/quiz-maker-v2/apps_script/Revenue.gs"
  ],
- "count": 1314,
+ "count": 1318,
  "items": {
   "ATTACH_LIST_HEADERS": {
    "kind": "var",
@@ -1273,7 +1273,7 @@
   "_centreGrade_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "8b9d6d09a63d5ab5"
+   "hash": "d0b07044844f5815"
   },
   "_centreInScope_": {
    "kind": "function",
@@ -1798,12 +1798,17 @@
   "_p2cGradeOne": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "411fe70358d7fbb3"
+   "hash": "977d29415c5916db"
   },
   "_p2cGradeQuiz": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "b85fe4ccc1c7be77"
+   "hash": "2fd4cb6f5ccd7f40"
+  },
+  "_p2cHalves_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "20f61ea98ba08e62"
   },
   "_p2cImageCounts": {
    "kind": "function",
@@ -1825,10 +1830,15 @@
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
    "hash": "3883bad989ab42b0"
   },
+  "_p2cMarks": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "cb3778326651d17d"
+  },
   "_p2cMaxMarks": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "cee682b0978d210a"
+   "hash": "14b8cb85340235fd"
   },
   "_p2cParse": {
    "kind": "function",
@@ -1848,7 +1858,7 @@
   "_p2cStripQuestion": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "0c27eda5db7d46af"
+   "hash": "1eacb1b8c615591b"
   },
   "_p2cWrittenSheet": {
    "kind": "function",
@@ -2284,6 +2294,11 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
    "hash": "fe7828ebb8fa909b"
+  },
+  "_remarkEntries_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "c0053804583a66a4"
   },
   "_rememberGroupGrant": {
    "kind": "function",
@@ -3603,7 +3618,7 @@
   "doPost": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "faf97563c59643b4"
+   "hash": "27d1d0e985948c7c"
   },
   "findPhoneCollisions": {
    "kind": "function",
@@ -4398,7 +4413,7 @@
   "handleAdminCentreExam": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "58aa966a36206da7"
+   "hash": "587c20035d4627e9"
   },
   "handleAdminCentreExams": {
    "kind": "function",
@@ -4529,6 +4544,11 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
    "hash": "8796f4ef4a805393"
+  },
+  "handleAdminRemarkSaved": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "7268a05440cd1691"
   },
   "handleAdminRevokeAccess": {
    "kind": "function",
@@ -4828,7 +4848,7 @@
   "p2_get_quiz_review": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "5c06b4ea59d9fcee"
+   "hash": "33ee1cf9e133309c"
   },
   "p2_get_written_image": {
    "kind": "function",

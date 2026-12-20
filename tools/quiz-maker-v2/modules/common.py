@@ -1620,6 +1620,10 @@ E: optional explanation shown to the student after grading.
 - Until you grade it, the written question is NOT counted: a quiz with 12 auto questions
   and 8 written marks reads 12/12 now, then (say) 17/20 once you grade it.
 
+Marks on any question: a "Marks: 2" line under a multiple choice, true/false or matching
+question makes it worth 2 (halves are fine: 1.5). Left out, it is worth 1. It is all or
+nothing: a right answer gets every mark. (Quiz Maker only; assignments count each as 1.)
+
 Separate questions with a blank line or a line of ---.
 Mark correct MCQ option(s) with a * right after them (up to 6 options,
 A-F) \u2014 star more than one for a "select all that apply" question.
@@ -1709,6 +1713,7 @@ def parse_bulk_graded_questions(text, current_chapter=None):
     tf_text, tf_correct, tf_explain = None, None, ""
     match_prompt, match_rows, match_explain = None, [], ""
     w_prompt, w_marks, w_model, w_explain, w_field = None, 1, "", "", "prompt"
+    marks = [1]   # "Marks: 2" under a choice / true-false / matching question (1 when left out)
 
     def flush():
         item = None
@@ -1735,9 +1740,12 @@ def parse_bulk_graded_questions(text, current_chapter=None):
                 "rows": list(match_rows), "options": pool, "explain": match_explain,
             }
         if item is not None:
+            if item["type"] != "written" and marks[0] != 1:
+                item["marks"] = marks[0]
             if chapter is not None:
                 item["chapter"] = chapter
             items.append(item)
+        marks[0] = 1
 
     for raw_line in text.split("\n"):
         line = raw_line.strip()
@@ -1791,6 +1799,12 @@ def parse_bulk_graded_questions(text, current_chapter=None):
                     w_explain += "\n" + line
                 else:
                     w_prompt += "\n" + line
+                continue
+
+        if mode in ("mcq", "tf", "match"):
+            mk = re.match(r"^(MARKS|MAX):\s*([0-9]+(?:\.[0-9]+)?)", line, re.IGNORECASE)
+            if mk:
+                marks[0] = clean_question_marks(mk.group(2))
                 continue
 
         if line.startswith("Q:"):
@@ -1857,12 +1871,55 @@ def _add_chapter_row(dialog, chapter_choices, default_chapter, existing_chapter)
     return chapter_var
 
 
+def clean_question_marks(value):
+    """Marks for a choice / true-false / matching question: a number from 0.5 to 100, in halves.
+    Anything else (blank, 0, text) is the old default, 1. Same rule as the server's _p2cMarks."""
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return 1
+    if v != v or not (v > 0):
+        return 1
+    v = min(100.0, int(v * 2 + 0.5) / 2)   # halves, rounded half up like the server and the browser
+    if v < 0.5:
+        return 1
+    return int(v) if v == int(v) else v
+
+
+def _add_marks_row(dialog, existing, show_marks):
+    """Shared by MCQItemDialog/TrueFalseItemDialog/MatchItemDialog. A question is worth 1 mark unless
+    set here. Only Quiz Maker shows it (assignments still score every question as 1). Returns the
+    StringVar, or None when hidden."""
+    if not show_marks:
+        return None
+    row = tk.Frame(dialog)
+    row.pack(fill="x", padx=10, pady=(6, 0))
+    tk.Label(row, text="Marks:", width=14, anchor="w").pack(side="left")
+    marks_var = tk.StringVar(value=str(clean_question_marks((existing or {}).get("marks", 1))))
+    tk.Spinbox(row, from_=0.5, to=100, increment=0.5, width=6, textvariable=marks_var).pack(side="left")
+    tk.Label(row, text="a right answer gets all of them", fg="#666").pack(side="left", padx=8)
+    return marks_var
+
+
+def _apply_marks(result, marks_var, existing=None):
+    """Writes "marks" into a saved question (left out when it is 1, the default)."""
+    if marks_var is None:
+        if existing and existing.get("marks") not in (None, 1):   # edited where the field is hidden: keep it
+            result["marks"] = existing["marks"]
+        return result
+    m = clean_question_marks(marks_var.get())
+    if m != 1:
+        result["marks"] = m
+    return result
+
+
 class MCQItemDialog(tk.Toplevel):
     """Add/edit one multiple-choice graded question. Checkboxes (not a
     single radio) so more than one choice can be marked correct."""
 
-    def __init__(self, parent, existing=None, chapter_choices=None, default_chapter=None):
+    def __init__(self, parent, existing=None, chapter_choices=None, default_chapter=None, show_marks=True):
         super().__init__(parent)
+        self._existing = existing
         self.title("Multiple choice question")
         self.result = None
         fit_geometry(self, 560, 560, min_w=380, min_h=400)
@@ -1874,6 +1931,7 @@ class MCQItemDialog(tk.Toplevel):
         if chapter_choices:
             self.chapter_var = _add_chapter_row(self, chapter_choices, default_chapter,
                                                  existing.get("chapter") if existing else None)
+        self.marks_var = _add_marks_row(self, existing, show_marks)
 
         tk.Label(self, text="Question text (HTML ok, e.g. <code>...</code>)").pack(anchor="w", **pad)
         self.q_text = tk.Text(self, height=3, wrap="word", undo=True, autoseparators=True, maxundo=-1)
@@ -1943,15 +2001,17 @@ class MCQItemDialog(tk.Toplevel):
             messagebox.showerror("No correct answer", "Check at least one choice as correct.", parent=self)
             return
         explain = self.explain_text.get("1.0", "end").strip()
-        self.result = {"type": "mcq", "prompt": q, "options": options, "correct": correct, "explain": explain}
+        self.result = _apply_marks({"type": "mcq", "prompt": q, "options": options, "correct": correct, "explain": explain},
+                                   self.marks_var, self._existing)
         if self.chapter_var is not None:
             self.result["chapter"] = int(self.chapter_var.get())
         self.destroy()
 
 
 class TrueFalseItemDialog(tk.Toplevel):
-    def __init__(self, parent, existing=None, chapter_choices=None, default_chapter=None):
+    def __init__(self, parent, existing=None, chapter_choices=None, default_chapter=None, show_marks=True):
         super().__init__(parent)
+        self._existing = existing
         self.title("True / False question")
         self.result = None
         fit_geometry(self, 480, 380, min_w=360, min_h=320)
@@ -1963,6 +2023,7 @@ class TrueFalseItemDialog(tk.Toplevel):
         if chapter_choices:
             self.chapter_var = _add_chapter_row(self, chapter_choices, default_chapter,
                                                  existing.get("chapter") if existing else None)
+        self.marks_var = _add_marks_row(self, existing, show_marks)
 
         tk.Label(self, text="Statement (HTML ok)").pack(anchor="w", **pad)
         self.q_text = tk.Text(self, height=3, wrap="word", undo=True, autoseparators=True, maxundo=-1)
@@ -2002,15 +2063,17 @@ class TrueFalseItemDialog(tk.Toplevel):
             messagebox.showerror("No correct answer", "Choose True or False as the correct answer.", parent=self)
             return
         explain = self.explain_text.get("1.0", "end").strip()
-        self.result = {"type": "truefalse", "prompt": q, "correct": self.correct_var.get() == "True", "explain": explain}
+        self.result = _apply_marks({"type": "truefalse", "prompt": q, "correct": self.correct_var.get() == "True", "explain": explain},
+                                   self.marks_var, self._existing)
         if self.chapter_var is not None:
             self.result["chapter"] = int(self.chapter_var.get())
         self.destroy()
 
 
 class MatchItemDialog(tk.Toplevel):
-    def __init__(self, parent, existing=None, chapter_choices=None, default_chapter=None):
+    def __init__(self, parent, existing=None, chapter_choices=None, default_chapter=None, show_marks=True):
         super().__init__(parent)
+        self._existing = existing
         self.title("Matching question")
         self.result = None
         fit_geometry(self, 600, 520, min_w=420, min_h=380)
@@ -2022,6 +2085,7 @@ class MatchItemDialog(tk.Toplevel):
         if chapter_choices:
             self.chapter_var = _add_chapter_row(self, chapter_choices, default_chapter,
                                                  existing.get("chapter") if existing else None)
+        self.marks_var = _add_marks_row(self, existing, show_marks)
 
         tk.Label(self, text="Instructions (HTML ok, e.g. \u201cMatch each term to its definition\u201d)").pack(anchor="w", **pad)
         self.q_text = tk.Text(self, height=2, wrap="word", undo=True, autoseparators=True, maxundo=-1)
@@ -2095,7 +2159,8 @@ class MatchItemDialog(tk.Toplevel):
             rows.append({"label": label, "correct": answer})
         options = sorted(set(r["correct"] for r in rows))
         explain = self.explain_text.get("1.0", "end").strip()
-        self.result = {"type": "match", "prompt": prompt, "rows": rows, "options": options, "explain": explain}
+        self.result = _apply_marks({"type": "match", "prompt": prompt, "rows": rows, "options": options, "explain": explain},
+                                   self.marks_var, self._existing)
         if self.chapter_var is not None:
             self.result["chapter"] = int(self.chapter_var.get())
         self.destroy()

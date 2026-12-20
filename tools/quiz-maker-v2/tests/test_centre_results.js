@@ -101,5 +101,39 @@ t('student dashboard gets the centre rows', r.ok && r.quiz_results.filter(x => x
 r = as(W.T, { action: 'admin_fu2_tq_marks', quiz: 'math|lesson-1' });
 t("parents' quiz-marks page lists the centre mark", r.ok && r.rows.length === 1 && r.rows[0].out_of === 8, J(r));
 
+// ---------------------------------------------------------------- marks per question, and recalculating saved results
+const SHEET = C._quizResultsSheet();
+const addRow = (key, score, total, entries) => C._appendByHeader(SHEET, { student_id: S1PHONE, name: 'Owned Student', subject: 'math', lesson: 'lesson-1',
+  date: '2026-12-01', score: score, total: total, questions_json: J(entries), dedupe_key: key });
+// an online attempt from the old page (no question ids, same length), written answer still waiting: 3/4
+addRow('c:old-online', 3, 4, [{ type: 'mcq', is_correct: true }, { type: 'truefalse', is_correct: false }, { type: 'mcq', is_correct: true },
+  { type: 'match', is_correct: true }, { type: 'written', pending: true }]);
+addRow('c:bad-shape', 1, 3, [{ type: 'mcq', is_correct: true }, { type: 'mcq', is_correct: false }, { type: 'mcq', is_correct: false }]);
+const QUIZ2 = JSON.parse(J(QUIZ)); QUIZ2.questions[0].marks = 2; QUIZ2.questions[2].marks = 1.5;
+post({ action: 'admin_set_quiz_content', token: 'tok', lesson: M1, content_json: J(QUIZ2) });
+r = as(W.owner, { action: 'admin_centre_exam', lesson: M1 });
+t('exam questions carry their marks', r.ok && r.exam.questions[0].marks === 2 && r.exam.questions[2].marks === 1.5 && r.exam.questions[1].marks === 1 && r.exam.questions[4].marks === undefined, J(r.exam.questions.map(q => q.marks)));
+const byKey = k => C._sheetValuesAsObjects(SHEET).filter(x => x.dedupe_key === k)[0] || {};
+const snap = () => J(C._sheetValuesAsObjects(SHEET).map(x => [x.score, x.total, x.base_score, x.base_total]));
+const before = snap();
+r = as(W.owner, { action: 'admin_remark_saved', lesson: M1 });
+t('dry run: counts and examples, writes nothing', r.ok && r.applied === false && r.checked === 5 && r.changed === 4 && r.skipped === 1 && snap() === before, J(r));
+const ex = (r.examples || []).map(x => x.before + '>' + x.after).sort();
+t('dry run examples: before and after', J(ex) === J(['3/4>4.5/5.5', '4/8>5.5/9.5', '8/8>9.5/9.5', '9.5/8>11/9.5']), J(ex));
+t('assistant cannot recalculate', as(W.A, { action: 'admin_remark_saved', lesson: M1, apply: true }).ok === false);
+t('student cannot recalculate', as(W.S1, { action: 'admin_remark_saved', lesson: M1, apply: true }).ok === false);
+t('teacher cannot recalculate another subject', NA(as(W.T, { action: 'admin_remark_saved', lesson: PR })));
+r = as(W.T, { action: 'admin_remark_saved', lesson: M1, apply: true });
+t('teacher applies it for own subject', r.ok && r.applied === true && r.changed === 4, J(r));
+let o = byKey('c:old-online');
+t('old online row: new marks, written still waiting', Number(o.score) === 4.5 && Number(o.total) === 5.5 && o.base_score === '' , J(o));
+o = rows().filter(x => x.date === '2026-12-15')[0] || {};
+t('centre row: written part kept, base updated', Number(o.score) === 5.5 && Number(o.total) === 9.5 && Number(o.base_score) === 5.5 && Number(o.base_total) === 5.5, J(o));
+t('questions_json carries the new marks', (JSON.parse(o.questions_json)[0] || {}).marks === 2, o.questions_json);
+t('the badly shaped row is untouched', Number(byKey('c:bad-shape').score) === 1 && Number(byKey('c:bad-shape').total) === 3);
+t('second run changes nothing', as(W.owner, { action: 'admin_remark_saved', lesson: M1 }).changed === 0);
+r = as(W.owner, Object.assign({}, rec, { date: '2026-12-20', wrong: ['0'], marks: { w5: 4 } }));
+t('a new centre entry counts the marks: 9.5 - 2 for a wrong 2-mark question', r.ok && r.score === 7.5 && r.total === 9.5, J(r));
+
 console.log(`\n${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);

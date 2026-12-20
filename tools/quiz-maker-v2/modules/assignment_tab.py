@@ -275,7 +275,7 @@ class AssignmentTab(ttk.Frame):
         return self._undo_redo(self._redo_stack, self._undo_stack, "redo")
 
     def _add_mcq(self):
-        dlg = MCQItemDialog(self, chapter_choices=self._chapter_choices(), default_chapter=self._current_chapter())
+        dlg = MCQItemDialog(self, chapter_choices=self._chapter_choices(), default_chapter=self._current_chapter(), show_marks=False)
         self.wait_window(dlg)
         if dlg.result:
             self._snapshot()
@@ -283,7 +283,7 @@ class AssignmentTab(ttk.Frame):
             self._refresh_graded_listbox(select=[len(self.graded_items) - 1])
 
     def _add_truefalse(self):
-        dlg = TrueFalseItemDialog(self, chapter_choices=self._chapter_choices(), default_chapter=self._current_chapter())
+        dlg = TrueFalseItemDialog(self, chapter_choices=self._chapter_choices(), default_chapter=self._current_chapter(), show_marks=False)
         self.wait_window(dlg)
         if dlg.result:
             self._snapshot()
@@ -291,7 +291,7 @@ class AssignmentTab(ttk.Frame):
             self._refresh_graded_listbox(select=[len(self.graded_items) - 1])
 
     def _add_match(self):
-        dlg = MatchItemDialog(self, chapter_choices=self._chapter_choices(), default_chapter=self._current_chapter())
+        dlg = MatchItemDialog(self, chapter_choices=self._chapter_choices(), default_chapter=self._current_chapter(), show_marks=False)
         self.wait_window(dlg)
         if dlg.result:
             self._snapshot()
@@ -310,6 +310,8 @@ class AssignmentTab(ttk.Frame):
         dlg = GradedBulkDialog(self, current_chapter=self._current_chapter())
         self.wait_window(dlg)
         if dlg.result:
+            for it in dlg.result:
+                it.pop("marks", None)   # a "Marks:" line counts in quizzes only; assignments score each question as 1
             self._snapshot()
             self.graded_items.extend(dlg.result)
             self._refresh_graded_listbox(
@@ -327,8 +329,9 @@ class AssignmentTab(ttk.Frame):
         item = self.graded_items[idx]
         dialog_cls = {"mcq": MCQItemDialog, "truefalse": TrueFalseItemDialog, "match": MatchItemDialog,
                       "written": WrittenItemDialog}[item["type"]]
+        extra = {} if item["type"] == "written" else {"show_marks": False}   # assignments score each question as 1
         dlg = dialog_cls(self, existing=item, chapter_choices=self._chapter_choices(),
-                          default_chapter=self._current_chapter())
+                          default_chapter=self._current_chapter(), **extra)
         self.wait_window(dlg)
         if dlg.result:
             self._snapshot()

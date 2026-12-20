@@ -3,7 +3,7 @@
 chosen group's roster, the exam's questions (folded or open) show numbered with their correct answers, ticking or typing
 the wrong numbers updates the live score, a written question takes marks (above its max as a bonus), the exam list shows
 only "my subjects" by default with a subject dropdown and an Exams / Quizzes / All toggle, grouped by subject and grade in
-chapter order, marking updates the page in place (no redraw), Save sends exactly the exam / student / date /
+chapter order, marking updates the page in place (no redraw), recalculating saved results is a dry run first, Save sends exactly the exam / student / date /
 wrong qids / marks / note and then moves to the next student, question HTML is shown as text (never markup)."""
 import json, os, sys, threading
 from functools import partial
@@ -89,6 +89,14 @@ with sync_playwright() as p:
           rec["lesson"] == "math/test/lesson-1" and rec["student"] == "0101" and rec["date"] == "2026-12-14" and sorted(rec["wrong"]) == ["1", "w4"]
           and rec["marks"] == {"w4": 3} and rec["note"] == "Revise chapter 1", json.dumps(rec))
     check("after save: next student in the roster, marks cleared", pg.eval_on_selector("#c-student", "s => s.value") == "0100" and pg.inner_text("#c-score") == "7 / 7")
+    pg.click("#c-remark-card summary")
+    pg.click("#c-remark-check")
+    pg.wait_for_selector("#c-remark-sum")
+    check("recalculate: a dry run first, with examples", "2 of 12 saved results would change" in pg.inner_text("#c-remark-sum")
+          and "6/7 → 7/8" in pg.inner_text("#c-remark-ex") and pg.evaluate("window.__lastRemark.apply") is False, pg.inner_text("#c-remark-card"))
+    pg.click("#c-remark-apply")
+    pg.wait_for_selector("text=Updated 2 saved results")
+    check("recalculate: Update writes", pg.evaluate("window.__lastRemark.apply") is True and pg.query_selector("#c-remark-apply") is None)
     check("no page errors", not errs, errs)
     b.close()
 srv.shutdown()

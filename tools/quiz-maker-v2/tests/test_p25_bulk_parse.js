@@ -29,6 +29,8 @@ const CASES = [
   ['lower-case options and F option', 'Q: six\na) 1\nb) 2\nc) 3\nd) 4\ne) 5 *\nf) 6', null],
   ['junk and empty', 'hello\nworld\n\n   \n', null],
   ['empty', '', null],
+  ['marks on choice, true/false, matching (halves; reset for the next one)', 'Q: two\nA) a *\nB) b\nMarks: 2\nE: x\nTF: one\nCorrect: True\nMATCH: m\n- a -> b\n- c -> d\nMax: 1.5\nQ: back to one\nA) a *\nB) b', 1],
+  ['marks rounded to halves, bad marks = 1, written marks untouched', 'Q: q\nA) a *\nB) b\nMarks: 1.25\nTF: t\nCorrect: false\nMarks: 0.2\nW: w\nMarks: 3\nQ: big\nA) a *\nB) b\nMarks: 500', null],
 ];
 
 const py = `
