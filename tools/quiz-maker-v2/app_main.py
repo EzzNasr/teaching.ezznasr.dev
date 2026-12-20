@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python3npm run deploy:backend
 """
 app_main.py — Handasa Lesson Maker for teaching.ezznasr.dev: one hub window. The left sidebar has
 
