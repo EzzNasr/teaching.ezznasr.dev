@@ -117,7 +117,7 @@
     if (p.action === "admin_fu2_tq_template") return { ok: true, template: p.reset ? DEFAULT_TPL : p.template, is_default: !!p.reset };
     var rows = MOCK_M.rows.filter(function (r) { return !p.students || p.students.indexOf(r.student_key) !== -1; });
     var preview = rows.map(function (r) { return { name: r.name, text: p.template.replace("{name}", r.name).replace("{mark}", r.mark).replace("{out_of}", r.out_of) }; });
-    return p.dry_run ? { ok: true, preview: preview, skipped: [] } : { ok: true, mode: "test", queued: preview.length, skipped: [] };
+    return p.dry_run ? { ok: true, preview: preview, skipped: [] } : { ok: true, mode: "test", queued: preview.length, queued_by: { parent: preview.length }, skipped: [{ name: "Ahmed Ali", to: "student", reason: "already sent" }] };
   }
   function api(payload) {
     var call;
@@ -271,7 +271,14 @@
     api({ action: "admin_fu2_tq_queue", quiz: S.quiz, template: S.tpl, audience: S.audience, send_to: S.sendTo, students: keys, dry_run: dry }).then(function (r) {
       clear(out);
       if (dry) (r.preview || []).forEach(function (p) { out.appendChild(el("div", { class: "m-prev" }, [el("b", { translate: "no", text: p.name + (p.to ? " · " + (TO_LABEL[p.to] || p.to) : "") }), p.text])); });
-      else out.appendChild(el("p", { class: "m-state ok", text: "اتحط " + r.queued + " رسالة في الطابور" + (r.mode === "test" ? " (تجربة: لرقم التجربة)" : "") + ". التليفون هيبعتهم واحدة واحدة." }));
+      else {
+        // Who the queued messages are for, so "both" (a parent and a student message per student) never reads as doubles.
+        var by = r.queued_by || {}, parts = [];
+        if (by.parent) parts.push(by.parent + " لأولياء الأمور");
+        if (by.student) parts.push(by.student + " للطلاب");
+        out.appendChild(el("p", { class: "m-state ok", text: "اتحط " + r.queued + " رسالة في الطابور" + (parts.length ? " (" + parts.join(" و") + ")" : "") +
+          (r.mode === "test" ? " (تجربة: لرقم التجربة)" : "") + ". التليفون هيبعتهم واحدة واحدة." }));
+      }
       (r.skipped || []).forEach(function (s) { out.appendChild(el("p", { class: "m-state err", text: s.name + (s.to ? " · " + (TO_LABEL[s.to] || s.to) : "") + ": " + s.reason })); });
     }, function (e) { clear(out).appendChild(el("p", { class: "m-state err", text: e.message })); })
       .then(function () { btns.forEach(function (b) { b.disabled = false; }); });

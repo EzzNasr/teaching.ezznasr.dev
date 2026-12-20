@@ -216,8 +216,9 @@ function fu2_wa_enqueue_(payload) {
       if ((r.status === "queued" || r.status === "sending" || r.status === "unknown" || (r.status === "sent" && r.sent_at >= since && mode === "live")) && r.mode === mode)
         recent[r.student_key + "#" + fu2_wa_itemsKey_(fu2_wa_items_(r))] = r.status;
     });
-    var queued = 0, skipped = [];
+    var queued = 0, skipped = [], queuedBy = {};
     list.forEach(function (it) {
+      var label = String(it.label || "").slice(0, 20);   // optional: who the message is for ("parent" / "student"), echoed back
       var name = String(it.name || "").slice(0, 80), key = _phoneKey(it.student_key || it.student_phone || "");
       var to = _normalizePhone(it.to || ""), text = String(it.text || "").trim();
       var items = (Array.isArray(it.log_items) ? it.log_items : []).map(function (x) { return { kind: String(x.kind || "").toLowerCase(), ref: String(x.ref || "").toLowerCase().slice(0, 200) }; })
@@ -234,14 +235,15 @@ function fu2_wa_enqueue_(payload) {
       else if (!items.length) why = "nothing to log";
       else if (recent[key + "#" + fu2_wa_itemsKey_(items)]) why = "already " + recent[key + "#" + fu2_wa_itemsKey_(items)];
       else if (mode === "live" && items.every(function (x) { return logged[key + "|" + x.kind + "|" + x.ref]; })) why = "already contacted";
-      if (why) { skipped.push({ name: name, reason: why }); return; }
+      if (why) { skipped.push(label ? { name: name, to: label, reason: why } : { name: name, reason: why }); return; }
       var row = { id: "WA-" + String(Utilities.getUuid()).replace(/-/g, "").slice(0, 12), created_at: nowStr, created_by: who, mode: mode,
         group_key: groupKey, group: group, event: event, student_key: key, student_phone: _normalizePhone(it.student_phone || ""), student_name: name,
         to: to, text: text, log_items: JSON.stringify(items), status: "queued", attempts: 0, lease_until: "", sent_at: "", result: "", error: "", updated_at: nowStr,
         teacher_id: teacherId, session: "", not_after: na, dedupe_key: dk };
       fu2_wa_append_(sh, row); recent[key + "#" + fu2_wa_itemsKey_(items)] = "queued"; same[fu2_wa_sameKey_(to, text)] = "queued"; if (dk) keys[dk] = "queued"; queued++;
+      if (label) queuedBy[label] = (queuedBy[label] || 0) + 1;
     });
-    return { ok: true, mode: mode, queued: queued, skipped: skipped };
+    return { ok: true, mode: mode, queued: queued, queued_by: queuedBy, skipped: skipped };
   });
 }
 /** not_after as epoch ms (string), from ms or any date string Date.parse reads; "" = no limit. */

@@ -252,7 +252,7 @@ function fu2_tq_queue_(payload) {
       if (aud === "parents" && _phoneKey(s.parent) === k) { skipped.push({ name: s.name, to: label, reason: "parent number is the student's own" }); return; }
       preview.push({ name: s.name, to: label, text: text });
       // one contact-log ref per audience, so "both" queues two rows and a double tap still queues none
-      items.push({ student_key: k, student_phone: s.phone, name: s.name, to: to, text: text,
+      items.push({ student_key: k, student_phone: s.phone, name: s.name, to: to, text: text, label: label,
         log_items: [{ kind: "custom", ref: fu2_tq_ref_(q, aud) }] });
     });
   });

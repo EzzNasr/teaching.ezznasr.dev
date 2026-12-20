@@ -3953,7 +3953,7 @@
   "fu2_tq_queue_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
-   "hash": "5a3a0fbb1e4de54c"
+   "hash": "178d2529972bf1bb"
   },
   "fu2_tq_quizId_": {
    "kind": "function",
@@ -4118,7 +4118,7 @@
   "fu2_wa_enqueue_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
-   "hash": "01cd2a2fd7b0a3ee"
+   "hash": "e1e45c7bbf156110"
   },
   "fu2_wa_expire_": {
    "kind": "function",

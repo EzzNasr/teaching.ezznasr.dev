@@ -149,7 +149,7 @@ t('emojis reach the phone unchanged (claim text = rendered text, no broken pairs
 r = as(W.T, { action: 'admin_fu2_tq_marks', quiz: QM });
 t('marks: test-mode rows do not count as sent', r.ok && r.rows.every(x => !x.sent.parents && !x.sent.students), J(r.rows));
 r = as(W.T, { action: 'admin_fu2_tq_queue', quiz: QM, template: TPL, send_to: 'parents' });
-t('live send queued for the parent', r.ok && r.queued === 1 && r.mode === 'live', J(r));
+t('live send queued for the parent, counted as a parent message', r.ok && r.queued === 1 && r.mode === 'live' && r.queued_by.parent === 1 && !r.queued_by.student, J(r));
 r = as(W.T, { action: 'admin_fu2_tq_marks', quiz: QM });
 const s1 = (r.rows.filter(x => x.student_key === C._phoneKey(S1PHONE))[0] || {}).sent || {};
 t('marks: a live message waiting in the queue shows as queued', s1.parents && s1.parents.status === 'queued' && !s1.students, J(s1));
@@ -163,6 +163,8 @@ C._appendByHeader(pn, { student: S1PHONE, kind: 'custom', ref: JSON.parse(outbox
 r = as(W.T, { action: 'admin_fu2_tq_marks', quiz: QM });
 const s3 = (r.rows.filter(x => x.student_key === C._phoneKey(S1PHONE))[0] || {}).sent || {};
 t('marks: a contact logged by hand counts as sent', s3.students && s3.students.status === 'sent', J(s3));
+r = as(W.T, { action: 'admin_fu2_tq_queue', quiz: QM, template: TPL, send_to: 'parents', audience: 'both' });
+t('both: says who each queued and skipped message is for', r.ok && r.queued === 0 && r.skipped.length === 2 && r.skipped.every(x => x.to === 'parent' || x.to === 'student'), J(r));
 t('a sent message is not queued again', /already/.test(((as(W.T, { action: 'admin_fu2_tq_queue', quiz: QM, template: TPL, send_to: 'parents' }).skipped || [])[0] || {}).reason || ''));
 
 t('cleanup: a lone half emoji is dropped, whole ones kept', C.fu2_tq_clean_('a' + String.fromCharCode(0xD83C) + 'b ' + String.fromCharCode(0xDF1F) + 'c 🌟') === 'ab c 🌟');
