@@ -3,7 +3,7 @@
 chosen group's roster, the exam's questions (folded or open) show numbered with their correct answers, ticking or typing
 the wrong numbers updates the live score, a written question takes marks (above its max as a bonus), the exam list shows
 only "my subjects" by default with a subject dropdown and an Exams / Quizzes / All toggle, grouped by subject and grade in
-chapter order, Save sends exactly the exam / student / date /
+chapter order, marking updates the page in place (no redraw), Save sends exactly the exam / student / date /
 wrong qids / marks / note and then moves to the next student, question HTML is shown as text (never markup)."""
 import json, os, sys, threading
 from functools import partial
@@ -67,6 +67,7 @@ with sync_playwright() as p:
     check("question HTML shown as text", "Pick the primes" in txt and pg.query_selector("#c-questions code") is None)
     check("full marks before anything is ticked", pg.inner_text("#c-score") == "7 / 7", pg.inner_text("#c-score"))
     check("save disabled with no student", pg.is_disabled("#c-save"))
+    pg.evaluate("document.getElementById('c-questions').__same = 1")
     pg.fill("#c-quick", "2, 4"); pg.press("#c-quick", "Tab")
     check("typed wrong numbers tick the rows (written wrong = 0)", pg.inner_text("#c-score") == "2 / 7" and len(pg.query_selector_all("#c-questions .c-q.bad")) == 2, pg.inner_text("#c-score"))
     pg.fill("input[aria-label='Marks for question 4']", "3"); pg.press("input[aria-label='Marks for question 4']", "Tab")
@@ -75,13 +76,14 @@ with sync_playwright() as p:
     check("marks above max kept as a bonus", pg.inner_text("#c-score") == "7 / 7" and "+1 bonus" in pg.inner_text("#c-bonus")
           and pg.input_value("input[aria-label='Marks for question 4']") == "5", pg.inner_text("#c-score"))
     pg.fill("input[aria-label='Marks for question 4']", "3"); pg.press("input[aria-label='Marks for question 4']", "Tab")
+    check("marking updates the page in place (no redraw, scroll and focus kept)", pg.evaluate("document.getElementById('c-questions').__same === 1"))
     pg.click("#c-questions summary")
     check("questions fold", pg.eval_on_selector("#c-questions", "d => !d.open"))
     pg.select_option("#c-student", "0101")
     pg.fill("#c-note", "Revise chapter 1")
     pg.fill("#c-date", "2026-12-14")
     pg.click("#c-save")
-    pg.wait_for_selector("#c-msg")
+    pg.wait_for_selector("#c-msg.c-ok")
     rec = pg.evaluate("window.__lastRecord")
     check("save sends exam, student, date, wrong qids, marks, note",
           rec["lesson"] == "math/test/lesson-1" and rec["student"] == "0101" and rec["date"] == "2026-12-14" and sorted(rec["wrong"]) == ["1", "w4"]

@@ -2274,7 +2274,7 @@
     },
     {
       "id": "R-CENTRE-2",
-      "title": "dashboard/centre.html (mock, in a browser): subject filter (my subjects by default) and Exams/Quizzes/All toggle, exams grouped by subject and grade, exam and group dropdowns, student list = the group's roster, numbered exam questions with correct answers that fold, ticking or typing wrong numbers and written marks (above max = bonus) update the live score, Save sends exam/student/date/wrong/marks/note and moves to the next student, question HTML shown as text",
+      "title": "dashboard/centre.html (mock, in a browser): subject filter (my subjects by default) and Exams/Quizzes/All toggle, exams grouped by subject and grade, exam and group dropdowns, student list = the group's roster, numbered exam questions with correct answers that fold, ticking or typing wrong numbers and written marks (above max = bonus) update the live score in place (no redraw), Save sends exam/student/date/wrong/marks/note and moves to the next student, question HTML shown as text",
       "status": "active",
       "owner": "centre-results",
       "needs": "playwright",
