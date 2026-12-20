@@ -30,8 +30,10 @@ t('a quiz with no marks set scores as before', (function () { const q = { questi
   const r = C._p2cGradeQuiz(q, [{ i: 0, v: 0 }, { i: 1, v: 0 }], {}); return r.score === 1 && r.total === 2; })());
 
 // quiz.js and its Quiz Maker template copy count the same marks
-const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'assets', 'quiz.js'), 'utf8');
-t('quiz.js template copy is identical', src === fs.readFileSync(path.join(__dirname, '..', 'assets_templates', 'quiz.js'), 'utf8'));
+// Windows checkouts have CRLF line ends (.gitattributes text=auto): compare and search with LF.
+const lf = f => fs.readFileSync(f, 'utf8').replace(/\r\n?/g, '\n');
+const src = lf(path.join(__dirname, '..', '..', '..', 'assets', 'quiz.js'));
+t('quiz.js template copy is identical', src === lf(path.join(__dirname, '..', 'assets_templates', 'quiz.js')));
 const m = /\n  function marksOf\(q\) \{[\s\S]*?\n  \}\n/.exec(src);
 t('quiz.js has the marks rule', !!m);
 if (m) {
