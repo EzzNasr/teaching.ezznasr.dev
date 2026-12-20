@@ -1623,6 +1623,8 @@ E: optional explanation shown to the student after grading.
 Marks on any question: a "Marks: 2" line under a multiple choice, true/false or matching
 question makes it worth 2 (halves are fine: 1.5). Left out, it is worth 1. It is all or
 nothing: a right answer gets every mark. (Quiz Maker only; assignments count each as 1.)
+Bonus question: a "Bonus: 2" line instead makes it a bonus worth 2: what the student earns adds
+to the score, nothing is added to the total, so missing it costs nothing. Works on written too.
 
 Separate questions with a blank line or a line of ---.
 Mark correct MCQ option(s) with a * right after them (up to 6 options,
@@ -1714,6 +1716,7 @@ def parse_bulk_graded_questions(text, current_chapter=None):
     match_prompt, match_rows, match_explain = None, [], ""
     w_prompt, w_marks, w_model, w_explain, w_field = None, 1, "", "", "prompt"
     marks = [1]   # "Marks: 2" under a choice / true-false / matching question (1 when left out)
+    bonus = [False]   # "Bonus: 2" under any question: a bonus question worth 2 (adds to the score, not the total)
 
     def flush():
         item = None
@@ -1742,10 +1745,13 @@ def parse_bulk_graded_questions(text, current_chapter=None):
         if item is not None:
             if item["type"] != "written" and marks[0] != 1:
                 item["marks"] = marks[0]
+            if bonus[0]:
+                item["bonus"] = True
             if chapter is not None:
                 item["chapter"] = chapter
             items.append(item)
         marks[0] = 1
+        bonus[0] = False
 
     for raw_line in text.split("\n"):
         line = raw_line.strip()
@@ -1777,6 +1783,16 @@ def parse_bulk_graded_questions(text, current_chapter=None):
             flush()
             mode = "written"
             w_prompt, w_marks, w_model, w_explain, w_field = wm.group(2).strip(), 1, "", "", "prompt"
+            continue
+
+        bn = re.match(r"^BONUS:\s*([0-9]+(?:\.[0-9]+)?)", line, re.IGNORECASE)
+        if bn and mode in ("mcq", "tf", "match", "written"):
+            bonus[0] = True
+            if mode == "written":
+                v = float(bn.group(1))
+                w_marks = (int(v) if v == int(v) else v) if 0 < v <= 100 else 1
+            else:
+                marks[0] = clean_question_marks(bn.group(1))
             continue
 
         if mode == "written":
@@ -1898,7 +1914,16 @@ def _add_marks_row(dialog, existing, show_marks):
     marks_var = tk.StringVar(value=str(clean_question_marks((existing or {}).get("marks", 1))))
     tk.Spinbox(row, from_=0.5, to=100, increment=0.5, width=6, textvariable=marks_var).pack(side="left")
     tk.Label(row, text="a right answer gets all of them", fg="#666").pack(side="left", padx=8)
+    marks_var.bonus_var = _add_bonus_check(dialog, existing)
     return marks_var
+
+
+def _add_bonus_check(dialog, existing):
+    """"Bonus question": what it earns adds to the score, nothing is added to the total (so missing it costs nothing)."""
+    bonus_var = tk.BooleanVar(value=bool((existing or {}).get("bonus")))
+    tk.Checkbutton(dialog, variable=bonus_var,
+                   text="Bonus question: adds to the score, not to the total (missing it costs nothing)").pack(anchor="w", padx=10)
+    return bonus_var
 
 
 def _apply_marks(result, marks_var, existing=None):
@@ -1906,10 +1931,14 @@ def _apply_marks(result, marks_var, existing=None):
     if marks_var is None:
         if existing and existing.get("marks") not in (None, 1):   # edited where the field is hidden: keep it
             result["marks"] = existing["marks"]
+        if existing and existing.get("bonus"):
+            result["bonus"] = True
         return result
     m = clean_question_marks(marks_var.get())
     if m != 1:
         result["marks"] = m
+    if getattr(marks_var, "bonus_var", None) is not None and marks_var.bonus_var.get():
+        result["bonus"] = True
     return result
 
 
@@ -2207,9 +2236,10 @@ class WrittenItemDialog(tk.Toplevel):
     """Add/edit one written (photo) question: prompt, max marks, and the model answer you
     grade against. The model answer stays server-side; students never receive it."""
 
-    def __init__(self, parent, existing=None, chapter_choices=None, default_chapter=None):
+    def __init__(self, parent, existing=None, chapter_choices=None, default_chapter=None, show_marks=True):
         super().__init__(parent)
         self.title("Written question (photo answer)")
+        self._existing = existing
         self.result = None
         self._qid = (existing or {}).get("qid") or new_written_qid()
         fit_geometry(self, 560, 560, min_w=380, min_h=420)
@@ -2230,6 +2260,7 @@ class WrittenItemDialog(tk.Toplevel):
         tk.Label(marks_row, text="Max marks").pack(side="left")
         self.max_var = tk.StringVar(value=str((existing or {}).get("max_marks", 1)))
         tk.Spinbox(marks_row, from_=0.5, to=100, increment=0.5, width=6, textvariable=self.max_var).pack(side="left", padx=8)
+        self.bonus_var = _add_bonus_check(self, existing) if show_marks else None   # quizzes only; assignments score as before
 
         tk.Label(self, text="Model answer \u2014 shown only to you while grading, never to students").pack(anchor="w", **pad)
         self.model_text = tk.Text(self, height=6, wrap="word", undo=True, autoseparators=True, maxundo=-1)
@@ -2276,6 +2307,8 @@ class WrittenItemDialog(tk.Toplevel):
         self.result = {"type": "written", "qid": self._qid, "prompt": q,
                        "max_marks": int(mx) if mx == int(mx) else mx,
                        "model_answer": model, "explain": self.explain_text.get("1.0", "end").strip()}
+        if (self.bonus_var.get() if self.bonus_var is not None else bool((self._existing or {}).get("bonus"))):
+            self.result["bonus"] = True
         if self.chapter_var is not None:
             self.result["chapter"] = int(self.chapter_var.get())
         self.destroy()

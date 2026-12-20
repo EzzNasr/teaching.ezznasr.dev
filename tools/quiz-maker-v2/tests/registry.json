@@ -2295,7 +2295,7 @@
     },
     {
       "id": "R-MARKS-1",
-      "title": "Question marks: a choice / true-false / matching question can be worth more than 1 (marks from Quiz Maker, halves allowed, all or nothing), written max marks keep halves; online grading, the questions served to students and quiz.js (same rule, template copy identical) all count them",
+      "title": "Question marks: a choice / true-false / matching question can be worth more than 1 (marks from Quiz Maker, halves allowed, all or nothing), bonus questions add to the score and not the total (all-bonus quiz: total 0), written max marks keep halves; online grading, the questions served to students and quiz.js (same rule, template copy identical) all count them",
       "status": "active",
       "owner": "question-marks",
       "cmd": [

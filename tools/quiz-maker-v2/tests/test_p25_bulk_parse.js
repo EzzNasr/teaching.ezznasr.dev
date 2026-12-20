@@ -30,6 +30,7 @@ const CASES = [
   ['junk and empty', 'hello\nworld\n\n   \n', null],
   ['empty', '', null],
   ['marks on choice, true/false, matching (halves; reset for the next one)', 'Q: two\nA) a *\nB) b\nMarks: 2\nE: x\nTF: one\nCorrect: True\nMATCH: m\n- a -> b\n- c -> d\nMax: 1.5\nQ: back to one\nA) a *\nB) b', 1],
+  ['bonus questions: choice, true/false, written; reset for the next one', 'Q: b\nA) a *\nB) b\nBonus: 2\nTF: t\nCorrect: true\nBonus: 0.5\nW: w\nBonus: 3\nModel: m\nQ: plain\nA) a *\nB) b', 1],
   ['marks rounded to halves, bad marks = 1, written marks untouched', 'Q: q\nA) a *\nB) b\nMarks: 1.25\nTF: t\nCorrect: false\nMarks: 0.2\nW: w\nMarks: 3\nQ: big\nA) a *\nB) b\nMarks: 500', null],
 ];
 

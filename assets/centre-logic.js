@@ -101,16 +101,21 @@
   function marksOf(q) { var m = q && q.marks !== undefined && q.marks !== null ? Number(q.marks) : 1; return isFinite(m) && m > 0 ? m : 1; }
 
   // Same rule as the server: each objective question its marks, written by marks (a wrong written one with no mark = 0).
-  function score(questions, wrong, marks) {
+  // A bonus question (q.bonus) adds what it earns to the score and nothing to the total: a choice / true-false /
+  // matching one only when ticked as right (right[qid]), a written one only the marks typed (0 by default).
+  function score(questions, wrong, marks, right) {
     var s = 0, t = 0, bonus = 0;
-    wrong = wrong || {}; marks = marks || {};
+    wrong = wrong || {}; marks = marks || {}; right = right || {};
     (questions || []).forEach(function (q) {
       if (q.type === "written") {
         var has = Object.prototype.hasOwnProperty.call(marks, q.qid) && marks[q.qid] !== "";
-        var m = has ? Number(marks[q.qid]) : (wrong[q.qid] ? 0 : q.max);
+        var m = has ? Number(marks[q.qid]) : (wrong[q.qid] || q.bonus ? 0 : q.max);
         if (!isFinite(m)) m = 0;
-        s += m; t += q.max; if (m > q.max) bonus += m - q.max;
-      } else { var w = marksOf(q); t += w; if (!wrong[q.qid]) s += w; }
+        s += m;
+        if (q.bonus) bonus += m;
+        else { t += q.max; if (m > q.max) bonus += m - q.max; }
+      } else if (q.bonus) { if (right[q.qid] && !wrong[q.qid]) { s += marksOf(q); bonus += marksOf(q); } }
+      else { var w = marksOf(q); t += w; if (!wrong[q.qid]) s += w; }
     });
     var r = function (x) { return Math.round(x * 100) / 100; };
     return { s: r(s), t: r(t), bonus: r(bonus) };

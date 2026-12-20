@@ -4820,6 +4820,7 @@ function handleAdminCentreExam(payload) {
     var e = _p2cGradeOne(q, i, null, 0);
     var o = { n: i + 1, qid: e.qid, type: e.type, prompt: e.question || "", correct_answer: e.correct_answer || "", chapter: e.chapter };
     if (e.type === "written") o.max = e.max; else o.marks = e.marks;
+    if (e.is_bonus) o.bonus = true;
     if (Array.isArray(q.options) && e.type !== "match") o.options = q.type === "truefalse" ? ["True", "False"] : q.options;
     return o;
   });
@@ -4827,26 +4828,32 @@ function handleAdminCentreExam(payload) {
 }
 
 // Pure: quiz content + the wrong qids + written marks -> the record fields an online attempt would have.
-function _centreGrade_(quiz, wrong, marks) {
-  var bad = {}, entries = [], base = 0, baseT = 0, wA = 0, wM = 0;
+// Bonus questions are the other way round from the rest: a choice / true-false / matching bonus counts only when its qid
+// is in bonusRight (ticked as right), and a written bonus is 0 unless marks are typed. They add to the score, never the total.
+function _centreGrade_(quiz, wrong, marks, bonusRight) {
+  var bad = {}, good = {}, entries = [], base = 0, baseT = 0, wA = 0, wM = 0;
   (wrong || []).forEach(function (x) { bad[String(x)] = true; });
+  (bonusRight || []).forEach(function (x) { good[String(x)] = true; });
   marks = marks || {};
   quiz.questions.forEach(function (q, i) {
     var e = _p2cGradeOne(q, i, null, 0), isBad = !!bad[e.qid];
     e.centre = true;
     if (e.type === "written") {
-      var m = marks.hasOwnProperty(e.qid) && marks[e.qid] !== "" && marks[e.qid] !== null ? Number(marks[e.qid]) : (isBad ? 0 : e.max);
+      var m = marks.hasOwnProperty(e.qid) && marks[e.qid] !== "" && marks[e.qid] !== null ? Number(marks[e.qid]) : (isBad || e.is_bonus ? 0 : e.max);
       if (!isFinite(m) || m < 0) throw new Error("Question " + (i + 1) + ": marks must be a number from 0.");
       // Marks above the question's max are allowed: the extra is a bonus. It adds to the score, the total stays the
       // same, so the score can be above the total (e.g. 21/20, 105%).
       e.awarded = Math.round(m * 100) / 100; e.note = ""; e.pending = false; e.image_count = 0; e.your_answer = "[on paper]";
       e.correct = e.awarded >= e.max; e.is_correct = e.correct; e.partial = e.awarded > 0 && e.awarded < e.max;
-      if (e.awarded > e.max) e.bonus = Math.round((e.awarded - e.max) * 100) / 100;
-      wA += e.awarded; wM += e.max;
+      if (e.is_bonus) { if (e.awarded > 0) e.bonus = e.awarded; }
+      else if (e.awarded > e.max) e.bonus = Math.round((e.awarded - e.max) * 100) / 100;
+      wA += e.awarded; if (!e.is_bonus) wM += e.max;
     } else {
-      e.is_correct = !isBad;
-      e.your_answer = isBad ? "" : e.correct_answer;
-      baseT += e.marks; if (!isBad) base += e.marks;
+      var right = e.is_bonus ? !!good[e.qid] && !isBad : !isBad;
+      e.is_correct = right;
+      e.your_answer = right ? e.correct_answer : "";
+      if (!e.is_bonus) baseT += e.marks;
+      if (right) { base += e.marks; if (e.is_bonus) e.bonus = e.marks; }
     }
     entries.push(e);
   });
@@ -4876,7 +4883,9 @@ function handleAdminCentreRecord(payload) {
   (payload.wrong || []).forEach(function (x) { if (!known[String(x)]) throw new Error("Question " + x + " is not in this exam."); });
   var marks = payload.marks && typeof payload.marks === "object" ? payload.marks : {};
   Object.keys(marks).forEach(function (k) { if (!known[k]) throw new Error("Question " + k + " is not in this exam."); });
-  var g = _centreGrade_(quiz, payload.wrong, marks);
+  if (payload.bonus_right !== undefined && !Array.isArray(payload.bonus_right)) throw new Error("bonus_right must be a list.");
+  (payload.bonus_right || []).forEach(function (x) { if (!known[String(x)]) throw new Error("Question " + x + " is not in this exam."); });
+  var g = _centreGrade_(quiz, payload.wrong, marks, payload.bonus_right);
   var note = String(payload.note == null ? "" : payload.note).slice(0, 500);
   var by = _phoneKey(payload.student_id);
   var slug = String(quiz.lesson || "").trim() || lesson.split("/").pop();
@@ -4909,7 +4918,7 @@ function handleAdminCentreRecord(payload) {
   res.bonus = g.bonus;
   _notifyCentre_(rec, lesson, res, payload);
   res.score = g.score; res.total = g.total; res.date = date; res.name = rec.name;
-  res.wrong = g.questions.filter(function (q) { return !q.is_correct; }).map(function (q) { return q.i + 1; });
+  res.wrong = g.questions.filter(function (q) { return !q.is_correct && !q.is_bonus; }).map(function (q) { return q.i + 1; });
   return res;
 }
 
@@ -4958,9 +4967,10 @@ function _remarkEntries_(quiz, entries) {
     if (pick < 0 && !tx && sameLength && !used[objIdx[ok]] && _remarkType_(qs[objIdx[ok]].type) === type) pick = objIdx[ok];
     var c = Object.assign({}, e), m;
     if (pick < 0) { m = isFinite(Number(e.marks)) && Number(e.marks) > 0 ? Number(e.marks) : 1; missing++; }
-    else { used[pick] = true; matched++; m = _p2cMarks(qs[pick]); c.marks = m; }
+    else { used[pick] = true; matched++; m = _p2cMarks(qs[pick]); c.marks = m; if (_p2cIsBonus(qs[pick])) c.is_bonus = true; else delete c.is_bonus; }
     out.push(c);
-    baseT += m; if (e.is_correct) base += m;
+    if (!c.is_bonus) baseT += m;
+    if (e.is_correct) base += m;
   }
   if (!matched) return null;
   return { base: Math.round(base * 100) / 100, baseT: Math.round(baseT * 100) / 100, entries: out, missing: missing };
@@ -5024,7 +5034,7 @@ function handleAdminRemarkSaved(payload) {
 function _notifyCentre_(rec, lesson, res, payload) {
   try {
     var pct = rec.total ? " (" + Math.round(rec.score / rec.total * 100) + "%)" : "";
-    var wrong = JSON.parse(rec.questions_json).filter(function (q) { return !q.is_correct; }).map(function (q) { return q.i + 1; });
+    var wrong = JSON.parse(rec.questions_json).filter(function (q) { return !q.is_correct && !q.is_bonus; }).map(function (q) { return q.i + 1; });
     var who = "";
     try { var s = _sheetValuesAsObjects(_students()).filter(function (r) { return _phoneKey(r.phone) === rec.entered_by; })[0]; who = s ? String(s.display_name || "") : ""; } catch (e) { who = ""; }
     _notifyAdmin("🏫 <b>Centre exam " + (res.updated ? "corrected" : "recorded") + "</b>\n\n👤 " + _esc(rec.name || rec.student_id) +
@@ -6454,6 +6464,8 @@ function _p2cHalves_(v) {
 function _p2cMaxMarks(q) { return _p2cHalves_(q && q.max_marks); }
 // What a choice / true-false / matching question is worth: "marks" from Quiz Maker, 1 when unset. All or nothing.
 function _p2cMarks(q) { return q && q.type !== "written" && q.marks !== undefined && q.marks !== null && q.marks !== "" ? _p2cHalves_(q.marks) : 1; }
+// A bonus question ("bonus": true from Quiz Maker): what it earns adds to the score, nothing is added to the total.
+function _p2cIsBonus(q) { return !!q && q.bonus === true; }
 
 // ---- get_quiz: tag / strip ------------------------------------------------
 
@@ -6478,6 +6490,7 @@ function _p2cStripQuestion(q, i) {
     out.multi = Array.isArray(q.correct) && q.correct.length > 1;
   }
   if (out.type !== "written") out.marks = _p2cMarks(q);
+  if (_p2cIsBonus(q)) out.bonus = true;
   return out;
 }
 
@@ -6508,6 +6521,7 @@ function _p2cGradeOne(q, i, v, imageCount) {
   var type = q.type || "";
   var e = { i: i, qid: _p2cQid(q, i), question: type ? q.prompt : q.q, type: type || "mcq",
             chapter: q.chapter !== undefined ? q.chapter : null, explain: q.explain || "" };
+  if (_p2cIsBonus(q)) e.is_bonus = true;
   var opts = q.options || [];
   if (type === "written") {
     e.type = "written"; e.max = _p2cMaxMarks(q); e.correct_answer = "";
@@ -6549,7 +6563,10 @@ function _p2cGradeQuiz(quiz, answers, imageCounts) {
     var e = _p2cGradeOne(q, i, byI[i], (imageCounts && imageCounts[_p2cQid(q, i)]) || 0);
     // Written answers are teacher-graded: their marks join score/total only when graded
     // (_gRecomputeAttempt), never at submit. A missing photo no longer lowers the grade.
-    if (e.type !== "written") { total += e.marks; if (e.is_correct) score += e.marks; }   // each worth its marks (1 unless set)
+    if (e.type !== "written") {   // each worth its marks (1 unless set); a bonus question adds to the score only
+      if (!e.is_bonus) total += e.marks;
+      if (e.is_correct) score += e.marks;
+    }
     entries.push(e);
   });
   return { score: Math.round(score * 100) / 100, total: Math.round(total * 100) / 100, questions: entries };
@@ -6796,6 +6813,7 @@ function p2_get_quiz_review(payload) {
     } else {
       it.is_correct = !!q.is_correct; it.status = q.is_correct ? "correct" : "wrong";
       it.marks = q.marks === undefined ? 1 : Number(q.marks);
+      if (q.is_bonus) it.bonus = true;
     }
     return it;
   });
@@ -7048,14 +7066,32 @@ function handleAdminGradeWritten(payload) {
 }
 
 // Recompute one attempt's score from base + graded written answers. Idempotent.
+// The written questions of one saved quiz attempt that are bonus questions (marked is_bonus in its questions_json).
+function _gBonusQids_(kind, sid) {
+  var out = {};
+  if (kind === "homework") return out;
+  try {
+    var sh = _quizResultsSheet(), c = _headerIndex(sh);
+    if (!c.dedupe_key || !c.questions_json || sh.getLastRow() < 2) return out;
+    var keys = sh.getRange(2, c.dedupe_key, sh.getLastRow() - 1, 1).getValues();
+    for (var i = 0; i < keys.length; i++) {
+      if (String(keys[i][0]).trim() !== sid) continue;
+      var arr = JSON.parse(String(sh.getRange(i + 2, c.questions_json, 1, 1).getValues()[0][0] || "[]"));
+      (Array.isArray(arr) ? arr : []).forEach(function (q) { if (q && q.is_bonus && q.type === "written") out[String(q.qid != null ? q.qid : q.id)] = true; });
+      break;
+    }
+  } catch (e) { /* no bonus info: every written question counts as before */ }
+  return out;
+}
+
 function _gRecomputeAttempt(waSheet, wc, sid, kind) {
-  var sumA = 0, sumM = 0, n = 0, perQ = {};
+  var sumA = 0, sumM = 0, n = 0, perQ = {}, bonusQ = _gBonusQids_(kind, sid);
   if (waSheet.getLastRow() >= 2) {
     waSheet.getRange(2, 1, waSheet.getLastRow() - 1, waSheet.getLastColumn()).getValues().forEach(function (r) {
       if (String(r[wc.submission_id - 1]).trim() !== sid || _gKind(r[wc.kind - 1]) !== kind) return;
       var a = _gNum(r[wc.awarded - 1]), m = _gNum(r[wc.max - 1]);
       if (a === null || m === null) return;
-      sumA += a; sumM += m; n++;
+      sumA += a; if (!bonusQ[String(r[wc.question_id - 1]).trim()]) sumM += m; n++;   // a bonus written question adds to the score only
       perQ[String(r[wc.question_id - 1]).trim()] = { awarded: a, max: m, note: String(r[wc.note - 1] || "") };
     });
   }

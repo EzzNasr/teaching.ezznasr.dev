@@ -102,7 +102,7 @@
   var CL = window.CentreLogic;
   var MOCK = /[?&]mock=1\b/.test(location.search);
   var root = document.getElementById("c-root");
-  var S = { session: null, role: "", remark: null, exams: [], mySubjects: null, subject: "mine", kind: "exam", groups: [], exam: null, lesson: "", group: "", student: "", date: today(), wrong: {}, marks: {}, note: "", busy: false, msg: null };
+  var S = { session: null, role: "", remark: null, exams: [], mySubjects: null, subject: "mine", kind: "exam", groups: [], exam: null, lesson: "", group: "", student: "", date: today(), wrong: {}, marks: {}, right: {}, note: "", busy: false, msg: null };
 
   function today() { var d = new Date(); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
   function el(tag, attrs, kids) {
@@ -133,7 +133,8 @@
     { n: 1, qid: "0", type: "mcq", prompt: "2 + 2 = ?", options: ["3", "4"], correct_answer: "4", marks: 1 },
     { n: 2, qid: "1", type: "truefalse", prompt: "A square has 4 sides.", options: ["True", "False"], correct_answer: "True" },
     { n: 3, qid: "2", type: "mcq", prompt: "Pick the <code>primes</code>", options: ["2", "3", "4"], correct_answer: "2, 3" },
-    { n: 4, qid: "w4", type: "written", prompt: "Prove that the angles of a triangle add up to 180.", correct_answer: "", max: 4 } ] };
+    { n: 4, qid: "w4", type: "written", prompt: "Prove that the angles of a triangle add up to 180.", correct_answer: "", max: 4 },
+    { n: 5, qid: "4", type: "mcq", prompt: "Bonus: 7 x 8 = ?", options: ["54", "56"], correct_answer: "56", marks: 2, bonus: true } ] };
   function mockApi(p) {
     return new Promise(function (res) { setTimeout(function () {
       if (p.action === "admin_centre_exams") res({ ok: true, my_subjects: ["math", "programming"], exams: [
@@ -153,7 +154,7 @@
 
   // ---------- scoring preview (same rule as the server: 1 per objective question, written by marks) ----------
   // Marks above a written question's max count as a bonus (the total stays the same).
-  function preview() { return CL.score(S.exam ? S.exam.questions : [], S.wrong, S.marks); }
+  function preview() { return CL.score(S.exam ? S.exam.questions : [], S.wrong, S.marks, S.right); }
   function visibleExams() { return CL.filter(S.exams, { subject: S.subject, kind: S.kind, mySubjects: S.mySubjects }); }
   function remember(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   // A lesson asked for by link (or remembered) must show in the list: widen the filters to it.
@@ -164,7 +165,7 @@
     if (!CL.filter([x], { subject: S.subject, kind: "all", mySubjects: S.mySubjects }).length) S.subject = String(x.subject || "").toLowerCase();
   }
   function members() { var g = S.groups.filter(function (x) { return x.group === S.group; })[0]; return g ? g.members.slice().sort(function (a, b) { return String(a.name) < String(b.name) ? -1 : 1; }) : []; }
-  function resetMarks() { S.wrong = {}; S.marks = {}; S.note = ""; }
+  function resetMarks() { S.wrong = {}; S.marks = {}; S.right = {}; S.note = ""; }
 
   function loadExam(lesson) {
     S.lesson = lesson; S.exam = null; resetMarks(); S.msg = null; S.remark = null;
@@ -178,10 +179,11 @@
   function save() {
     if (!S.exam || !S.student || S.busy) return;
     var wrong = Object.keys(S.wrong).filter(function (k) { return S.wrong[k]; });
+    var bonusRight = Object.keys(S.right || {}).filter(function (k) { return S.right[k]; });
     var marks = {};
     S.exam.questions.forEach(function (q) { if (q.type === "written" && S.marks.hasOwnProperty(q.qid) && S.marks[q.qid] !== "") marks[q.qid] = Number(S.marks[q.qid]); });
     S.busy = true; S.msg = null; refresh();
-    api({ action: "admin_centre_record", lesson: S.lesson, student: S.student, date: S.date, wrong: wrong, marks: marks, note: S.note }).then(function (r) {
+    api({ action: "admin_centre_record", lesson: S.lesson, student: S.student, date: S.date, wrong: wrong, marks: marks, bonus_right: bonusRight, note: S.note }).then(function (r) {
       S.busy = false;
       S.msg = { text: (r.updated ? "Corrected: " : "Saved: ") + (r.name || "") + " — " + r.score + "/" + r.total + (r.bonus ? " (includes +" + r.bonus + " bonus)" : "") + (r.wrong && r.wrong.length ? " · wrong " + r.wrong.join(", ") : " · no mistakes") };
       var list = members(), i = list.map(function (m) { return m.phone; }).indexOf(S.student);   // next student in the roster
@@ -229,7 +231,7 @@
     var nums = S.exam.questions.filter(function (q) { return S.wrong[q.qid]; }).map(function (q) { return q.n; }).join(", ");
     var quick = el("input", { id: "c-quick", type: "text", class: "c-wide", value: nums, placeholder: "e.g. 4, 5", on: { change: function () {
       S.wrong = {};
-      quick.value.split(/[^0-9]+/).forEach(function (x) { var q = S.exam.questions[parseInt(x, 10) - 1]; if (q) S.wrong[q.qid] = true; });
+      quick.value.split(/[^0-9]+/).forEach(function (x) { var q = S.exam.questions[parseInt(x, 10) - 1]; if (q && !q.bonus) S.wrong[q.qid] = true; });
       S.exam.questions.forEach(function (q) { if (q.type === "written") delete S.marks[q.qid]; });
       refresh();
     } } });
@@ -304,16 +306,16 @@
     Array.prototype.forEach.call(root.querySelectorAll(".c-q[data-qid]"), function (row) {
       var q = S.exam.questions.filter(function (x) { return String(x.qid) === row.getAttribute("data-qid"); })[0];
       if (!q) return;
-      var bad = !!S.wrong[q.qid];
+      var bad = !q.bonus && !!S.wrong[q.qid];
       row.classList.toggle("bad", bad);
       if (q.type === "written") {
-        var m = row.querySelector("input[type=number]"), cur = S.marks.hasOwnProperty(q.qid) ? S.marks[q.qid] : (bad ? 0 : q.max);
+        var m = row.querySelector("input[type=number]"), cur = S.marks.hasOwnProperty(q.qid) ? S.marks[q.qid] : (bad || q.bonus ? 0 : q.max);
         if (m && document.activeElement !== m && m.value !== String(cur)) m.value = String(cur);
-        var extra = cur !== "" && Number(cur) > q.max ? Math.round((Number(cur) - q.max) * 100) / 100 : 0;
+        var extra = q.bonus ? (Number(cur) > 0 ? Number(cur) : 0) : cur !== "" && Number(cur) > q.max ? Math.round((Number(cur) - q.max) * 100) / 100 : 0;
         setText(row.querySelector(".c-bonus"), extra ? "+" + extra + " bonus" : "");
       } else {
-        var cb = row.querySelector("input[type=checkbox]");
-        if (cb && cb.checked !== bad) cb.checked = bad;
+        var cb = row.querySelector("input[type=checkbox]"), want = q.bonus ? !!S.right[q.qid] : bad;
+        if (cb && cb.checked !== want) cb.checked = want;
       }
     });
     var p = preview();
@@ -329,21 +331,28 @@
   }
 
   function qRow(q) {
-    var bad = !!S.wrong[q.qid], ctl;
+    var bad = !q.bonus && !!S.wrong[q.qid], ctl;
     if (q.type === "written") {
-      var cur = S.marks.hasOwnProperty(q.qid) ? S.marks[q.qid] : (bad ? 0 : q.max);
+      var cur = S.marks.hasOwnProperty(q.qid) ? S.marks[q.qid] : (bad || q.bonus ? 0 : q.max);
       var m = el("input", { type: "number", min: "0", step: "0.5", value: String(cur), "aria-label": "Marks for question " + q.n, on: { change: function () {
         var v = CL.cleanMark(m.value);   // above the max is allowed: the extra is a bonus
-        S.marks[q.qid] = v; S.wrong[q.qid] = v !== "" && v < q.max; m.value = String(v); refresh(); } } });
+        S.marks[q.qid] = v; S.wrong[q.qid] = !q.bonus && v !== "" && v < q.max; m.value = String(v); refresh(); } } });
       ctl = el("span", { class: "c-ctl" }, [m, "/ " + q.max, el("span", { class: "c-bonus" })]);
     } else {
-      var cb = el("input", { type: "checkbox", checked: bad, "aria-label": "Question " + q.n + " wrong", on: { change: function () { S.wrong[q.qid] = cb.checked; refresh(); } } });
-      ctl = el("label", { class: "c-ctl" }, [cb, "Wrong", CL.marksOf(q) !== 1 ? el("span", { class: "c-sub", text: CL.marksOf(q) + " marks" }) : null]);
+      if (q.bonus) {   // a bonus question counts only when ticked as right
+        var cr = el("input", { type: "checkbox", checked: !!S.right[q.qid], "aria-label": "Question " + q.n + " right (bonus)", on: { change: function () { S.right[q.qid] = cr.checked; refresh(); } } });
+        ctl = el("label", { class: "c-ctl" }, [cr, "Got it", el("span", { class: "c-bonus", text: "bonus +" + CL.marksOf(q) })]);
+      } else {
+        var cb = el("input", { type: "checkbox", checked: bad, "aria-label": "Question " + q.n + " wrong", on: { change: function () { S.wrong[q.qid] = cb.checked; refresh(); } } });
+        ctl = el("label", { class: "c-ctl" }, [cb, "Wrong", CL.marksOf(q) !== 1 ? el("span", { class: "c-sub", text: CL.marksOf(q) + " marks" }) : null]);
+      }
     }
     var info = [el("div", { class: "c-p", text: plain(q.prompt) })];
     if (q.options && q.options.length) info.push(el("div", { class: "c-a", text: "Choices: " + q.options.map(plain).join(" · ") }));
     if (q.correct_answer) info.push(el("div", { class: "c-a" }, ["Correct: ", el("b", { text: plain(q.correct_answer) })]));
-    if (q.type === "written") info.push(el("div", { class: "c-a", text: "Written — type the marks the student got (more than " + q.max + " counts as bonus)" }));
+    if (q.type === "written") info.push(el("div", { class: "c-a", text: q.bonus ? "Bonus written question — type what the student earned (up to about " + q.max + "); it adds to the score, not the total"
+      : "Written — type the marks the student got (more than " + q.max + " counts as bonus)" }));
+    else if (q.bonus) info.push(el("div", { class: "c-a", text: "Bonus question — tick it only if the student got it right; it adds to the score, not the total" }));
     return el("div", { class: "c-q" + (bad ? " bad" : ""), "data-qid": String(q.qid) }, [el("span", { class: "c-n", text: "Q" + q.n }), el("div", {}, info), ctl]);
   }
 

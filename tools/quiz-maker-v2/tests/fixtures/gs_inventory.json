@@ -13,7 +13,7 @@
   "tools/quiz-maker-v2/apps_script/Requirements.gs",
   "tools/quiz-maker-v2/apps_script/Revenue.gs"
  ],
- "count": 1322,
+ "count": 1324,
  "items": {
   "ATTACH_LIST_HEADERS": {
    "kind": "var",
@@ -1273,7 +1273,7 @@
   "_centreGrade_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "d0b07044844f5815"
+   "hash": "4024e7a541edc0fe"
   },
   "_centreInScope_": {
    "kind": "function",
@@ -1500,6 +1500,11 @@
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
    "hash": "9fad9cf5cba3bfb4"
   },
+  "_gBonusQids_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "56147486d328bab9"
+  },
   "_gCanon": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
@@ -1528,7 +1533,7 @@
   "_gRecomputeAttempt": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "8a596ea5e5c06b58"
+   "hash": "6259f8c8e306199a"
   },
   "_gradeChapters": {
    "kind": "function",
@@ -1753,7 +1758,7 @@
   "_notifyCentre_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "63537f664b26b55a"
+   "hash": "d7fbad0dfa5de6c1"
   },
   "_notifyQuiz": {
    "kind": "function",
@@ -1798,12 +1803,12 @@
   "_p2cGradeOne": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "977d29415c5916db"
+   "hash": "846d98178337aafe"
   },
   "_p2cGradeQuiz": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "2fd4cb6f5ccd7f40"
+   "hash": "b75d428821aa7ad4"
   },
   "_p2cHalves_": {
    "kind": "function",
@@ -1824,6 +1829,11 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
    "hash": "7851d20a053ad791"
+  },
+  "_p2cIsBonus": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Code.gs",
+   "hash": "a45186b6bd5aa395"
   },
   "_p2cLatePhotoFlip": {
    "kind": "function",
@@ -1858,7 +1868,7 @@
   "_p2cStripQuestion": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "1eacb1b8c615591b"
+   "hash": "756a4574019ac88c"
   },
   "_p2cWrittenSheet": {
    "kind": "function",
@@ -2298,7 +2308,7 @@
   "_remarkEntries_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "1ea06b9c8f1a3be6"
+   "hash": "442d057e2d80cd90"
   },
   "_remarkNorm_": {
    "kind": "function",
@@ -4433,7 +4443,7 @@
   "handleAdminCentreExam": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "587c20035d4627e9"
+   "hash": "095b51f0a83fadd4"
   },
   "handleAdminCentreExams": {
    "kind": "function",
@@ -4443,7 +4453,7 @@
   "handleAdminCentreRecord": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "ea9ff7b664cb376c"
+   "hash": "f31c60800b95df91"
   },
   "handleAdminDecidePayment": {
    "kind": "function",
@@ -4868,7 +4878,7 @@
   "p2_get_quiz_review": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "33ee1cf9e133309c"
+   "hash": "1e1bf8ff3e3714c4"
   },
   "p2_get_written_image": {
    "kind": "function",

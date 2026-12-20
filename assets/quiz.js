@@ -320,11 +320,12 @@
     m = Math.min(100, Math.round(m * 2) / 2);
     return m < 0.5 ? 1 : m;
   }
-  function marksLabel(m) { return m === 1 ? "" : m + " marks"; }
+  function marksLabel(m, bonus) { return bonus ? "bonus +" + m : m === 1 ? "" : m + " marks"; }
 
   function toChoiceForm(q) {
     var f = toChoiceForm0(q);
     f.marks = marksOf(q);
+    f.bonus = q.bonus === true;   // a bonus question adds to the score, not to the total
     return f;
   }
   function toChoiceForm0(q) {
@@ -694,7 +695,7 @@
         refresh();
 
         root.appendChild(el("div", { class: "qz-progress" }, ["Question " + (st.index + 1) + " of " + qs.length +
-          (q.type !== "written" && marksOf(q) !== 1 ? "  \u00b7  " + marksLabel(marksOf(q)) : "")]));
+          (q.bonus === true ? "  \u00b7  bonus" + (q.type !== "written" ? " +" + marksOf(q) : "") : q.type !== "written" && marksOf(q) !== 1 ? "  \u00b7  " + marksLabel(marksOf(q)) : "")]));
         root.appendChild(card([
           el("p", { class: "qz-question", rich: q.prompt }),
           body,
@@ -847,7 +848,8 @@
         rv.items.forEach(function (it, k) {
           var tagText = it.status === "correct" ? "Correct" : it.status === "pending" ? "Pending grading"
             : it.status === "graded" ? (it.awarded + " / " + it.max) : "Not quite";
-          if (it.type !== "written" && it.marks !== undefined && Number(it.marks) !== 1) tagText += " \u00b7 " + (it.status === "correct" ? it.marks : 0) + " / " + it.marks;
+          if (it.bonus) tagText = it.type !== "written" ? (it.status === "correct" ? "Bonus +" + it.marks : "Bonus, not this time") : "Bonus · " + tagText;
+          else if (it.type !== "written" && it.marks !== undefined && Number(it.marks) !== 1) tagText += " \u00b7 " + (it.status === "correct" ? it.marks : 0) + " / " + it.marks;
           var tagClass = it.status === "correct" || (it.status === "graded" && it.is_correct) ? "pass" : it.status === "pending" ? "pending" : "fail";
           var lines = [];
           if (it.type === "written") {
@@ -946,10 +948,11 @@
 
       function recordAnswer(q, isCorrect, chosenText, correctText) {
         if (isCorrect) state.score = Math.round((state.score + q.marks) * 100) / 100;
-        state.answered = Math.round(((state.answered || 0) + q.marks) * 100) / 100;
+        if (!q.bonus) state.answered = Math.round(((state.answered || 0) + q.marks) * 100) / 100;
         state.answers.push({
           i: state.index,
           marks: q.marks,
+          is_bonus: q.bonus || undefined,
           question: q.prompt,
           type: q.type,
           chosen: chosenText,
@@ -1098,7 +1101,7 @@
 
         var progress = el("div", { class: "qz-progress" }, [
           "Question " + (state.index + 1) + " of " + quiz.questions.length +
-          "  \u00b7  Score " + state.score + "/" + (state.answered || 0) + (q.marks !== 1 ? "  \u00b7  " + marksLabel(q.marks) : ""),
+          "  \u00b7  Score " + state.score + "/" + (state.answered || 0) + (q.bonus || q.marks !== 1 ? "  \u00b7  " + marksLabel(q.marks, q.bonus) : ""),
         ]);
 
         var questionEl = el("p", { class: "qz-question", rich: q.prompt });
@@ -1146,7 +1149,7 @@
       }
 
       function totalMarks() {
-        return Math.round(quiz.questions.reduce(function (n, q) { return n + marksOf(q); }, 0) * 100) / 100;
+        return Math.round(quiz.questions.reduce(function (n, q) { return n + (q.bonus === true ? 0 : marksOf(q)); }, 0) * 100) / 100;
       }
 
       function renderSummary() {
@@ -1168,6 +1171,7 @@
               chapter: a.chapter,
               i: a.i,
               marks: a.marks,
+              is_bonus: a.is_bonus,
             };
           });
           var wrongQuestions = state.answers

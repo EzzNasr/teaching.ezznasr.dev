@@ -58,7 +58,7 @@
     var items = [], counter = 0, chapter = currentChapter == null ? null : currentChapter;
     var mode = null;
     var qText, options, correct, explain, tfText, tfCorrect, tfExplain, matchPrompt, matchRows, matchExplain;
-    var wPrompt, wMarks, wModel, wExplain, wField, qMarks = 1;   // qMarks: "Marks: 2" under a choice / true-false / matching question
+    var wPrompt, wMarks, wModel, wExplain, wField, qMarks = 1, qBonus = false;   // qBonus: a "Bonus: 2" line (adds to the score, not the total)   // qMarks: "Marks: 2" under a choice / true-false / matching question
     function reset() {
       qText = null; options = []; correct = []; explain = "";
       tfText = null; tfCorrect = null; tfExplain = "";
@@ -83,10 +83,11 @@
       }
       if (item !== null) {
         if (item.type !== "written" && qMarks !== 1) item.marks = qMarks;
+        if (qBonus) item.bonus = true;
         if (chapter !== null) item.chapter = chapter;
         items.push(item);
       }
-      qMarks = 1;
+      qMarks = 1; qBonus = false;
     }
 
     var lines = text.split("\n");
@@ -101,6 +102,13 @@
 
       m = /^(WRITTEN|W):\s*(.*)$/i.exec(line);
       if (m) { flush(); mode = "written"; wPrompt = m[2].trim(); wMarks = 1; wModel = ""; wExplain = ""; wField = "prompt"; continue; }
+
+      m = /^BONUS:\s*([0-9]+(?:\.[0-9]+)?)/i.exec(line);
+      if (m && (mode === "mcq" || mode === "tf" || mode === "match" || mode === "written")) {
+        qBonus = true;
+        if (mode === "written") { var bv = parseFloat(m[1]); wMarks = bv > 0 && bv <= 100 ? bv : 1; } else qMarks = cleanMarks(m[1]);
+        continue;
+      }
 
       if (mode === "written") {
         m = /^(MARKS|MAX):\s*([0-9]+(?:\.[0-9]+)?)/i.exec(line);
@@ -187,6 +195,7 @@
       "Rules:",
       "- E: (a short explanation shown after answering) is optional on every question.",
       "- Every question is worth 1 mark. To make a multiple choice, true/false or matching question worth more, add a line \"Marks: 2\" under it (all or nothing).",
+      "- A line \"Bonus: 2\" under any question makes it a bonus question worth 2: it adds to the score but not to the total.",
       "- A line \"Ch: 2\" on its own puts the questions after it in chapter 2 (optional).",
       "- Math: write \\( ... \\) for inline math and \\[ ... \\] for display math, on one line. A * inside the math is not an answer marker; for a literal star at the end of an option write \\*. Inside a question write \\lt and \\gt instead of < and >.",
       "- Do not use \"$...$\" for math."

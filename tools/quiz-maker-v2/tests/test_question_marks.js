@@ -29,6 +29,20 @@ t('students see each question\'s marks, never the answers', J(served.map(q => q.
 t('a quiz with no marks set scores as before', (function () { const q = { questions: [{ type: 'truefalse', prompt: 'a', correct: true }, { type: 'truefalse', prompt: 'b', correct: false }] };
   const r = C._p2cGradeQuiz(q, [{ i: 0, v: 0 }, { i: 1, v: 0 }], {}); return r.score === 1 && r.total === 2; })());
 
+// bonus questions: what they earn adds to the score, nothing is added to the total
+const BQ = { questions: [
+  { type: 'truefalse', prompt: 'a', correct: true },
+  { type: 'mcq', prompt: 'b', options: ['x', 'y'], correct: [1], marks: 2, bonus: true },
+  { type: 'written', qid: 'wb', prompt: 'w', max_marks: 3, bonus: true },
+] };
+g = C._p2cGradeQuiz(BQ, [{ i: 0, v: 0 }, { i: 1, v: 1 }], {});
+t('bonus right: +2 to the score, total still 1 (written bonus not counted until graded)', g.score === 3 && g.total === 1 && g.questions[1].is_bonus === true && g.questions[2].is_bonus === true, J([g.score, g.total]));
+g = C._p2cGradeQuiz(BQ, [{ i: 0, v: 0 }, { i: 1, v: 0 }], {});
+t('bonus missed: costs nothing', g.score === 1 && g.total === 1, J([g.score, g.total]));
+g = C._p2cGradeQuiz({ questions: [BQ.questions[1]] }, [{ i: 0, v: 1 }], {});
+t('an all-bonus quiz: total 0, no division anywhere here', g.score === 2 && g.total === 0, J([g.score, g.total]));
+t('students see which questions are bonus', C._p2cStripQuestion(BQ.questions[1], 1).bonus === true && C._p2cStripQuestion(BQ.questions[0], 0).bonus === undefined);
+
 // quiz.js and its Quiz Maker template copy count the same marks
 // Windows checkouts have CRLF line ends (.gitattributes text=auto): compare and search with LF.
 const lf = f => fs.readFileSync(f, 'utf8').replace(/\r\n?/g, '\n');

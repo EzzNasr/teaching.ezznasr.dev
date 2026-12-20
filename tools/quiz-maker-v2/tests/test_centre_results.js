@@ -151,5 +151,35 @@ t('dry run reports how many rows it could match', r.matched === 4 && r.skipped =
 r = as(W.owner, Object.assign({}, rec, { date: '2026-12-20', wrong: ['0'], marks: { w5: 4 } }));
 t('a new centre entry counts the marks: 9.5 - 2 for a wrong 2-mark question', r.ok && r.score === 7.5 && r.total === 9.5, J(r));
 
+// ---------------------------------------------------------------- bonus questions at the centre
+const QB = JSON.parse(J(QUIZ2)); QB.questions[1].bonus = true; QB.questions[1].marks = 2;
+QB.questions.push({ type: 'written', qid: 'wb', prompt: 'Bonus essay', max_marks: 3, bonus: true });
+post({ action: 'admin_set_quiz_content', token: 'tok', lesson: M1, content_json: J(QB) });
+r = as(W.owner, { action: 'admin_centre_exam', lesson: M1 });
+t('exam marks bonus questions', r.ok && r.exam.questions[1].bonus === true && r.exam.questions[5].bonus === true && r.exam.questions[0].bonus === undefined, J(r.exam.questions.map(q => q.bonus)));
+// non-bonus: Q1 2 + Q3 1.5 + Q4 1 + written 4 = 8.5 total
+r = as(W.owner, Object.assign({}, rec, { date: '2026-12-21', wrong: [], marks: {} }));
+t('bonus questions not ticked: 0 from them, total unchanged', r.ok && r.score === 8.5 && r.total === 8.5 && !r.bonus, J(r));
+r = as(W.owner, Object.assign({}, rec, { date: '2026-12-21', wrong: [], marks: { wb: 2 }, bonus_right: ['1'] }));
+t('bonus ticked right (+2) and a written bonus (+2): score above the total', r.ok && r.score === 12.5 && r.total === 8.5 && r.bonus === 4 && J(r.wrong) === '[]', J(r));
+r = as(W.owner, Object.assign({}, rec, { date: '2026-12-21', wrong: ['1'], marks: {}, bonus_right: ['1'] }));
+t('a bonus question also listed as wrong earns nothing', r.ok && r.score === 8.5, J(r));
+t('bonus_right must be a list of this exam\'s questions', /bonus_right/.test(as(W.owner, Object.assign({}, rec, { bonus_right: 'x' })).error || '') &&
+  /not in this exam/.test(as(W.owner, Object.assign({}, rec, { bonus_right: ['99'] })).error || ''));
+got = C._remarkEntries_(QB, [{ qid: '0', type: 'mcq', question: 'Legacy 1+1?', is_correct: true }, { qid: '1', type: 'truefalse', question: 'Sky is blue', is_correct: true }]);
+t('recalculating: a question that became a bonus leaves the total', got && got.base === 4 && got.baseT === 2 && got.entries[1].is_bonus === true, J(got));
+// online written bonus: its max stays out of the total when it is graded
+C._appendByHeader(C._quizResultsSheet(), { student_id: S1PHONE, subject: 'math', lesson: 'lesson-1', date: '2026-12-02', score: 1, total: 1, dedupe_key: 'c:wb-attempt',
+  questions_json: J([{ qid: 'wb', type: 'written', is_bonus: true, pending: true }, { qid: 'w5', type: 'written', pending: true }]) });
+{
+  const wa = C._gAnswersSheet();
+  C._appendByHeader(wa, { submission_id: 'c:wb-attempt', student_id: S1PHONE, lesson: M1, question_id: 'wb', awarded: 2, max: 3, graded_at: '2026-12-03', kind: 'quiz' });
+  C._appendByHeader(wa, { submission_id: 'c:wb-attempt', student_id: S1PHONE, lesson: M1, question_id: 'w5', awarded: 3, max: 4, graded_at: '2026-12-03', kind: 'quiz' });
+  C._gRecomputeAttempt(wa, C._headerIndex(wa), 'c:wb-attempt', 'quiz');
+  const g2 = C._sheetValuesAsObjects(C._quizResultsSheet()).filter(x => x.dedupe_key === 'c:wb-attempt')[0] || {};
+  t('graded online: the bonus written marks add to the score, its max stays out of the total', Number(g2.score) === 6 && Number(g2.total) === 5, J(g2));
+}
+t('grading knows which written questions of an attempt are bonus', J(C._gBonusQids_('quiz', 'c:wb-attempt')) === J({ wb: true }), J(C._gBonusQids_('quiz', 'c:wb-attempt')));
+
 console.log(`\n${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);
