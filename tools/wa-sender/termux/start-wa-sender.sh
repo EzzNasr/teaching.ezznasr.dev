@@ -4,6 +4,12 @@
 termux-wake-lock 2>/dev/null           # keep the CPU awake while the screen is off
 cd "$HOME/teaching.ezznasr.dev/tools/wa-sender" || exit 1
 mkdir -p data
+# One copy only: at boot, Termux:Boot and opening Termux can both run wa-up.sh in the same second (2026-12-23: two senders kept
+# disconnecting each other and messages failed). The lock is freed by Android itself when this script and its sender are gone.
+if command -v flock >/dev/null 2>&1; then
+  exec 9>data/loop.lock
+  flock -n 9 || exit 0
+fi
 echo $$ > data/loop.pid
 [ -n "$TZ" ] || export TZ="$(getprop persist.sys.timezone 2>/dev/null)"   # Termux has no TZ: node read the clock as UTC, so 9-21 meant 11-23 in Egypt
 while true; do
