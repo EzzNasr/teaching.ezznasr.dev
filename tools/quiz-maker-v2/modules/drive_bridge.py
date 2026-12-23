@@ -134,9 +134,19 @@ def set_video(web_app_url, admin_token, lesson, slot, video_url, locked=None):
     return _post_json(web_app_url, payload)
 
 
+def set_video_parts(web_app_url, admin_token, lesson, parts):
+    """Admin-only: replace the lesson video's whole list of parts, in order. parts: [(title, video_url), ...].
+    Returns {"lesson", "locked", "parts": [{"title", "embed_url"}]}. The existing lock is kept."""
+    _guard(lesson)
+    return _post_json(web_app_url, {
+        "action": "admin_set_video_parts", "token": admin_token, "lesson": lesson,
+        "parts": [{"title": t, "video_url": u} for t, u in parts]})
+
+
 def list_videos(web_app_url, admin_token):
     """Admin-only: every row in the Videos sheet, as a list of
-    {"lesson", "slot", "embed_url", "locked", "updated_at"} dicts."""
+    {"lesson", "slot", "embed_url", "locked", "updated_at"} dicts, plus
+    "parts": [{"title", "embed_url"}] when a lesson's video has several."""
     payload = {"action": "admin_list_videos", "token": admin_token}
     return _post_json(web_app_url, payload)
 

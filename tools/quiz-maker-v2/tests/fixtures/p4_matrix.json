@@ -106,6 +106,21 @@
       }
     },
     {
+      "action": "admin_set_video_parts",
+      "rule": "TEAM",
+      "needs": [
+        "L"
+      ],
+      "via": [
+        "tok",
+        "ses"
+      ],
+      "filter": null,
+      "fields": {
+        "lesson": "lesson"
+      }
+    },
+    {
       "action": "admin_list_videos",
       "rule": "TEAM",
       "needs": [],

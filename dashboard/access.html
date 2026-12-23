@@ -2939,7 +2939,7 @@ html[data-theme] .ac-cq { margin-left: 22px; padding: 5px 12px; border-left: 2px
           ? vids.map(function (v) {
               var effLocked = v.locked || locked;
               var extra = v.locked ? (locked ? "" : "locked on its own \u2014 the lesson being open doesn't open it") : (locked ? "via lesson lock" : "");
-              return chip(SLOT_LABEL[v.slot] || v.slot, effLocked ? "Locked" : "Open to everyone", effLocked ? "is-good" : "is-warn", extra);
+              return chip((SLOT_LABEL[v.slot] || v.slot) + (v.parts ? " \u00b7 " + v.parts.length + " parts" : ""), effLocked ? "Locked" : "Open to everyone", effLocked ? "is-good" : "is-warn", extra);
             })
           : [chip("Videos", "None yet", "", "added from the Quiz Maker \u2014 locking the lesson now means one added later starts locked too")];
         card.appendChild(el("div", { class: "ac-chips" }, chips));

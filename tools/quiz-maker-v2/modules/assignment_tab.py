@@ -22,7 +22,7 @@ from tkinter import ttk, messagebox
 
 import copy
 
-from modules import common, drive_bridge, background, theme
+from modules import common, drive_bridge, background, theme, video_parts
 from modules.question_panel import QuestionPanel
 from modules.common import (
     GRADED_BULK_HELP,
@@ -94,6 +94,8 @@ class AssignmentTab(ttk.Frame):
         tk.Entry(vrow, textvariable=self.video_url_var).pack(side="left", fill="x", expand=True)
         self.video_btn = tk.Button(vrow, text="Update video", command=self._update_video)
         self.video_btn.pack(side="left", padx=6)
+        self.video_parts_btn = tk.Button(vrow, text="Parts\u2026", command=self._edit_video_parts)
+        self.video_parts_btn.pack(side="left")
         tk.Label(video_frame,
                  text="Paste any YouTube link (watch/share/shorts URL, or an embed URL directly) — it's "
                       "converted automatically. Leave blank and click Update video to remove the video and "
@@ -504,6 +506,16 @@ class AssignmentTab(ttk.Frame):
 
     def _lesson_key(self):
         return common.lesson_url_path(self._subject_slug(), self._group_relpath(), self.lesson_var.get().strip())
+
+    def _edit_video_parts(self):
+        """Split the lesson's video into several parts (modules/video_parts.py)."""
+        lesson_dir = self._lesson_dir()
+        if not lesson_dir or not os.path.isdir(lesson_dir):
+            messagebox.showerror("No lesson selected", "Pick a subject and lesson first.")
+            return
+        video_parts.open_parts(self, self._lesson_key(), self._lesson_title(lesson_dir),
+                               os.path.join(lesson_dir, "index.html"),
+                               lambda saved: self.video_url_var.set(saved["parts"][0]["embed_url"]))
 
     def _update_video(self):
         """Update the video on this lesson's main page (index.html)."""

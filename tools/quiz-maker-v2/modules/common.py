@@ -220,6 +220,16 @@ def set_lesson_video(web_app_url, admin_token, lesson, slot, video_url, title, h
     return embed_url, True
 
 
+def set_lesson_video_parts(web_app_url, admin_token, lesson, parts, title, html_path):
+    """Save a lesson video's whole list of parts ([(title, url), ...]) on the server, then put the page's
+    "Loading video" box back (as set_lesson_video does). A teacher's copy of the page is never changed."""
+    saved = drive_bridge.set_video_parts(web_app_url, admin_token, lesson,
+                                         [(t, normalize_video_url(u)) for t, u in parts])
+    if not teacher_mode.locks_lessons():
+        update_media_slot(html_path, "", title, placeholder=VIDEO_LOADING_PLACEHOLDER)
+    return saved
+
+
 def get_lesson_video_url(web_app_url, admin_token, lesson, slot, html_path=None):
     """The embed URL currently set for (lesson, slot), for pre-filling a
     "Video URL" field when re-opening a lesson for editing. Prefers the

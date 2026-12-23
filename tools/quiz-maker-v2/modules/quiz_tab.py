@@ -21,7 +21,7 @@ import tkinter as tk
 import webbrowser
 from tkinter import ttk, messagebox, filedialog
 
-from modules import common, drive_bridge, background, theme
+from modules import common, drive_bridge, background, theme, video_parts
 from modules.question_panel import QuestionPanel
 from modules.common import (
     GRADED_BULK_HELP,
@@ -248,6 +248,8 @@ class QuizTab(ttk.Frame):
         tk.Entry(row4, textvariable=self.video_url_var).pack(side="left", fill="x", expand=True)
         self.video_update_btn = tk.Button(row4, text="Update", command=self._update_lesson_video)
         self.video_update_btn.pack(side="left", padx=6)
+        self.video_parts_btn = tk.Button(row4, text="Parts\u2026", command=self._edit_video_parts)
+        self.video_parts_btn.pack(side="left")
         tk.Label(info_frame, text="Leave blank to keep a placeholder box (YouTube embed URL, e.g. https://www.youtube.com/embed/VIDEO_ID)",
                  fg="gray30", font=("TkDefaultFont", 8)).pack(anchor="w", padx=8, pady=(0, 6))
 
@@ -809,6 +811,19 @@ class QuizTab(ttk.Frame):
             self, lambda job: common.set_lesson_video(drive_cfg["web_app_url"], drive_cfg["admin_token"], lesson_key,
                                                       "lesson", video_url, title, index_path),
             done, failed, name="Updating the lesson video", disable=[self.video_update_btn])
+
+    def _edit_video_parts(self):
+        """Split the lesson's video into several parts (modules/video_parts.py)."""
+        sel = self._selected_lesson()
+        if not sel:
+            return
+        _site, subject_slug, group_relpath, lesson_slug, lesson_dir = sel
+        title = lesson_slug.replace("-", " ").title()
+        # The URL box shows part 1, but only if the form holds this lesson (it may hold another one being written).
+        ours = self._editing == {"subject_slug": subject_slug, "group_relpath": group_relpath, "lesson_slug": lesson_slug}
+        video_parts.open_parts(self, common.lesson_url_path(subject_slug, group_relpath, lesson_slug), title,
+                               os.path.join(lesson_dir, "index.html"),
+                               lambda saved: ours and self.video_url_var.set(saved["parts"][0]["embed_url"]))
 
     def _save_questions(self):
         """Teacher mode: send the question list to the server (get_quiz serves it), write no page."""

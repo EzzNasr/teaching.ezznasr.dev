@@ -61,6 +61,11 @@
   .l-field label{ font-weight:700; font-size:14px; }
   .l-field input, .l-q textarea, .l-q input[type=text], .l-file-new input[type=text]{ width:100%; min-width:0; font:15px "Cairo",var(--sans),sans-serif; padding:9px 11px; border:1px solid var(--line); border-radius:10px; background:var(--bg); color:var(--ink); box-sizing:border-box; }
   .l-field input{ direction:ltr; text-align:left; }
+  .l-part{ display:grid; grid-template-columns:24px minmax(0,1fr) minmax(0,1.6fr) auto; gap:8px; align-items:center; padding:6px 0; }
+  .l-part b{ text-align:center; }
+  .l-part input{ width:100%; min-width:0; font:15px "Cairo",var(--sans),sans-serif; padding:9px 11px; border:1px solid var(--line); border-radius:10px; background:var(--bg); color:var(--ink); box-sizing:border-box; }
+  .l-part input[type=url]{ direction:ltr; text-align:left; }
+  .l-part-btns{ display:flex; gap:6px; }
   .l-msg{ font-size:13px; color:var(--ink-dim); min-height:1.2em; }
   .l-msg.err{ color:var(--status-fail); } .l-msg.ok{ color:var(--status-shipped,#1fae6b); }
   .l-q{ border:1px solid var(--line); border-radius:12px; padding:12px; margin:0 0 10px; background:var(--bg); }
@@ -92,6 +97,8 @@
   .l-sec h3{ margin:0 0 4px; font-size:15px; }
   @media (max-width:640px){
     .l-field{ grid-template-columns:minmax(0,1fr); }
+    .l-part{ grid-template-columns:24px minmax(0,1fr); padding:10px 0; border-bottom:1px solid var(--line); }
+    .l-part > :nth-child(n+3){ grid-column:2; }
     .l-file-new{ grid-template-columns:minmax(0,1fr); }
   }
 </style>
@@ -208,6 +215,19 @@
       var m = /(?:v=|youtu\.be\/|embed\/)([A-Za-z0-9_-]{11})/.exec(p.video_url || "");
       if (p.video_url && !m) return { ok: false, error: "That doesn't look like a YouTube or Vimeo link." };
       if (m) db.videos.push({ lesson: p.lesson, slot: p.slot, embed_url: "https://www.youtube.com/embed/" + m[1], locked: true });
+      return { ok: true };
+    }
+    if (p.action === "admin_set_video_parts") {
+      var bad = "", made = p.parts.map(function (x) {
+        var mm = /(?:v=|youtu\.be\/|embed\/)([A-Za-z0-9_-]{11})/.exec(x.video_url || "");
+        if (!mm) bad = "That doesn't look like a YouTube or Vimeo video link.";
+        return { title: x.title, embed_url: mm ? "https://www.youtube.com/embed/" + mm[1] : "" };
+      });
+      if (bad) return { ok: false, error: bad };
+      db.videos = db.videos.filter(function (v) { return !(v.lesson === p.lesson && v.slot === "lesson"); });
+      var one = { lesson: p.lesson, slot: "lesson", embed_url: made[0].embed_url, locked: true };
+      if (made.length > 1) one.parts = made;
+      db.videos.push(one);
       return { ok: true };
     }
     if (p.action === "admin_get_quiz_content") return { ok: true, quiz: db.quiz[p.lesson] || null };
@@ -345,6 +365,7 @@
       el("p", { class: "sub", text: "الصق لينك يوتيوب أو فيميو واضغط حفظ. الفيديو الجديد بيبدأ مقفول؛ افتحه للطلاب من «الوصول للدروس» لما تبقى جاهز. سيب الخانة فاضية واحفظ علشان تشيل الفيديو." })]);
     SLOTS.filter(function (s) { return s[0] === "lesson" || (parts && parts[s[0]]); }).forEach(function (s) {
       var v = videoOf(key, s[0]);
+      if (s[0] === "lesson" && v && v.parts) { card.appendChild(partsEditor(key, v.parts)); return; }
       var input = el("input", { type: "url", id: "ml-video-" + s[0], placeholder: "https://www.youtube.com/watch?v=…", value: v ? v.embed_url : "", "aria-label": tr(s[1]) });
       var msg = el("span", { class: "l-msg", role: "status" });
       if (v) say(msg, v.locked ? tr("محفوظ · مقفول للطلاب") : tr("محفوظ · مفتوح للطلاب"));
@@ -362,8 +383,64 @@
       });
       card.appendChild(el("div", { class: "l-field" }, [el("label", { for: "ml-video-" + s[0] }, [tr(s[1]), el("div", { class: "l-msg", text: tr(s[2]) })]), input, btn]));
       card.appendChild(el("div", {}, [msg]));
+      if (s[0] === "lesson") {
+        var split = el("button", { class: "l-btn ghost small", type: "button", id: "ml-split", text: "قسّم فيديو الدرس على أجزاء" });
+        split.addEventListener("click", function () {
+          var ed = partsEditor(key, [{ title: "", embed_url: input.value.trim() }, { title: "", embed_url: "" }]);
+          field.replaceWith(ed); state.remove(); split.remove();
+          ed.querySelector("input").focus();
+        });
+        var field = card.children[card.children.length - 2], state = card.lastChild;
+        card.appendChild(split);
+      }
     });
     return card;
+  }
+
+  // The lesson video in several parts: a title and a link each. The whole list is saved at once, in order.
+  function partsEditor(key, list) {
+    var MAX = 12;
+    var rows = list.map(function (p) { return { title: p.title || "", url: p.embed_url || "" }; });
+    var box = el("div", { id: "ml-vparts" }), host = el("div"), msg = el("span", { class: "l-msg", role: "status" });
+    var add = el("button", { class: "l-btn ghost", type: "button", id: "ml-part-add", text: "+ جزء" });
+    var save = el("button", { class: "l-btn", type: "button", id: "ml-parts-save", text: "احفظ الأجزاء" });
+    function small(label, sym, off, fn) {
+      var b = el("button", { class: "l-btn ghost small", type: "button", "aria-label": tr(label), title: tr(label), text: sym });
+      b.disabled = off; b.addEventListener("click", fn);
+      return b;
+    }
+    function draw() {
+      clear(host);
+      rows.forEach(function (r, i) {
+        var title = el("input", { type: "text", value: r.title, maxlength: "80", dir: "auto", placeholder: tr("اسم الجزء (اختياري)"), "aria-label": tr("اسم الجزء {0}", [i + 1]) });
+        var url = el("input", { type: "url", value: r.url, placeholder: "https://www.youtube.com/watch?v=…", "aria-label": tr("لينك الجزء {0}", [i + 1]) });
+        title.addEventListener("input", function () { r.title = title.value; });
+        url.addEventListener("input", function () { r.url = url.value; });
+        var swap = function (j) { return function () { var x = rows[i]; rows[i] = rows[j]; rows[j] = x; draw(); }; };
+        host.appendChild(el("div", { class: "l-part" }, [el("b", { text: String(i + 1) }), title, url, el("div", { class: "l-part-btns" }, [
+          small("لفوق", "↑", i === 0, swap(i - 1)), small("لتحت", "↓", i === rows.length - 1, swap(i + 1)),
+          small("امسح", "✕", rows.length === 1, function () { rows.splice(i, 1); draw(); })])]));
+      });
+      add.disabled = rows.length >= MAX;
+    }
+    add.addEventListener("click", function () { rows.push({ title: "", url: "" }); draw(); host.lastChild.querySelector("input").focus(); });
+    save.addEventListener("click", function () {
+      var missing = rows.findIndex(function (r) { return !r.url.trim(); });
+      if (missing !== -1) return say(msg, tr("الجزء {0} من غير لينك. الصق اللينك أو امسح الجزء.", [missing + 1]), "err");
+      save.disabled = true; say(msg, tr("بنحفظ…"));
+      api({ action: "admin_set_video_parts", lesson: key, parts: rows.map(function (r) { return { title: r.title.trim(), video_url: r.url.trim() }; }) })
+        .then(function () { return api({ action: "admin_list_videos" }); })
+        .then(function (r) {
+          S.videos = r.videos || [];
+          var now = videoOf(key, "lesson");
+          say(msg, now && !now.locked ? tr("محفوظ · مفتوح للطلاب") : tr("اتحفظ. مقفول للطلاب لحد ما تفتحه."), "ok");
+        }, function (e) { say(msg, e.message, "err"); })
+        .then(function () { save.disabled = false; });
+    });
+    draw();
+    [el("h3", { text: "فيديو الدرس على أجزاء" }), el("p", { class: "sub", text: "الطلاب بيشوفوا الأجزاء بالترتيب ده فوق الفيديو. قفل واحد واشتراك واحد لكل الأجزاء." }),
+      host, el("div", { class: "l-part-btns", style: "margin:8px 0" }, [add, save]), msg].forEach(function (n) { box.appendChild(n); });
+    return box;
   }
 
   // quiz questions

@@ -173,6 +173,10 @@
  *   slot (video_url "" clears it). New videos start LOCKED. admin_list_videos
  *   lists them all. Both take EITHER the desktop app's ADMIN_TOKEN ("token")
  *   OR an admin session (student_id + session_token).
+ * - admin_set_video_parts {lesson, parts:[{video_url, title?}]} sets a lesson's
+ *   WHOLE list of parts (slots lesson, lesson-2, ...). One lock and one access
+ *   for all of them; get_video and admin_list_videos return them as parts:[...]
+ *   on the "lesson" slot. record_watch {video: "<id>"} says which part.
  * - Looked-up rows are cached for VIDEO_CACHE_SECONDS; admin_set_video clears the
  *   cache entry at once, but flipping the locked cell by hand in the Sheet can
  *   take up to that long to show.
@@ -282,7 +286,7 @@
  *   "Attendance"        lesson | phone | mode | marked_at
  *                       One row per (lesson path, student). mode = center | online.
  *                       No row = unmarked.
- *   "WatchProgress"     phone | lesson | pct | duration_s | first_at | updated_at
+ *   "WatchProgress"     phone | lesson | pct | duration_s | first_at | updated_at | parts
  *                       One row per (student, lesson path). pct = the most the
  *                       player ever reported (0-100); it only goes up.
  *   "GroupSettings"     group_key | group | weekday | time | current_lesson |
@@ -1637,6 +1641,9 @@ function doPost(e) {
       case "admin_set_video":
         return _json(_p2AuditWrap("admin_set_video", payload, handleAdminSetVideo(payload)));
 
+      case "admin_set_video_parts":
+        return _json(_p2AuditWrap("admin_set_video_parts", payload, handleAdminSetVideoParts(payload)));
+
       case "admin_list_videos":
         return _json(_p2Post("p4_filter", handleAdminListVideos(payload), payload));
 
@@ -2276,8 +2283,48 @@ function handleAdminSetStudentStatus(payload) {
 // only ever created inside admin_set_video's lock.
 
 var VIDEO_SLOTS = { lesson: 1, quiz: 1, assignment: 1 };
-var VIDEO_HEADERS = ["lesson", "slot", "embed_url", "locked", "updated_at"];
+var VIDEO_HEADERS = ["lesson", "slot", "embed_url", "locked", "updated_at", "title"];
 var VIDEO_CACHE_SECONDS = 60;
+
+// ---- a lesson in several parts ----------------------------------------------------------------
+// Part 1 is the ordinary "lesson" row; parts 2..12 are rows with slot "lesson-2".."lesson-12", written only by
+// admin_set_video_parts. The parts share one lock and the lesson's one access: every reader gets them folded
+// into the lesson's single row as parts:[{title, embed_url}], never as separate slots.
+var VIDEO_MAX_PARTS = 12;
+function _videoPartNo(slot) {          // "lesson" -> 1, "lesson-3" -> 3, anything else -> 0
+  var s = String(slot == null ? "" : slot).trim().toLowerCase();
+  if (s === "lesson") return 1;
+  var m = /^lesson-(\d{1,2})$/.exec(s);
+  return m && Number(m[1]) >= 2 && Number(m[1]) <= VIDEO_MAX_PARTS ? Number(m[1]) : 0;
+}
+
+// The Videos rows as the API shows them: part rows are folded into their lesson's "lesson" row.
+function _videoRowsForApi(sheet) {
+  var rows = sheet && sheet.getLastRow() >= 2 ? _sheetValuesAsObjects(sheet) : [];
+  var out = [], byLesson = {};
+  rows.forEach(function (r) {
+    var v = { lesson: String(r.lesson || ""), slot: String(r.slot || ""), embed_url: String(r.embed_url || ""),
+              locked: _isLockedCell(r.locked), updated_at: String(r.updated_at || "") };
+    var n = _videoPartNo(v.slot);
+    if (!n) { out.push(v); return; }
+    var k = _canonKey(v.lesson.trim().toLowerCase());
+    if (!byLesson[k]) { byLesson[k] = []; out.push(byLesson[k]); }
+    byLesson[k].push({ n: n, title: String(r.title == null ? "" : r.title), row: v });
+  });
+  return out.map(function (x) {
+    if (!Array.isArray(x)) return x;
+    x.sort(function (a, b) { return a.n - b.n; });
+    var first = x[0].row, seen = {};
+    var parts = x.filter(function (p) { if (seen[p.n] || !p.row.embed_url.trim()) return false; seen[p.n] = true; return true; });
+    first.slot = "lesson";
+    if (parts.length > 1) {
+      first.embed_url = parts[0].row.embed_url;
+      first.locked = parts.some(function (p) { return p.row.locked; });
+      first.parts = parts.map(function (p) { return { title: p.title, embed_url: p.row.embed_url }; });
+    }
+    return first;
+  });
+}
 
 // Same-origin key for a slot: "Programming/Other/Functions/" -> "programming/other/functions".
 function _lessonPath(raw) {
@@ -2370,7 +2417,23 @@ function _findVideoRow(sheet, lesson, slot) {
   return null;
 }
 
-// {embed_url, locked} or null. Cached briefly so a class opening the same lesson
+// A lesson's part rows (the "lesson" row included), in part order. The first row wins if a slot is there twice.
+function _videoPartRows(sheet, lesson) {
+  var last = sheet.getLastRow();
+  if (last < 2) return [];
+  var c = _videoCols(sheet), out = [], seen = {};
+  sheet.getRange(2, 1, last - 1, sheet.getLastColumn()).getValues().forEach(function (r, i) {
+    if (_canonKey(String(r[c.lesson - 1]).trim().toLowerCase()) !== lesson) return;
+    var n = _videoPartNo(r[c.slot - 1]);
+    if (!n || seen[n]) return;
+    seen[n] = true;
+    out.push({ n: n, row: i + 2, embed_url: String(r[c.embed_url - 1]).trim(), locked: _isLockedCell(r[c.locked - 1]),
+               title: c.title ? String(r[c.title - 1] == null ? "" : r[c.title - 1]) : "" });
+  });
+  return out.sort(function (a, b) { return a.n - b.n; });
+}
+
+// {embed_url, locked, parts?} or null. Cached briefly so a class opening the same lesson
 // at once costs one sheet read, not one per student.
 function _lookupVideo(lesson, slot) {
   var cache = CacheService.getScriptCache();
@@ -2378,8 +2441,17 @@ function _lookupVideo(lesson, slot) {
   var hit = cache.get(ck);
   if (hit) { try { return JSON.parse(hit); } catch (e) { /* fall through and re-read */ } }
   var sheet = _ss().getSheetByName("Videos");
-  var found = sheet ? _findVideoRow(sheet, lesson, slot) : null;
-  var rec = found && found.embed_url ? { embed_url: found.embed_url, locked: found.locked } : null;
+  var rec = null;
+  if (sheet && slot === "lesson") {
+    var parts = _videoPartRows(sheet, lesson).filter(function (p) { return p.embed_url; });
+    if (parts.length) {
+      rec = { embed_url: parts[0].embed_url, locked: parts.some(function (p) { return p.locked; }) };
+      if (parts.length > 1) rec.parts = parts.map(function (p) { return { title: p.title, embed_url: p.embed_url }; });
+    }
+  } else {
+    var found = sheet ? _findVideoRow(sheet, lesson, slot) : null;
+    rec = found && found.embed_url ? { embed_url: found.embed_url, locked: found.locked } : null;
+  }
   cache.put(ck, JSON.stringify(rec), VIDEO_CACHE_SECONDS);
   return rec;
 }
@@ -2525,15 +2597,20 @@ function handleAdminSetLessonLock(payload) {
 // where there's genuinely no video behind it, so the page can soften the
 // wording instead of implying a video is waiting once they get access.
 function handleGetVideo(payload) {
+  // Several parts: whoever may watch gets every part's URL; everyone else only the titles (a table of contents).
+  function withParts(out, open) {
+    if (rec && rec.parts) out.parts = rec.parts.map(function (p) { return open ? { title: p.title, embed_url: p.embed_url } : { title: p.title }; });
+    return out;
+  }
   var key = _videoKey(payload.lesson, payload.slot);
   var rec = _lookupVideo(key.lesson, key.slot);
   var locked = (rec && rec.locked) || _isLessonLocked(key.lesson);
   if (!rec && !locked) return { ok: true, found: false };
-  if (!locked) return { ok: true, found: true, locked: false, embed_url: rec.embed_url };
+  if (!locked) return withParts({ ok: true, found: true, locked: false, embed_url: rec.embed_url }, true);
 
   var who = _sessionState(payload);
   if (who === "admin") {
-    if (rec) return { ok: true, found: true, locked: true, embed_url: rec.embed_url };
+    if (rec) return withParts({ ok: true, found: true, locked: true, embed_url: rec.embed_url }, true);
     return { ok: true, found: false };   // admin already knows it's locked, from the dashboard
   }
   var info = _payInfo();
@@ -2541,7 +2618,7 @@ function handleGetVideo(payload) {
     var ss = _ss();
     var acc = _accessState(ss, payload.student_id, key.lesson);
     if (acc.active) {
-      if (rec) return { ok: true, found: true, locked: true, embed_url: rec.embed_url };
+      if (rec) return withParts({ ok: true, found: true, locked: true, embed_url: rec.embed_url }, true);
       return { ok: true, found: true, locked: true, no_video: true };
     }
     var out = { ok: true, found: true, locked: true, need: "payment" };
@@ -2550,13 +2627,13 @@ function handleGetVideo(payload) {
     if (req) out.request = req;                    // "pending" (waiting for you) or "rejected"
     if (acc.expired) out.expired = acc.expired;    // their access ended on this date
     if (info) out.pay_info = info;
-    return out;
+    return withParts(out, false);
   }
   var login = { ok: true, found: true, locked: true, need: "login" };
   if (who === "stale") login.session_replaced = true;   // the page says "signed in on another device"
   if (!rec) login.no_video = true;
   if (info) login.pay_info = info;
-  return login;
+  return withParts(login, false);
 }
 
 // The public "how to pay" text shown in the lock box (Script Property PAY_INSTRUCTIONS).
@@ -2586,8 +2663,10 @@ function handleAdminSetVideo(payload) {
     var sheet = ss.getSheetByName("Videos");
     var found = sheet ? _findVideoRow(sheet, key.lesson, key.slot) : null;
     var now = _fmt(new Date(), TZ, true);
+    var more = sheet && key.slot === "lesson" ? _videoPartRows(sheet, key.lesson).filter(function (p) { return p.n > 1; }) : [];
 
     if (embed === "") {                                   // clear the slot
+      if (more.length) throw new Error("This lesson's video has several parts. Edit its list of parts instead of clearing it.");
       if (found) sheet.deleteRows(found.row, 1);
       return { ok: true, lesson: key.lesson, slot: key.slot, cleared: !!found };
     }
@@ -2595,6 +2674,7 @@ function handleAdminSetVideo(payload) {
       var c = found.cols;
       if (hasUrl) sheet.getRange(found.row, c.embed_url).setNumberFormat("@").setValue(embed);
       if (hasLocked) sheet.getRange(found.row, c.locked).setValue(wantLocked);
+      if (hasLocked) more.forEach(function (p) { sheet.getRange(p.row, c.locked).setValue(wantLocked); });   // one lock for all parts
       if (c.updated_at) sheet.getRange(found.row, c.updated_at).setNumberFormat("@").setValue(now);
       return { ok: true, lesson: key.lesson, slot: key.slot,
                embed_url: hasUrl ? embed : found.embed_url, locked: hasLocked ? wantLocked : found.locked };
@@ -2610,17 +2690,63 @@ function handleAdminSetVideo(payload) {
   return result;
 }
 
+// parts: [{video_url, title?}, ...] = the lesson's WHOLE list of parts, in order (1 to VIDEO_MAX_PARTS). Adding,
+// renaming, reordering and removing a part are all "send the new list". One part = an ordinary lesson video.
+// The lock is kept (locked if any part was); a lesson that had no video starts locked, like admin_set_video.
+function handleAdminSetVideoParts(payload) {
+  _requireAdminAny(payload);
+  var lesson = _videoKey(payload.lesson, "lesson").lesson;
+  var list = payload.parts;
+  if (!Array.isArray(list) || !list.length) throw new Error("Send at least one part.");
+  if (list.length > VIDEO_MAX_PARTS) throw new Error("A lesson can have at most " + VIDEO_MAX_PARTS + " parts.");
+  var seen = {};
+  var parts = list.map(function (p, i) {
+    var url = _normalizeEmbedUrl(p && p.video_url);
+    if (!url) throw new Error("Part " + (i + 1) + " has no video link.");
+    var id = _videoIdOf(url);
+    if (seen[id]) throw new Error("Part " + (i + 1) + " is the same video as part " + seen[id] + ".");
+    seen[id] = i + 1;
+    return { embed_url: url, title: String(p.title == null ? "" : p.title).replace(/\s+/g, " ").trim().slice(0, 80) };
+  });
+
+  var result = _withLock(function () {
+    var ss = _ss();
+    var sheet = _sheetByName(ss, "Videos", VIDEO_HEADERS);
+    _ensureColumns(sheet, VIDEO_HEADERS);
+    var c = _needCols(sheet, "Videos", VIDEO_HEADERS);
+    var have = _videoPartRows(sheet, lesson), rowOf = {};
+    have.forEach(function (p) { rowOf[p.n] = p.row; });
+    var locked = have.length ? have.some(function (p) { return p.locked; }) : true;
+    var now = _fmt(new Date(), TZ, true);
+    parts.forEach(function (p, i) {
+      var n = i + 1, slot = n === 1 ? "lesson" : "lesson-" + n;
+      if (!rowOf[n]) {
+        _appendByHeader(sheet, { lesson: lesson, slot: slot, embed_url: p.embed_url, locked: locked, updated_at: now });
+        rowOf[n] = sheet.getLastRow();
+      } else {
+        sheet.getRange(rowOf[n], c.embed_url).setNumberFormat("@").setValue(p.embed_url);
+        sheet.getRange(rowOf[n], c.locked).setValue(locked);
+        sheet.getRange(rowOf[n], c.updated_at).setNumberFormat("@").setValue(now);
+      }
+      sheet.getRange(rowOf[n], c.title).setNumberFormat("@").setValue(p.title);   // text, so a title starting with "=" is never a formula
+    });
+    have.filter(function (p) { return p.n > parts.length; }).map(function (p) { return p.row; })
+      .sort(function (a, b) { return b - a; }).forEach(function (r) { sheet.deleteRows(r, 1); });
+    return { ok: true, lesson: lesson, locked: locked, parts: parts };
+  });
+  CacheService.getScriptCache().remove(_videoCacheKey(lesson, "lesson"));
+  return result;
+}
+
+// What identifies a video: YouTube's 11-character id, or the embed URL itself (Vimeo).
+function _videoIdOf(embed) {
+  var m = /youtube(?:-nocookie)?\.com\/embed\/([A-Za-z0-9_-]{11})/.exec(String(embed || ""));
+  return m ? m[1] : String(embed || "").split("?")[0];
+}
+
 function handleAdminListVideos(payload) {
   _requireAdminAny(payload);
-  var sheet = _ss().getSheetByName("Videos");
-  var rows = sheet && sheet.getLastRow() >= 2 ? _sheetValuesAsObjects(sheet) : [];
-  return {
-    ok: true,
-    videos: rows.map(function (r) {
-      return { lesson: String(r.lesson || ""), slot: String(r.slot || ""), embed_url: String(r.embed_url || ""),
-               locked: _isLockedCell(r.locked), updated_at: String(r.updated_at || "") };
-    }),
-  };
+  return { ok: true, videos: _videoRowsForApi(_ss().getSheetByName("Videos")) };
 }
 
 // -- Access: entitlements, "I paid" requests, approvals ------------------------
@@ -3637,10 +3763,7 @@ function handleAdminAccessOverview(payload) {
     .sort(function (a, b) { return (a.name || a.phone).toLowerCase() < (b.name || b.phone).toLowerCase() ? -1 : 1; });
 
   var vSheet = ss.getSheetByName("Videos");
-  var videos = (vSheet && vSheet.getLastRow() >= 2 ? _sheetValuesAsObjects(vSheet) : []).map(function (r) {
-    return { lesson: String(r.lesson || ""), slot: String(r.slot || ""), embed_url: String(r.embed_url || ""),
-             locked: _isLockedCell(r.locked), updated_at: String(r.updated_at || "") };
-  });
+  var videos = _videoRowsForApi(vSheet);
 
   var qSheet = ss.getSheetByName("Quizzes");
   var quizzes = (qSheet && qSheet.getLastRow() >= 2 ? _sheetValuesAsObjects(qSheet) : []).map(function (r) {
@@ -3758,7 +3881,8 @@ function handleAdminAccessOverview(payload) {
 // FACTS; every verdict ("hasn't watched", "homework missing"...) is decided in the page's
 // followup-logic.js so the rules can change without redeploying this file.
 var ATTENDANCE_HEADERS = ["lesson", "phone", "mode", "marked_at"];
-var WATCH_HEADERS = ["phone", "lesson", "pct", "duration_s", "first_at", "updated_at"];
+// parts (lessons in several parts only): {"<video id>": [pct, duration_s]}; pct is then the whole lesson, weighted by length.
+var WATCH_HEADERS = ["phone", "lesson", "pct", "duration_s", "first_at", "updated_at", "parts"];
 var GROUPSETTINGS_HEADERS = ["group_key", "group", "weekday", "time", "current_lesson", "review_lessons", "note",
                              "parents_contacted", "watch_deadline_override", "hw_deadline_override", "updated_at",
                              "hw_lessons", "quiz_lessons"];   // Oct 22: homework and quiz lessons chosen separately; blank cell = follow review_lessons
@@ -4466,6 +4590,20 @@ function handleAdminFollowupSaveTemplates(payload) {
   });
 }
 
+// The whole lesson's {pct, dur} from its parts' [pct, duration]. A part never opened has no known length yet,
+// so it counts as an average one: finishing part 1 of 2 is 50 %, never "watched".
+function _combineParts(ids, seen) {
+  var known = 0, sum = 0;
+  ids.forEach(function (id) { if (seen[id] && seen[id][1] > 0) { known++; sum += seen[id][1]; } });
+  var avg = known ? sum / known : 1, done = 0, total = 0;
+  ids.forEach(function (id) {
+    var len = seen[id] && seen[id][1] > 0 ? seen[id][1] : avg;
+    total += len;
+    done += len * (seen[id] ? seen[id][0] : 0) / 100;
+  });
+  return { pct: Math.round(done / total * 1000) / 10, dur: Math.round(sum) };
+}
+
 // ---- record_watch (a STUDENT's session, not an admin's) ---------------------------------------
 // The player reports how much of the lesson video has really been watched. Keeps the highest
 // value ever reported; ignores admins, locked videos, nonsense, and anything more often than
@@ -4483,12 +4621,20 @@ function handleRecordWatch(payload) {
 
   var key = _phoneKey(payload.student_id);
   var cache = CacheService.getScriptCache();
-  var tk = "wpt:" + _md5(key + "|" + lesson);
-  if (cache.get(tk) !== null) return { ok: true, ignored: true };
-
   var ss = _ss();
   var rec = _lookupVideo(lesson, "lesson");
   if (!rec) return { ok: true, ignored: true };                                   // no video here to watch
+  // Several parts: which one is this? (No "video" = a page loaded before parts existed: part 1.) Vimeo parts are
+  // never tracked, so they are left out of the total.
+  var ids = (rec.parts || []).map(function (p) { return _videoIdOf(p.embed_url); }).filter(function (id) { return id.length === 11; });
+  var part = "";
+  if (ids.length) {
+    part = payload.video ? String(payload.video) : ids[0];
+    if (ids.indexOf(part) === -1) return { ok: true, ignored: true };             // the list changed since the page loaded
+  }
+  var tk = "wpt:" + _md5(key + "|" + lesson + (part ? "|" + part : ""));
+  if (cache.get(tk) !== null) return { ok: true, ignored: true };
+
   if ((rec.locked || _isLessonLocked(lesson)) && !_accessState(ss, payload.student_id, lesson).active) {
     return { ok: true, ignored: true };
   }
@@ -4514,8 +4660,23 @@ function handleRecordWatch(payload) {
         if (_phoneKey(phones[i][0]) === key && String(lessons[i][0]).trim().toLowerCase() === lesson) { row = i + 2; break; }
       }
     }
+    if (part) {
+      var seen = {}, before = null;
+      if (row) {
+        before = parseFloat(sheet.getRange(row, c.pct).getValues()[0][0]);
+        try { seen = JSON.parse(String(sheet.getRange(row, c.parts).getValues()[0][0] || "{}")) || {}; } catch (e) { seen = {}; }
+        // Watched while the lesson was still one video: that progress belongs to part 1.
+        if (!Object.keys(seen).length && isFinite(before)) seen[ids[0]] = [before, parseFloat(sheet.getRange(row, c.duration_s).getValues()[0][0]) || 0];
+      }
+      var kept = {};
+      ids.forEach(function (id) { if (Array.isArray(seen[id])) kept[id] = [Number(seen[id][0]) || 0, Number(seen[id][1]) || 0]; });
+      kept[part] = [Math.max(kept[part] ? kept[part][0] : 0, pct), dur || (kept[part] ? kept[part][1] : 0)];
+      var whole = _combineParts(ids, kept);
+      pct = whole.pct; dur = whole.dur;
+      if (row) sheet.getRange(row, c.parts).setNumberFormat("@").setValue(JSON.stringify(kept));
+    }
     if (!row) {
-      row = _appendByHeader(sheet, { phone: _canonicalPhone(payload.student_id) || _normalizePhone(payload.student_id), lesson: lesson,
+      row = _appendByHeader(sheet, { parts: part ? JSON.stringify(kept) : "", phone: _canonicalPhone(payload.student_id) || _normalizePhone(payload.student_id), lesson: lesson,
                                      pct: pct, duration_s: dur || "", first_at: now, updated_at: now });
       cache.put(rk, String(row), 21600);
       return { ok: true, pct: pct };
@@ -8927,6 +9088,7 @@ var P4_ACTIONS = (function () {
   add("get_attachments", { rule: "PUB", needs: [] });
   // Videos
   add("admin_set_video", { rule: "LW", needs: ["LW"], L: ["lesson"], tok: true, ses: true });
+  add("admin_set_video_parts", { rule: "LW", needs: ["LW"], L: ["lesson"], tok: true, ses: true });
   add("admin_list_videos", { rule: "LF", needs: [], tok: true, ses: true, filter: "p4f_admin_list_videos" });
   // Quiz content and written models
   add("admin_set_quiz_content admin_get_quiz_content admin_set_written_models", { rule: "LW", needs: ["LW"], L: ["lesson"], tok: true, ses: true });

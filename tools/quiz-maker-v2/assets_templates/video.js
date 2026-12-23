@@ -344,6 +344,18 @@
     if (document.getElementById("vp-style")) return;
     var css =
       ".media-slot{position:relative}" +
+      ".vp-parts{list-style:none;margin:0 0 14px;padding:0;display:flex;flex-direction:column;gap:8px;font:500 15px/1.4 var(--sans,system-ui,sans-serif)}" +
+      ".vp-part{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;box-sizing:border-box;padding:9px 14px;text-align:start;" +
+      "border:1px solid var(--line,#d6e1ef);border-radius:12px;background:var(--panel,#fff);color:var(--ink,#10233f);font:inherit}" +
+      "button.vp-part{cursor:pointer}" +
+      "button.vp-part:hover{border-color:var(--accent,#2f6fed)}" +
+      "button.vp-part:focus-visible{outline:2px solid var(--accent,#2f6fed);outline-offset:2px}" +
+      ".vp-part.is-on{border-color:var(--accent,#2f6fed);background:var(--accent-soft,rgba(47,111,237,.12));font-weight:700}" +
+      ".vp-part-n{flex:0 0 auto;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;" +
+      "font-size:13px;font-weight:700;background:var(--panel-soft,#eef4fb);color:var(--ink,#10233f)}" +
+      ".vp-part.is-done .vp-part-n{background:var(--status-pass,#1f9d61);color:#fff}" +
+      ".vp-part-t{flex:1;min-width:0;overflow-wrap:anywhere}" +
+      ".vp-part-s{flex:0 0 auto;font-size:13px;font-weight:500;color:var(--ink-dim,#63738a)}" +
       ".media-slot.vp-panel{display:flex;align-items:center;justify-content:center;aspect-ratio:auto;min-height:220px;padding:8px;overflow:visible;text-align:center;" +
       "font-family:var(--sans,system-ui,sans-serif);font-size:14px;color:var(--ink,#10233f);border-style:solid;border-color:var(--line,#d6e1ef);" +
       "background:linear-gradient(180deg,var(--panel,#fff),var(--panel-soft,#eef4fb))}" +
@@ -579,6 +591,7 @@
     function checkWatched(p) {
       if (reached || p < WT_WATCHED_PCT) return;
       reached = true;
+      save(); // the parts list reads the saved coverage in watched()
       try { if (cfg.watched) cfg.watched(); } catch (e) {}
     }
     // Send only when pct grew by >= 1 since the last report. `urgent` = page is going away.
@@ -635,20 +648,34 @@
     } catch (e) {}
   }
 
+  // -- a lesson in several parts --
+  function partKey(session, info, id) { return "vp-cov:" + session.student_id + ":" + info.lesson + ":" + id; }
+  // Has this browser really played 80 % of that part? (Reads what makeWatchTracker saved.)
+  function partWatched(session, info, id) {
+    if (!session || !id) return false;
+    try {
+      var c = JSON.parse(window.localStorage.getItem(partKey(session, info, id)) || "null");
+      if (!c || !(c.d > 0) || typeof c.b !== "string") return false;
+      return c.b.split("1").length - 1 >= Math.ceil(c.d / WT_BUCKET_S) * WT_WATCHED_PCT / 100;
+    } catch (e) { return false; }
+  }
+
   // Wires a tracker to one lesson-slot player; null for admins, signed-out viewers and other slots.
-  function startWatchTracking(info, session) {
+  // part = {id, watched()} when the lesson has several parts: its own coverage, reported with its video id.
+  function startWatchTracking(info, session, part) {
     if (!info || info.kind !== "lesson" || !session || !session.student_id || !session.session_token || session.is_admin) return null;
     if (!DRIVE_ENDPOINT || DRIVE_ENDPOINT.indexOf("{{") === 0) return null;
     var store = null;
     try { store = window.localStorage; } catch (e) {}
     var tracker = makeWatchTracker({
-      key: "vp-cov:" + session.student_id + ":" + info.lesson,
+      key: part ? partKey(session, info, part.id) : "vp-cov:" + session.student_id + ":" + info.lesson,
       now: function () { return Date.now(); },
       storage: store,
-      watched: markLessonWatched,
+      watched: part ? part.watched : markLessonWatched,
       send: function (p, d, urgent) {
         var payload = { action: "record_watch", lesson: info.lesson, pct: p, duration_s: d,
                         student_id: session.student_id, session_token: session.session_token };
+        if (part) payload.video = part.id;
         if (urgent) {
           try {
             fetch(DRIVE_ENDPOINT, { method: "POST", keepalive: true, headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -666,8 +693,9 @@
     return tracker;
   }
 
-  function attachControls(slot, frame, info, session) {
-    var tracker = startWatchTracking(info, session);
+  function attachControls(slot, frame, info, session, part) {
+    var tracker = startWatchTracking(info, session, part);
+    slot._vpTracker = tracker;
     var playing = false, dur = 0, seeking = false, rateApplied = false;
     function cmd(func, args) {
       try { frame.contentWindow.postMessage(JSON.stringify({ event: "command", func: func, args: args || [] }), "*"); } catch (e) {}
@@ -820,8 +848,11 @@
     var seq = 0; // only the newest answer is drawn
     var lastCheck = 0;
     var rule = null;
+    var partsBox = null; // the list above the player, only for a lesson in several parts
+    var current = 0;     // which part is showing
 
     function clear() {
+      if (slot._vpTracker) { slot._vpTracker.flush(true); slot._vpTracker = null; } // leaving a part: report what was watched
       if (slot._vpWm) { slot._vpWm(); slot._vpWm = null; }
       if (rule) {
         rule.stop();
@@ -839,7 +870,58 @@
       return (h1 && h1.textContent.trim()) || "Lesson video";
     }
 
-    function showVideo(data, session) {
+    // The list of parts. open = this viewer may watch: the parts are buttons; otherwise it is a table of contents.
+    function drawParts(data, session, open) {
+      var focused = !!partsBox && partsBox.contains(document.activeElement); // a redraw must not drop the keyboard focus
+      if (partsBox) { partsBox.remove(); partsBox = null; }
+      var parts = data.parts;
+      if (!parts || parts.length < 2 || !slot.parentNode) { current = 0; return; }
+      if (current >= parts.length) current = 0;
+      partsBox = el("ol", { class: "vp-parts", "aria-label": "Lesson parts" });
+      parts.forEach(function (p, i) {
+        var on = open && i === current;
+        var done = open && partWatched(session, info, ytId(p.embed_url));
+        var kids = [
+          el("span", { class: "vp-part-n", "aria-hidden": "true" }, [done ? "\u2713" : String(i + 1)]),
+          el("span", { class: "vp-part-t", dir: "auto" }, [p.title || "Part " + (i + 1)]),
+        ];
+        if (done || on) kids.push(el("span", { class: "vp-part-s" }, [on ? "Now showing" : "Watched"]));
+        var row = el(open ? "button" : "div", { class: "vp-part" + (on ? " is-on" : "") + (done ? " is-done" : "") }, kids);
+        if (open) {
+          row.type = "button";
+          if (on) row.setAttribute("aria-current", "true");
+          row.addEventListener("click", function () {
+            if (i === current) return;
+            current = i;
+            showVideo(data, session, true);
+          });
+        }
+        partsBox.appendChild(el("li", {}, [row]));
+      });
+      slot.parentNode.insertBefore(partsBox, slot);
+      var now = focused && partsBox.querySelector(".is-on");
+      if (now) now.focus({ preventScroll: true });
+    }
+
+    // What the tracker needs to know about the part being shown (null = an ordinary, single video).
+    function partInfo(data, session, id) {
+      if (!data.parts || data.parts.length < 2 || !id) return null;
+      return { id: id, watched: function () {
+        // Called when this part passes 80 %, possibly while its player is still being set up.
+        setTimeout(function () {
+          if (slot._vpTracker) drawParts(data, session, true);
+          var all = data.parts.every(function (p) { var v = ytId(p.embed_url); return !v || partWatched(session, info, v); });
+          if (all) markLessonWatched();
+        }, 0);
+      } };
+    }
+
+    function showVideo(lesson, session, playNow) {
+      var data = lesson;
+      if (lesson.parts && lesson.parts.length > 1) {
+        if (current >= lesson.parts.length) current = 0;
+        data = { embed_url: lesson.parts[current].embed_url, locked: lesson.locked, title: lesson.parts[current].title || "Part " + (current + 1) };
+      }
       if (!EMBED_OK.test(data.embed_url)) {
         showProblem("This video can't be shown right now. Please let your teacher know.");
         return;
@@ -860,14 +942,14 @@
         slot.classList.add("vp-yt");
         var frame = el("iframe", {
           src: src + (isYT ? "&autoplay=1" + (touch ? "&mute=1" : "") : ""),
-          title: titleText(),
+          title: titleText() + (data.title ? " \u2013 " + data.title : ""),
           allow: "autoplay; encrypted-media; picture-in-picture",
           referrerpolicy: "strict-origin-when-cross-origin",
         });
         slot.appendChild(frame);
-        if (isYT) attachControls(slot, frame, info, session);
+        if (isYT) attachControls(slot, frame, info, session, partInfo(lesson, session, vid));
       }
-      if (isYT && vid) {
+      if (isYT && vid && !playNow) { // playNow: the visitor just pressed this part, so no second press
         // Our own thumbnail + play button \u2014 nothing YouTube-branded shows
         // until the visitor actually presses play.
         var poster = el("button", {
@@ -889,6 +971,7 @@
         slot.appendChild(el("div", { class: "vp-badge" }, ["Admin preview \u00B7 locked for students"]));
       }
       rule = applyFinishRule(slot, info.kind);
+      drawParts(lesson, session, true); // after clear(), which saved the part being left
     }
 
     function panel(build) {
@@ -1093,6 +1176,7 @@
     }
 
     function render(data, session) {
+      drawParts(data, session, false); // showVideo redraws it as buttons
       if (!data.found) {
         // No video for this slot. The page's baked-in dev placeholder is redrawn as a
         // proper "coming soon" panel; anything else the page put there is restored as-is.

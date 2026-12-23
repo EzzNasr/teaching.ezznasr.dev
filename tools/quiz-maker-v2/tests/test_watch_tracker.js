@@ -115,8 +115,8 @@ for (const [label, rel] of [['template', 'tools/quiz-maker-v2/assets_templates/v
   const src = fs.readFileSync(file, 'utf8');
   t(label + ': only lesson-slot, signed-in, non-admin viewers are tracked', /info\.kind !== "lesson"/.test(src) && /session\.is_admin\) return null/.test(src));
   t(label + ': attendance data goes to record_watch with keepalive on page exit', /action: "record_watch"/.test(src) && /keepalive: true/.test(src) && /pagehide/.test(src) && /visibilitychange/.test(src));
-  t(label + ': attachControls receives the slot info and session', /attachControls\(slot, frame, info, session\)/.test(src));
-  t(label + ': the watched line is 80 % and marks the lesson for the grade page', /WT_WATCHED_PCT = 80;/.test(src) && /watched: markLessonWatched/.test(src) && /"handasa:watched"/.test(src));
+  t(label + ': attachControls receives the slot info and session', /attachControls\(slot, frame, info, session, partInfo\(/.test(src));
+  t(label + ': the watched line is 80 % and marks the lesson for the grade page', /WT_WATCHED_PCT = 80;/.test(src) && /watched: part \? part\.watched : markLessonWatched/.test(src) && /"handasa:watched"/.test(src));
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

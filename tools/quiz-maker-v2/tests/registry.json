@@ -2302,6 +2302,38 @@
         "node",
         "tests/test_question_marks.js"
       ]
+    },
+    {
+      "id": "R-VPARTS-1",
+      "title": "a lesson in several parts, backend: admin_set_video_parts, one lock and access for all parts, titles only while locked, progress per part weighted by length",
+      "status": "active",
+      "owner": "video-parts",
+      "cmd": [
+        "node",
+        "tests/test_video_parts.js",
+        "apps_script/Code.gs"
+      ]
+    },
+    {
+      "id": "R-VPARTS-2",
+      "title": "a lesson in several parts, in a browser: the list above the player, switching, ticks, per-part reports; the parts editor on my-lessons.html",
+      "status": "active",
+      "owner": "video-parts",
+      "cmd": [
+        "python",
+        "tests/e2e_video_parts.py"
+      ],
+      "needs": "playwright"
+    },
+    {
+      "id": "R-VPARTS-3",
+      "title": "Quiz Maker Parts window: load, add, move, remove, save; a failed read can never wipe the parts",
+      "status": "active",
+      "owner": "video-parts",
+      "cmd": [
+        "python",
+        "tests/test_video_parts_dialog.py"
+      ]
     }
   ]
 }

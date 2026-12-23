@@ -219,6 +219,7 @@ var P4_ACTIONS = (function () {
   add("delete_attachment", { rule: "LW", needs: ["LW"], res: "attachment", tok: true });
   // Videos
   add("admin_set_video", { rule: "LW", needs: ["LW"], L: ["lesson"], tok: true, ses: true });
+  add("admin_set_video_parts", { rule: "LW", needs: ["LW"], L: ["lesson"], tok: true, ses: true });
   add("admin_list_videos", { rule: "LF", needs: [], tok: true, ses: true, filter: "p4f_admin_list_videos" });
   // Quiz content and written models
   add("admin_set_quiz_content admin_get_quiz_content admin_set_written_models", { rule: "LW", needs: ["LW"], L: ["lesson"], tok: true });
