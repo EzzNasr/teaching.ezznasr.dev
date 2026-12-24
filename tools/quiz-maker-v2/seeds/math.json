@@ -1,0 +1,59 @@
+{
+  "_readme": "Mr. Sherif's Math lessons for Prep 3 (owner's request 2026-12-24). Placeholder titles until his list comes: 4 units, 3 numbered lessons and an exam each (only the exams have a quiz; no assignments), the shape of the Science Prep 3 seed. When the list comes: change the titles here, then run python tools/quiz-maker-v2/seed_lessons.py tools/quiz-maker-v2/seeds/math.json --rewrite preparatory/grade-3-preparatory (videos, questions and files are keyed by the folder and stay).",
+  "subject": "math",
+  "subject_title": "Math",
+  "groups": [
+    {
+      "group": "preparatory/grade-3-preparatory",
+      "title_format": "Unit {chapter} | {title}",
+      "quiz": false,
+      "assignment": false,
+      "chapters": [
+        {
+          "lessons": [
+            "Lesson 1",
+            "Lesson 2",
+            "Lesson 3",
+            {
+              "title": "Exam",
+              "quiz": true
+            }
+          ]
+        },
+        {
+          "lessons": [
+            "Lesson 1",
+            "Lesson 2",
+            "Lesson 3",
+            {
+              "title": "Exam",
+              "quiz": true
+            }
+          ]
+        },
+        {
+          "lessons": [
+            "Lesson 1",
+            "Lesson 2",
+            "Lesson 3",
+            {
+              "title": "Exam",
+              "quiz": true
+            }
+          ]
+        },
+        {
+          "lessons": [
+            "Lesson 1",
+            "Lesson 2",
+            "Lesson 3",
+            {
+              "title": "Exam",
+              "quiz": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

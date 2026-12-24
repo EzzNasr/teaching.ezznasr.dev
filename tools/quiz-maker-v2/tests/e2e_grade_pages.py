@@ -41,6 +41,7 @@ PAGES = [
     ("programming/baccalaureate/grade-2-secondary/", "programming", "Senior 2"),
     ("science/preparatory/grade-3-preparatory/", "science", "Prep 3"),
     ("science/secondary/grade-1-secondary/", "science", "Senior 1"),
+    ("math/preparatory/grade-3-preparatory/", "math", "Prep 3"),
 ]
 CARD_RE = re.compile(r'<a class="lesson" href="\./([^/"]+)/">')
 teachers_js = open(os.path.join(REPO, "assets", "teachers.js"), encoding="utf-8").read()
@@ -126,7 +127,10 @@ with sync_playwright() as p:
                     check(tag + ": chapter bars count watched lessons only", "Watched 1 of" in info["bars"] and "Opened" not in info["bars"], info["bars"])
                     check(tag + ": hero totals say 1 watched" + (" and 1 opened" if second else ""),
                           ("1/%d" % len(slugs)) in info["stats"] and ((not second) or "1 فتحتها" in info["stats"]), info["stats"])
-                check(tag + ": the subscription banner is there, before the lessons", info["sub"] and info["subjs"] and info["subFirst"], (info["sub"], info["subjs"]))
+                if subject == "math":   # no Math packages on the backend yet: the banner would only say "Unknown grade."
+                    check(tag + ": no subscription banner", not info["sub"] and not info["subjs"], (info["sub"], info["subjs"]))
+                else:
+                    check(tag + ": the subscription banner is there, before the lessons", info["sub"] and info["subjs"] and info["subFirst"], (info["sub"], info["subjs"]))
                 check(tag + ": RTL page, Arabic heading RTL, Arabic teacher name marked", info["dir"] == "rtl" and info["arDir"] == "rtl" and info["nameAr"])
                 check(tag + ": no sideways scroll", info["sw"] <= info["vw"], (info["sw"], info["vw"]))
                 check(tag + ": light on old phones (no header blur, nothing animates for ever)", info["blur"] in ("none", "") and info["infinite"] == 0, (info["blur"], info["infinite"]))

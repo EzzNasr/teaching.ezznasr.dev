@@ -75,6 +75,11 @@
       "phrase": "Math lesson",
       "level": "High school"
     },
+    "math/preparatory/grade-3-preparatory": {
+      "phrase": "Math lesson for Grade 3 Preparatory",
+      "label_ar": "Math",
+      "level": "Grade 3 Preparatory"
+    },
     "science/preparatory/grade-3-preparatory": {
       "phrase": "Science lesson for Grade 3 Preparatory",
       "label_ar": "Science",
@@ -122,8 +127,13 @@
     },
     "/math/": {
       "title": "Math Lessons and Practice | {site_name}",
-      "description": "Math lessons and practice: probability, differential equations and focused problem sets, with quizzes and assignments.",
+      "description": "Math lessons for 3rd preparatory students, with video explanations, solved problems and an exam after every unit.",
       "crumb": "Math"
+    },
+    "/math/preparatory/grade-3-preparatory/": {
+      "title": "Prep 3 Math | {site_name}",
+      "description": "دروس Math لـ Prep 3 (الصف الثالث الإعدادي) مع فيديوهات شرح واختبارات تفاعلية بعد كل وحدة.",
+      "crumb": "Prep 3"
     },
     "/science/": {
       "title": "Science & Integrated Science Lessons | {site_name}",

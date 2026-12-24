@@ -976,6 +976,7 @@ TRACK_CLASS_BY_GROUP = {
     ("programming", "baccalaureate/grade-1-secondary"): "track-one",   # orange
     ("programming", "baccalaureate/grade-2-secondary"): "track-two",   # blue (= default)
     ("science", "preparatory/grade-3-preparatory"): "track-one",      # Science, 3rd Prep
+    ("math", "preparatory/grade-3-preparatory"): "track-one",         # Math, 3rd Prep
     ("science", "secondary/grade-1-secondary"): "track-two",          # Integrated Science, 1st Secondary
 }
 

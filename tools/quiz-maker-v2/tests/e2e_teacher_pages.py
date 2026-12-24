@@ -36,7 +36,7 @@ base = "http://127.0.0.1:%d" % srv.server_address[1]
 
 SUBJECTS = {
     "programming": {"cards": "#baccalaureate .track-card", "hrefs": ["./baccalaureate/grade-1-secondary/", "./baccalaureate/grade-2-secondary/"]},
-    "math": {"cards": "#lessons .lesson-card", "hrefs": []},
+    "math": {"cards": "#lessons .lesson-card", "hrefs": ["./preparatory/grade-3-preparatory/"]},
     "science": {"cards": "#grades .track-card", "hrefs": ["./preparatory/grade-3-preparatory/", "./secondary/grade-1-secondary/"]},
     "english": {"cards": "#lessons .lesson-card", "hrefs": ["/english/ace-the-interview/"]},
 }
