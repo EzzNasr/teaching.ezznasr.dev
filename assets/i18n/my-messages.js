@@ -35,6 +35,7 @@ window.I18n && window.I18n.add([
   ["الامتحان ده مقفول: القايمة فيها بس اللي مفتوح ليهم.", "This exam is locked: the list has only those it is open for."],
   ["الدرس ده مفتوح للكل. اللي بيدخلوه من غير ما يتفعّل ليهم مش في القايمة.", "This lesson is open to everyone. Students who use it without being given access are not on the list."],
   ["عندهم الدرس بس سنتهم مش متسجلة، فمش في القايمة: {n}", "Have the lesson but no grade on record, so not on the list: {n}"],
+  ["حلّوا امتحان اسمه موجود في سنتين ومش واضح أنهي واحد، فمش في القايمة: {n}", "Solved an exam whose name exists in two grades and it isn't clear which one, so not on the list: {n}"],
   ["عندهم الدرس بس متسجلين في سنة تانية، فمش في القايمة: {n}", "Have the lesson but are registered in another grade, so not on the list: {n}"],
   ["مفيش رقم: {0}", "No number: {0}"],
   ["ولي الأمر والطالب", "parent and student"],

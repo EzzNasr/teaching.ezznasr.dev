@@ -1885,6 +1885,16 @@
       ]
     },
     {
+      "id": "R-WA-B2-4",
+      "title": "WhatsApp marks and reminders: two grades' exams with the same folder name are told apart when reading (centre row's own path, student's year, exam title); unclear results are left out and counted, never sent; earlier texted records still count; saved results unchanged",
+      "status": "active",
+      "owner": "integration",
+      "cmd": [
+        "node",
+        "tests/test_fu2_same_folder_name.js"
+      ]
+    },
+    {
       "id": "R-WA-B2-3",
       "title": "dashboard/my-messages.html (?mock=1) in a browser: marks and hasn't-solved-it modes, exam and message kept when switching, rule and message count shown, already texted unticked, test send by default, older server refused; 390 and 1280 px, light and dark, Arabic and English, no sideways scroll",
       "status": "active",

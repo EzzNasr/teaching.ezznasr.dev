@@ -19,7 +19,7 @@
 //
 // Actions (routed by FollowupRouter.gs, admin_fu2_* prefix):
 //   admin_fu2_tq_quizzes  {}                                        -> {quizzes:[{id,title,subject,lesson,takers,last_date}], wa:{mode,ready}}
-//   admin_fu2_tq_marks    {quiz}                                    -> {quiz, rows:[{student_key,name,mark,out_of,percent,date,has_parent,has_phone}]}
+//   admin_fu2_tq_marks    {quiz}                                    -> {quiz, rows:[{student_key,name,mark,out_of,percent,date,has_parent,has_phone}], left_out:{unclear}}
 //   admin_fu2_tq_queue    {quiz, template, audience, send_to, students?, dry_run?}
 //                         audience "parents" (default, the parent phone on record) | "students" | "both" (two rows);
 //                         send_to "test" (default) | "parents"
@@ -28,7 +28,7 @@
 //
 // "Hasn't solved it yet" (Dec 2026): the same four actions with kind:"unsolved" (default "marks"); every answer carries kind.
 //   quizzes -> every quiz on the server (QuizContent), also one nobody has solved; its id is the full lesson path.
-//   marks   -> {quiz:{.., link}, expected, left_out:{other_grade, no_year}, quiz_locked, lesson_open, rows:[{student_key, name, has_*, sent}]}
+//   marks   -> {quiz:{.., link}, expected, left_out:{other_grade, no_year, unclear}, quiz_locked, lesson_open, rows:[{student_key, name, has_*, sent}]}
 //   queue   -> event "quiz_unsolved"; template fields {name} {quiz} {link} {teacher}; a mark field refuses the request
 //   template-> its own saved message, apart from the marks one
 // WHO is on the list (fu2_tu_quizOf_): the caller's own current student (not staff, not archived / managerial / other), whose
@@ -93,6 +93,46 @@ function fu2_tq_wa_(raw) {
   return "";
 }
 
+// ---- which exam a result row belongs to ----
+// QuizResults keeps the subject and the bare folder name, and two grades can have the same one (science chapter-1-lesson-1 in
+// Prep 3 and in Senior 1). Decided when reading, saved rows are never changed: a centre row carries the full path in its
+// dedupe_key; else the student's year picks the grade, and an exam title only one of them has must agree with it (or
+// decides alone when the year does not say). Anything else is "unclear": never guessed, left out and counted.
+/** -> function(row {student_id, subject, lesson, quiz_title, dedupe_key}, year) -> {lesson: full path | "" , slug, unclear}; "" = no clash. */
+function fu2_tq_examOf_() {
+  var sh = _ss().getSheetByName("QuizContent"), cols = _readColumns(sh, ["lesson"], [], "QuizContent"), by = {}, rowOf = {}, titles = null;
+  for (var i = 0; i < cols.n; i++) {
+    var l = _canonKey(String(cols.col.lesson[i] == null ? "" : cols.col.lesson[i]).trim().toLowerCase());
+    if (l.indexOf("/") === -1 || rowOf.hasOwnProperty(l)) continue;
+    rowOf[l] = i;
+    var key = _firstSegment(l) + "|" + _lastSegment(l);
+    (by[key] = by[key] || []).push(l);
+  }
+  var norm = function (t) { return String(t == null ? "" : t).replace(/\s+/g, " ").trim().toLowerCase(); };
+  var titleOf = function (path) {
+    if (!titles) {   // the big column, read once and only when two exams really share a name
+      titles = {};
+      var json = _readColumns(sh, ["content_json"], [], "QuizContent").col.content_json || [];
+      Object.keys(by).forEach(function (k) { if (by[k].length > 1) by[k].forEach(function (p) { try { titles[p] = String(JSON.parse(String(json[rowOf[p]] || "")).title || "").trim(); } catch (e) { titles[p] = ""; } }); });
+    }
+    return titles[path];
+  };
+  var examOf = function (r, year) {
+    var l = _canonKey(String(r.lesson == null ? "" : r.lesson).trim().toLowerCase().replace(/^\/+|\/+$/g, ""));
+    var full = l.indexOf("/") !== -1, slug = _lastSegment(l), all = by[String(r.subject || "").trim().toLowerCase() + "|" + slug] || [];
+    if (all.length < 2) return { lesson: "", slug: slug, unclear: false };
+    if (full) return { lesson: l, slug: slug, unclear: false };
+    var centre = /^centre:[^|]*\|([^|]+)\|/.exec(String(r.dedupe_key || ""));
+    if (centre && all.indexOf(_canonKey(centre[1])) !== -1) return { lesson: _canonKey(centre[1]), slug: slug, unclear: false };
+    var y = all.filter(function (p) { return year && fu2_tu_yearOf_(p) === year; });
+    var ti = norm(r.quiz_title), t = ti ? all.filter(function (p) { return norm(titleOf(p)) === ti; }) : [];
+    var pick = y.length === 1 ? (t.length === 1 && t[0] !== y[0] ? "" : y[0]) : t.length === 1 && (!y.length || y.indexOf(t[0]) !== -1) ? t[0] : "";
+    return { lesson: pick, slug: slug, unclear: !pick };
+  };
+  examOf.titleOf = titleOf;
+  return examOf;
+}
+
 function fu2_tq_num_(v) { var n = typeof v === "number" ? v : parseFloat(String(v == null ? "" : v).trim()); return isFinite(n) ? n : null; }
 function fu2_tq_quizId_(r) { return String(r.subject || "").trim().toLowerCase() + "|" + String(r.lesson || "").trim(); }
 
@@ -110,19 +150,26 @@ function fu2_tq_students_(ctx) {
   return out;
 }
 
+/** `unclear` (optional) is filled with {"subject|folder" -> {phoneKey: true}}: results whose exam cannot be told (fu2_tq_examOf_). */
 /** The caller's quizzes from QuizResults: {id -> {id, subject, lesson, title, last_date, marks:{key -> {score,total,at}}}}. */
-function fu2_tq_quizMap_(ctx, studs) {
+function fu2_tq_quizMap_(ctx, studs, unclear) {
   var sh = _dataSs().getSheetByName("QuizResults"), out = {};
   if (!sh || sh.getLastRow() < 2) return out;
+  var examOf = fu2_tq_examOf_();
   _sheetValuesAsObjects(sh).forEach(function (r) {
     var k = _phoneKey(r.student_id);
     if (!k || !studs[k]) return;
     if (ctx.kind !== "owner" && !p4_rowOk_(ctx, { subject: r.subject, lesson: r.lesson }, ["subject", "lesson"])) return;
     var id = fu2_tq_quizId_(r);
     if (id.charAt(id.length - 1) === "|") return;
-    var q = out[id] || (out[id] = { id: id, subject: String(r.subject || "").trim().toLowerCase(), lesson: String(r.lesson || "").trim(), title: "", last_date: "", marks: {} });
+    var exam = examOf(r, studs[k].year), subj = String(r.subject || "").trim().toLowerCase();
+    if (exam.unclear) { if (unclear) { var uk = subj + "|" + exam.slug; (unclear[uk] = unclear[uk] || {})[k] = true; } return; }
+    if (exam.lesson) id = subj + "|" + exam.lesson;
+    // ref_lesson: the contact-log name stays the bare one it always was, so nobody already texted looks new
+    var q = out[id] || (out[id] = { id: id, subject: subj, lesson: exam.lesson || String(r.lesson || "").trim(), ref_lesson: String(r.lesson || "").trim(), title: "", last_date: "", marks: {} });
     var at = String(r.date || "") + " " + String(r.start_time || "");
-    if (String(r.quiz_title || "").trim()) q.title = String(r.quiz_title).trim();
+    if (exam.lesson) q.title = examOf.titleOf(exam.lesson) || q.title;   // a shared name: the exam's own title, not one row's
+    else if (String(r.quiz_title || "").trim()) q.title = String(r.quiz_title).trim();
     if (String(r.date || "") > q.last_date) q.last_date = String(r.date || "");
     var prev = q.marks[k];
     if (!prev || at >= prev.at) q.marks[k] = { score: fu2_tq_num_(r.score), total: fu2_tq_num_(r.total), at: at, date: String(r.date || "") };   // latest attempt
@@ -140,20 +187,22 @@ function fu2_tq_waInfo_(ctx) {
 function fu2_tq_quizzes_(payload) {
   var ctx = fu2_tq_ctx_(payload);
   if (fu2_tu_is_(payload)) return fu2_tu_quizzes_(ctx);
-  var studs = fu2_tq_students_(ctx), map = fu2_tq_quizMap_(ctx, studs);
+  var studs = fu2_tq_students_(ctx), unclear = {}, map = fu2_tq_quizMap_(ctx, studs, unclear), lost = {};
+  Object.keys(unclear).forEach(function (u) { Object.keys(unclear[u]).forEach(function (k) { lost[k] = true; }); });
   var list = Object.keys(map).map(function (id) {
     var q = map[id];
     return { id: id, title: q.title || q.lesson, subject: q.subject, lesson: q.lesson, takers: Object.keys(q.marks).length, last_date: q.last_date };
   }).sort(function (a, b) { return a.last_date < b.last_date ? 1 : a.last_date > b.last_date ? -1 : (a.title < b.title ? -1 : 1); });
   var tpl = fu2_tq_savedTemplate_(ctx);
-  return { ok: true, kind: "marks", quizzes: list, wa: fu2_tq_waInfo_(ctx), fields: FU2_TQ_FIELDS.slice(),
+  return { ok: true, kind: "marks", quizzes: list, unclear: Object.keys(lost).length, wa: fu2_tq_waInfo_(ctx), fields: FU2_TQ_FIELDS.slice(),
     template: tpl.template, is_default: tpl.is_default, default_template: FU2_TQ_DEFAULT_TEMPLATE };
 }
 
 function fu2_tq_quizOf_(ctx, payload) {
-  var studs = fu2_tq_students_(ctx), map = fu2_tq_quizMap_(ctx, studs), id = String(payload.quiz || "").trim();
+  var studs = fu2_tq_students_(ctx), unclear = {}, map = fu2_tq_quizMap_(ctx, studs, unclear), id = String(payload.quiz || "").trim();
   if (!id || !map.hasOwnProperty(id)) throw fu2_tq_deny_();   // not a quiz, or not the caller's
-  return { studs: studs, q: map[id] };
+  var q = map[id], un = unclear[q.subject + "|" + _lastSegment(q.lesson.toLowerCase())] || {};
+  return { studs: studs, q: q, unclear: Object.keys(un).filter(function (k) { return !q.marks.hasOwnProperty(k); }).length };
 }
 
 // ---- "hasn't solved it yet" ----
@@ -181,19 +230,28 @@ function fu2_tu_quizzes_(ctx) {
     template: tpl.template, is_default: tpl.is_default, default_template: FU2_TU_DEFAULT_TEMPLATE };
 }
 
-/** {phoneKey: true} of everyone with a result for this lesson (online or centre). Results carry the bare folder name + subject. */
-function fu2_tu_solvers_(q) {
-  var out = {}, slug = _lastSegment(q.lesson);
-  var cols = _readColumns(_dataSs().getSheetByName("QuizResults"), ["student_id", "lesson"], ["subject"], "QuizResults");
+/** {phoneKey: "yes" | "unclear"} for this lesson's results (online or centre); "unclear" = maybe the other grade's same-named exam. */
+function fu2_tu_solvers_(q, studs) {
+  var out = {}, slug = _lastSegment(q.lesson), examOf = fu2_tq_examOf_();
+  var cols = _readColumns(_dataSs().getSheetByName("QuizResults"), ["student_id", "lesson"], ["subject", "quiz_title", "dedupe_key"], "QuizResults");
   for (var i = 0; i < cols.n; i++) {
     var l = _canonKey(String(cols.col.lesson[i] == null ? "" : cols.col.lesson[i]).trim().toLowerCase().replace(/^\/+|\/+$/g, ""));
     if (l.indexOf("/") !== -1 ? l !== q.lesson : l !== slug) continue;
     var s = String(cols.col.subject[i] || "").trim().toLowerCase();
     if (s && s !== q.subject) continue;
     var k = _phoneKey(cols.col.student_id[i]);
-    if (k) out[k] = true;
+    if (!k || out[k] === "yes") continue;
+    var exam = examOf({ subject: q.subject, lesson: l, quiz_title: cols.col.quiz_title[i], dedupe_key: cols.col.dedupe_key[i] }, (studs[k] || {}).year);
+    if (exam.unclear) out[k] = "unclear";
+    else if (!exam.lesson || exam.lesson === q.lesson) out[k] = "yes";
   }
   return out;
+}
+/** Students.year of a lesson's grade folder, "" when the path has none. */
+function fu2_tu_yearOf_(lesson) {
+  var want = "";
+  lesson.split("/").forEach(function (seg) { if (FU2_TU_YEARS.hasOwnProperty(seg)) want = FU2_TU_YEARS[seg]; });
+  return want;
 }
 
 /** Who should have solved this quiz and hasn't: the rule at the top of this file. q.marks holds the students on the list. */
@@ -205,15 +263,15 @@ function fu2_tu_quizOf_(ctx, payload) {
   if (!q) throw fu2_tq_deny_();
   q.id = lesson; q.marks = {}; q.ref = "quiz-unsolved";
   var ss = _ss(), studs = fu2_tq_students_(ctx), today = _todayCairo(), locks = _lockIndex(ss), st = _lessonLockState(locks, lesson);
-  var ent = _entitlementIndex(ss), statuses = _paymentStatuses(ss), qa = _quizAccessIndex(ss), solved = fu2_tu_solvers_(q);
-  var want = "", left = { other_grade: 0, no_year: 0 }, expected = 0;
-  lesson.split("/").forEach(function (seg) { if (FU2_TU_YEARS.hasOwnProperty(seg)) want = FU2_TU_YEARS[seg]; });
+  var ent = _entitlementIndex(ss), statuses = _paymentStatuses(ss), qa = _quizAccessIndex(ss), solved = fu2_tu_solvers_(q, studs);
+  var want = fu2_tu_yearOf_(lesson), left = { other_grade: 0, no_year: 0, unclear: 0 }, expected = 0;
   Object.keys(studs).forEach(function (k) {
     var s = studs[k], own = !!(qa[k] && qa[k][lesson]);
     if (!s.current) return;
     if (st.quiz_locked && !own) return;                                               // they cannot open it
     if (!own && !_entitlementCovers(ent, statuses, k, lesson, ss, today)) return;     // no access to the lesson
     if (want && s.year !== want) { if (!solved[k]) left[s.year ? "other_grade" : "no_year"]++; return; }
+    if (solved[k] === "unclear") { left.unclear++; return; }
     expected++;
     if (!solved[k]) q.marks[k] = { score: null, total: null, date: "" };
   });
@@ -238,7 +296,7 @@ function fu2_tq_row_(k, s, m) {
 
 // The contact-log ref one quiz's message (marks, or q.ref = "quiz-unsolved") is queued with (one per audience), the same in queue and status.
 function fu2_tq_ref_(q, aud) {
-  var path = q.lesson.toLowerCase().indexOf(q.subject + "/") === 0 ? q.lesson : q.subject + "/" + q.lesson;
+  var l = q.ref_lesson || q.lesson, path = l.toLowerCase().indexOf(q.subject + "/") === 0 ? l : q.subject + "/" + l;
   return ((q.ref || "quiz-marks") + "-" + aud + ":" + path.toLowerCase()).slice(0, 200);   // the outbox keeps 200
 }
 // Who already got (or is about to get) this quiz's message of the same kind, per audience: "sent" (sent for real, or logged as contacted)
@@ -275,7 +333,7 @@ function fu2_tq_marks_(payload) {
   var x = fu2_tq_quizOf_(ctx, payload), q = x.q, sent = fu2_tq_sentState_(q);
   var rows = Object.keys(q.marks).map(function (k) { var row = fu2_tq_row_(k, x.studs[k], q.marks[k]); row.sent = sent[k] || {}; return row; })
     .sort(function (a, b) { return a.name < b.name ? -1 : a.name > b.name ? 1 : 0; });
-  return { ok: true, kind: "marks", quiz: { id: q.id, title: q.title || q.lesson, subject: q.subject, lesson: q.lesson }, rows: rows, wa: fu2_tq_waInfo_(ctx) };
+  return { ok: true, kind: "marks", quiz: { id: q.id, title: q.title || q.lesson, subject: q.subject, lesson: q.lesson }, rows: rows, left_out: { unclear: x.unclear }, wa: fu2_tq_waInfo_(ctx) };
 }
 
 /** The fields of this kind of message (FU2_TQ_FIELDS unless given); unknown {words} stay as typed. Emojis pass through untouched. */

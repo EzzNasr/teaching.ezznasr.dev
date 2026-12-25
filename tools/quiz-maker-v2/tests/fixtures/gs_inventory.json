@@ -13,7 +13,7 @@
   "tools/quiz-maker-v2/apps_script/Requirements.gs",
   "tools/quiz-maker-v2/apps_script/Revenue.gs"
  ],
- "count": 1342,
+ "count": 1344,
  "items": {
   "ATTACH_LIST_HEADERS": {
    "kind": "var",
@@ -3995,10 +3995,15 @@
    "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
    "hash": "7acc2a279d6fdf81"
   },
+  "fu2_tq_examOf_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
+   "hash": "f776c7287a1acf7c"
+  },
   "fu2_tq_marks_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
-   "hash": "f729a9f1c75459db"
+   "hash": "b895ed11ec4bac78"
   },
   "fu2_tq_num_": {
    "kind": "function",
@@ -4018,22 +4023,22 @@
   "fu2_tq_quizMap_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
-   "hash": "1ab171b1699fd20d"
+   "hash": "c53ee80fe2869247"
   },
   "fu2_tq_quizOf_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
-   "hash": "87c96225b69f80d2"
+   "hash": "07ef3581cfb05de0"
   },
   "fu2_tq_quizzes_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
-   "hash": "0807ef1a51a0abfb"
+   "hash": "666cf57f5e5b48de"
   },
   "fu2_tq_ref_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
-   "hash": "d0c2313fe02d4f24"
+   "hash": "491ff3b33a56ebac"
   },
   "fu2_tq_render_": {
    "kind": "function",
@@ -4118,7 +4123,7 @@
   "fu2_tu_quizOf_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
-   "hash": "0dd39a9a81c807e2"
+   "hash": "b421c38c61277062"
   },
   "fu2_tu_quizzes_": {
    "kind": "function",
@@ -4128,7 +4133,12 @@
   "fu2_tu_solvers_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
-   "hash": "7e77f5e9ddda6aa2"
+   "hash": "f607c6651abc307a"
+  },
+  "fu2_tu_yearOf_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
+   "hash": "63c31440ebb5d87f"
   },
   "fu2_wa_alert_": {
    "kind": "function",

@@ -121,11 +121,11 @@
   var MOCK_M = { ok: true, quiz: MOCK_Q.quizzes[0], wa: MOCK_Q.wa, rows: [
     { student_key: "1000000111", name: "Ahmed Ali", mark: 7, out_of: 10, percent: 70, date: "2026-12-01", has_parent: true, has_phone: true, sent: { parents: { status: "sent", at: "2026-12-02 18:05:00" } } },
     { student_key: "1000000112", name: "Mona Samir", mark: 9, out_of: 10, percent: 90, date: "2026-12-01", has_parent: false, has_phone: true, sent: {} },
-    { student_key: "1000000113", name: "Omar Adel", mark: 8, out_of: 10, percent: 80, date: "2026-12-01", has_parent: true, has_phone: true, sent: { parents: { status: "queued", at: "" } } }] };
+    { student_key: "1000000113", name: "Omar Adel", mark: 8, out_of: 10, percent: 80, date: "2026-12-01", has_parent: true, has_phone: true, sent: { parents: { status: "queued", at: "" } } }], left_out: { unclear: 1 } };
   var MOCK_UQ = { ok: true, kind: "unsolved", wa: MOCK_Q.wa, template: DEFAULT_TPL_UN, is_default: true, quizzes: [
     { id: "math/sat/lesson-1", title: "Quiz 1", subject: "math", lesson: "math/sat/lesson-1" },
     { id: "math/sat/lesson-2", title: "Quiz 2", subject: "math", lesson: "math/sat/lesson-2" }] };
-  var MOCK_UM = { ok: true, kind: "unsolved", quiz: MOCK_UQ.quizzes[0], wa: MOCK_Q.wa, expected: 6, left_out: { other_grade: 0, no_year: 2 }, quiz_locked: false, lesson_open: true, rows: [
+  var MOCK_UM = { ok: true, kind: "unsolved", quiz: MOCK_UQ.quizzes[0], wa: MOCK_Q.wa, expected: 6, left_out: { other_grade: 0, no_year: 2, unclear: 1 }, quiz_locked: false, lesson_open: true, rows: [
     { student_key: "1000000114", name: "Laila Hany", has_parent: true, has_phone: true, sent: {} },
     { student_key: "1000000115", name: "Youssef Magdy", has_parent: true, has_phone: false, sent: { parents: { status: "sent", at: "2026-12-02 18:05:00" } } },
     { student_key: "1000000116", name: "Nour Essam", has_parent: true, has_phone: true, sent: {} }] };
@@ -185,6 +185,8 @@
     });
   }
 
+  // Two grades can have an exam with the same folder name; a result the server cannot place is left out, never guessed.
+  var UNCLEAR = "حلّوا امتحان اسمه موجود في سنتين ومش واضح أنهي واحد، فمش في القايمة: ";
   function render() {
     clear(root);
     var kindBtn = function (k, title, sub) {
@@ -203,6 +205,7 @@
         }));
       })));
     top.appendChild(sel);
+    if (S.unclear && !un() && !S.marks) top.appendChild(el("p", { class: "m-note", text: UNCLEAR + S.unclear }));
     root.appendChild(top);
     if (!S.marks) return;
 
@@ -231,6 +234,7 @@
       el("div", { class: "m-table-wrap" }, [el("table", { class: "m-table" }, [
         el("thead", {}, [el("tr", {}, (unsolved ? ["", "الطالب", "", "اتبعتت؟"] : ["", "الطالب", "الدرجة", "النسبة", "", "اتبعتت؟"]).map(function (h) { return el("th", { text: h }); }))]), tbody])]),
       unsolved ? null : el("p", { class: "m-note", text: "بتظهر آخر محاولة لكل طالب. اللي اتبعتله رسالة الامتحان ده قبل كده (أو رسالته في الطابور) مش متعلم عليه، علشان ما يتبعتلوش تاني. شيل العلامة من أي طالب مش عايز تبعتله." }),
+      !unsolved && S.marks.left_out && S.marks.left_out.unclear ? el("p", { class: "m-note", text: UNCLEAR + S.marks.left_out.unclear }) : null,
       unsolved ? null : el("div", { class: "m-row" }, [el("button", { type: "button", class: "m-btn ghost", text: "شوف مين لسه ما حلّش الامتحان ده", on: { click: function () { switchKind("unsolved"); } } })])
     ].concat(unsolved ? ruleNotes() : [])));
 
@@ -295,6 +299,7 @@
     if (m.quiz_locked) add("الامتحان ده مقفول: القايمة فيها بس اللي مفتوح ليهم.");
     if (m.lesson_open) add("الدرس ده مفتوح للكل. اللي بيدخلوه من غير ما يتفعّل ليهم مش في القايمة.");
     if (left.no_year) add("عندهم الدرس بس سنتهم مش متسجلة، فمش في القايمة: " + left.no_year);
+    if (left.unclear) add(UNCLEAR + left.unclear);
     if (left.other_grade) add("عندهم الدرس بس متسجلين في سنة تانية، فمش في القايمة: " + left.other_grade);
     return out;
   }
@@ -365,6 +370,8 @@
   function sameQuiz(from, list) {
     var last = function (q) { return q.subject + "|" + String(q.lesson).toLowerCase().split("/").pop(); };
     var hits = !from ? [] : list.filter(function (q) { return last(q) === last(from); });
+    var same = hits.filter(function (q) { return q.lesson === from.lesson; });   // same-named exams carry the full path in both lists
+    if (same.length === 1) return same[0].id;
     if (hits.length > 1) hits = hits.filter(function (q) { return q.title === from.title; });
     return hits.length === 1 ? hits[0].id : "";
   }
@@ -384,6 +391,7 @@
     api({ action: "admin_fu2_tq_quizzes", kind: S.kind }).then(function (r) {
       if (seq !== S.seq) return;
       S.quizzes = r.quizzes || []; S.wa = r.wa;
+      if (!un()) S.unclear = r.unclear || 0;
       if (r.template) { S.tpl = r.template; S.isDefault = r.is_default; }
       pickQuiz(sameQuiz(from, S.quizzes));
     }, function (e) { if (seq === S.seq) { render(); root.appendChild(el("p", { class: "m-state err", text: e.message })); } });

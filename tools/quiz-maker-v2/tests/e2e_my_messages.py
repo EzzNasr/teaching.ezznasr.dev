@@ -53,6 +53,7 @@ with sync_playwright() as p:
         pg.select_option("select.m-in", "math|math/sat/lesson-1")
         pg.wait_for_selector("table.m-table")
         check(tag + "marks: three students, the sent and queued ones unticked", pg.locator("tbody tr").count() == 3 and pg.locator("tbody input:checked").count() == 0, pg.inner_text("tbody"))
+        check(tag + "marks: results of an unclear exam are counted", "ومش واضح أنهي واحد، فمش في القايمة: 1" in pg.inner_text("#mm-root"))
         pg.fill("textarea", "marks text {mark}")
         check(tag + "marks: no sideways scroll", pg.evaluate(FITS))
         pg.get_by_text("شوف مين لسه ما حلّش الامتحان ده").click()
