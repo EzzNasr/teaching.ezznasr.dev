@@ -1916,6 +1916,17 @@
       ]
     },
     {
+      "id": "R-WRONGQ-1",
+      "title": "dashboard/wrong-questions.html in a browser: most-missed questions counted once per student by the latest answer, grades apart, filters, 390 and 1280 px, and not a copy of the access page",
+      "status": "active",
+      "owner": "integration",
+      "needs": "playwright",
+      "cmd": [
+        "python",
+        "tests/e2e_wrong_questions.py"
+      ]
+    },
+    {
       "id": "R-WA-B2-3",
       "title": "dashboard/my-messages.html (?mock=1) in a browser: marks and hasn't-solved-it modes, exam and message kept when switching, rule and message count shown, already texted unticked, test send by default, older server refused; 390 and 1280 px, light and dark, Arabic and English, no sideways scroll",
       "status": "active",
