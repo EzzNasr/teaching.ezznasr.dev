@@ -2211,6 +2211,37 @@
       ]
     },
     {
+      "id": "R-RESET-1",
+      "title": "Password reset through Platform Technical Support (SupportReset.gs): off until the owner saves a number, then knowing the parent's number resets nothing; only a message from the student's or parent's number, or the owner, approves; one use, 24 hours, 5 an hour, staff refused, secret stored hashed",
+      "status": "active",
+      "owner": "support-2026-12",
+      "cmd": [
+        "node",
+        "tests/test_support_reset.js"
+      ]
+    },
+    {
+      "id": "R-RESET-2",
+      "title": "The support number on the phone reads reset codes only: every other message is dropped, unlogged; only the sender's number and the code go to the server, retried without a network",
+      "status": "active",
+      "owner": "support-2026-12",
+      "cmd": [
+        "node",
+        "../../tests/wa/support.test.js"
+      ]
+    },
+    {
+      "id": "R-RESET-3",
+      "title": "Reset by WhatsApp code in both sign-in windows (resume, reject, approve, new password; old form while off), dashboard/support for the owner, and the /privacy/ page, phone and desktop, light and dark",
+      "status": "active",
+      "owner": "support-2026-12",
+      "needs": "playwright",
+      "cmd": [
+        "python",
+        "tests/e2e_support_reset.py"
+      ]
+    },
+    {
       "id": "R-PWA-1",
       "title": "Handasa on the home screen: with no internet sw.js shows the Arabic offline page (nothing else is stored, a 404 stays a 404, 'try again' brings the page back); the worker is registered on the live host only; /app opens on the steps of the phone in use, shows Chrome's install button when offered and 'all set' once installed; the home page links to it",
       "status": "active",

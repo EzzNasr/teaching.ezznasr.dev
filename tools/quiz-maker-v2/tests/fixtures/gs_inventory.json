@@ -11,9 +11,10 @@
   "tools/quiz-maker-v2/apps_script/Packages.gs",
   "tools/quiz-maker-v2/apps_script/PaymentIntake.gs",
   "tools/quiz-maker-v2/apps_script/Requirements.gs",
-  "tools/quiz-maker-v2/apps_script/Revenue.gs"
+  "tools/quiz-maker-v2/apps_script/Revenue.gs",
+  "tools/quiz-maker-v2/apps_script/SupportReset.gs"
  ],
- "count": 1331,
+ "count": 1361,
  "items": {
   "ATTACH_LIST_HEADERS": {
    "kind": "var",
@@ -1064,6 +1065,51 @@
    "kind": "var",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
    "hash": "4586f3ab085a8197"
+  },
+  "SR_ALL_HOUR": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "6b391e72726902ec"
+  },
+  "SR_HEADERS": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "9ffb92dd6d94f6f6"
+  },
+  "SR_KEEP_MS": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "c28ae4db297efde3"
+  },
+  "SR_NAME_AR": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "30df38a4030a138a"
+  },
+  "SR_NAME_EN": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "24f0ce9041d4be72"
+  },
+  "SR_OPEN_MS": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "538c19ab921ba0e0"
+  },
+  "SR_PER_PHONE_HOUR": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "f7fdeec122008e7a"
+  },
+  "SR_SHEET": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "8d46fea15cd658a5"
+  },
+  "SR_STAFF_MSG": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "e6988e6278f8a372"
   },
   "STUDENT_CORE_COLS": {
    "kind": "var",
@@ -3668,7 +3714,7 @@
   "doPost": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "3a1d76d50acf186e"
+   "hash": "fbb79f9a818c1c40"
   },
   "findPhoneCollisions": {
    "kind": "function",
@@ -3948,7 +3994,7 @@
   "fu2_routes_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/FollowupRouter.gs",
-   "hash": "9841b4aa4e725929"
+   "hash": "c13b948bc3305c38"
   },
   "fu2_tq_checkTemplate_": {
    "kind": "function",
@@ -4748,7 +4794,7 @@
   "handleResetPassword": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "fca305edc1931abf"
+   "hash": "0c091fedf8916ffc"
   },
   "handleTelegramUpdate": {
    "kind": "function",
@@ -6644,6 +6690,111 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
    "hash": "b088393e4d30a807"
+  },
+  "sr_bump_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "184ab5713c8f1c26"
+  },
+  "sr_decideAction_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "a97e3958f7ea2677"
+  },
+  "sr_decide_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "b4f4ff0a9214de7c"
+  },
+  "sr_find_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "8bee5a516437f1df"
+  },
+  "sr_finish": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "f91017471725a883"
+  },
+  "sr_hash_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "dc06c0f641e1e091"
+  },
+  "sr_in_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "dc4f28f4298c7184"
+  },
+  "sr_info": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "96b406b4569c59b6"
+  },
+  "sr_list_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "5fab8e0bf9e7130b"
+  },
+  "sr_numbers_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "8f90032245814bc8"
+  },
+  "sr_on_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "cc17ce62900b668d"
+  },
+  "sr_routes_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "379f71c8b4608ba5"
+  },
+  "sr_rows_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "7a1421a84846203f"
+  },
+  "sr_session_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "d61e0e95b3d9c0a2"
+  },
+  "sr_setAction_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "e7dead255bd9546f"
+  },
+  "sr_sheet_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "b72c8d0ba9e83617"
+  },
+  "sr_start": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "8a8c279156fc1606"
+  },
+  "sr_state_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "7f3085fe94e737f7"
+  },
+  "sr_status": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "99cee975fa926313"
+  },
+  "sr_wa_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "b405e34d386607fd"
+  },
+  "sr_write_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+   "hash": "a1d96282a274f5e4"
   },
   "teacher_revenue_report": {
    "kind": "function",

@@ -122,7 +122,7 @@ function setup(props) {
   const SITE = path.resolve(__dirname, '..', '..', '..');
   ['assets/auth.js', 'tools/quiz-maker-v2/assets_templates/auth.js'].forEach(f => {
     const s = fs.readFileSync(path.join(SITE, f), 'utf8');
-    t(f + ': the four new-password checks ask for 8+', (s.match(/val\.length < 8\)/g) || []).length === 4 && (s.match(/\(8\+ characters\)/g) || []).length === 4);
+    t(f + ': the five new-password checks ask for 8+ (two register, two old resets, the support reset)', (s.match(/val(?:ue)?\.length < 8\)/g) || []).length === 5 && (s.match(/\(8\+ characters\)/g) || []).length === 5);
     t(f + ': no 4-character minimum left', !/val\.length < 4\b/.test(s) && !/4\+ characters/.test(s));
   });
   const { env } = setup({ PASSWORD_PEPPER: PEPPER });
