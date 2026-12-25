@@ -44,3 +44,4 @@ Older, hand-pasted deploys are recorded in `docs/attendance/decisions.md`.*
 | 2026-12-16 01:14 | 105 | `2a41081` | 104 | FollowupWhatsApp | smoke green |
 | 2026-12-20 08:04 | 106 | `dfca1f3` | 105 | Code | smoke green |
 | 2026-12-23 10:24 | 107 | `2eec1d0` | 106 | Code, FollowupTeacher, FollowupWhatsApp | smoke green |
+| 2026-12-25 04:13 | 108 | `cb9d893` | 107 | Code, FollowupTeacher, FollowupWhatsApp, Followuprouter, SupportReset (new) | smoke green |
