@@ -45,6 +45,12 @@ for (const e of reg.entries) {
       // a test that could not check something prints a line starting "SKIP " (the convention in tests/): under --require-all that is a FAIL
       if (requireAll && ok && /^SKIP /m.test(out)) { verdict = 'FAIL'; detail = 'skipped (missing dependency or not wired): ' + (out.match(/^SKIP .*/m) || [''])[0].slice(0, 140); }
       results[e.id] = { ok: verdict !== 'FAIL' && ok, detail };
+      // On GitHub each failure is also an annotation: the run's page shows it to anyone, the log needs a sign-in (10 per step).
+      if (verdict === 'FAIL' && process.env.GITHUB_ACTIONS) {
+        const fl = out.split('\n').filter(l => /^FAIL /.test(l)).slice(0, 8), tail = (r.stderr || '').trim().split('\n').slice(-6);
+        const text = [detail].concat(fl.length ? fl : tail).join('\n').slice(0, 1500);
+        console.log(`::error title=${e.id}::${text.replace(/%/g, '%25').replace(/\r/g, '').replace(/\n/g, '%0A')}`);
+      }
       if (!ok && has('--verbose')) console.log(out.split('\n').filter(l => /^FAIL/.test(l)).join('\n'));
       // a crash (traceback, timeout) prints no FAIL line, so show the end of stderr: CI logs are often the only copy
       if (!ok && (requireAll || has('--verbose')) && (r.stderr || '').trim()) console.log((r.stderr || '').trim().split('\n').slice(-12).map(l => '    | ' + l).join('\n'));
