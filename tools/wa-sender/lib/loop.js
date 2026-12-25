@@ -19,6 +19,14 @@
 
 function rand(a, b) { return a + Math.random() * (b - a); }
 const TEST_POLL_SEC = 10;
+// LIVE gaps are spread wider than the server's 25-75 s (owner, 2026-12-25). Five items with four 190 s gaps still end inside the
+// server's 15-minute hold (FU2_WA_LEASE_MS); do not raise this without raising that.
+const LIVE_GAP_MAX_SEC = 190;
+// The owner's line at the end of every parents' message (2026-12-25): a saved number is less likely to be taken for spam.
+// The support number's reset codes do not come through here.
+const SAVE_LINE = "ما تنساش تسجل الرقم علشان نقدر نبعت لك كل الابديتس";
+/** The text as it goes out: the owner's line added once. */
+function withSaveLine(text) { const t = String(text == null ? "" : text); return t.indexOf(SAVE_LINE) >= 0 ? t : t.replace(/\s+$/, "") + "\n\n" + SAVE_LINE; }
 const INBOX_BATCH = 50, INBOX_MEDIA_ROUND = 3, INBOX_WAIT_SEC = 300, INBOX_OFF_RETRY_MS = 30 * 60000;
 
 const DEFAULT_SESSION = "ezz-main";
@@ -152,11 +160,11 @@ async function round(o) {
   let gap = claim.gap || { min: 25, max: 75 };
   out.wait_sec = items.length ? 5 : (claim.wait_sec || 300); out.why = claim.why || "";
   // TEST mode: everything goes to the owner's own test number, so react at once: look again every TEST_POLL_SEC and
-  // send 5-10 s apart. LIVE keeps the server's pace (5-minute checks, 25-75 s gaps) because real parents get those.
+  // send 5-10 s apart. LIVE keeps the server's 5-minute checks and shortest gap, with a wider spread, because real parents get those.
   if (claim.mode === "test") {
     if (!items.length) out.wait_sec = o.testPollSec || TEST_POLL_SEC;
     gap = { min: Math.min(gap.min, 5), max: Math.min(gap.max, 10) };
-  }
+  } else if (claim.mode === "live") gap = { min: gap.min, max: Math.max(gap.max, LIVE_GAP_MAX_SEC) };
 
   const seenAll = id => names.some(n => S[n].journal.get(id));
   const down = {}, bounced = [];
@@ -173,7 +181,7 @@ async function round(o) {
       bounced.push({ id: it.id, ok: false, error: "not attempted: WhatsApp " + (s ? "disconnected" : "number " + name + " is not on this phone"), retryable: true });
       continue;
     }
-    const wa = s.wa, journal = s.journal;
+    const wa = s.wa, journal = s.journal, text = withSaveLine(it.text);
     if (!first) await sleep(rand(gap.min, gap.max) * 1000, o.ctx);
     if (o.ctx && o.ctx.stopping) { bounced.push({ id: it.id, ok: false, error: "not attempted: the sender was stopping", retryable: true }); continue; }
     first = false;
@@ -182,8 +190,8 @@ async function round(o) {
     try {
       if (!(await wa.exists(it.to))) res = { ok: false, error: "this number is not on WhatsApp", retryable: false };
       else {
-        await wa.typing(it.to, Math.min(8000, 1500 + it.text.length * 25));
-        const id = await wa.send(it.to, it.text);
+        await wa.typing(it.to, Math.min(8000, 1500 + text.length * 25));
+        const id = await wa.send(it.to, text);
         res = { ok: true, wa_id: id || "" };
       }
     } catch (e) { res = { ok: false, error: String(e && e.message || e).slice(0, 200), retryable: true }; }
@@ -199,8 +207,10 @@ async function round(o) {
     if (!res.ok && res.retryable && journal.get(it.id).reported) { delete journal.data.items[it.id]; journal.save(); }
     if (!res.ok && res.retryable && wa.state() !== "connected") down[name] = true;   // the socket dropped: this number's rest goes back
   }
+  // the next batch keeps the same distance as two messages inside one (it used to start 5 s later)
+  if (claim.mode === "live" && out.sent) out.wait_sec = Math.round(rand(gap.min, gap.max));
   if (bounced.length) { try { await api.report(bounced); } catch (e) { log("could not return " + bounced.length + " items: " + e.message); } }
   return out;
 }
 
-module.exports = { cycle, dayOf, inHours, sentToday, DEFAULT_SESSION };
+module.exports = { cycle, dayOf, inHours, sentToday, withSaveLine, SAVE_LINE, LIVE_GAP_MAX_SEC, DEFAULT_SESSION };

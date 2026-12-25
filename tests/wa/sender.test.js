@@ -5,7 +5,7 @@
 //  - a report that fails (network) is delivered on the next round; a duplicate hand-out is never sent twice
 //  - not on WhatsApp = final failure; a socket error = retryable; not connected = no claim
 const assert = require("assert"), fs = require("fs"), os = require("os"), path = require("path");
-const { cycle } = require("../../tools/wa-sender/lib/loop");
+const { cycle, withSaveLine, SAVE_LINE, LIVE_GAP_MAX_SEC } = require("../../tools/wa-sender/lib/loop");
 const { Journal } = require("../../tools/wa-sender/lib/journal");
 const { makeApi } = require("../../tools/wa-sender/lib/api");
 let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; console.log("  ok  " + m); };
@@ -34,7 +34,7 @@ const sleep = ms => { sleeps.push(ms); return Promise.resolve(); };
   {
     const wa = fakeWa(), api = fakeApi([{ id: "A", to: "201100000001", text: "hi 1" }, { id: "B", to: "201100000002", text: "hi 2" }]), j = new Journal(tmp());
     const r = await cycle({ api, wa, journal: j, sleep });
-    ok(r.sent === 2 && wa.sent.length === 2 && wa.sent[0].text === "hi 1", "sends both messages in order");
+    ok(r.sent === 2 && wa.sent.length === 2 && wa.sent[0].text === withSaveLine("hi 1") && wa.sent[1].text === withSaveLine("hi 2"), "sends both messages in order");
     ok(api.reports.length === 2 && api.reports.every(x => x.ok === true) && api.reports[0].wa_id === "MSG1", "reports each one with the WhatsApp id");
     ok(sleeps.length === 1 && sleeps[0] >= 1000 && sleeps[0] <= 2000, "waits the server's random gap between two messages (" + sleeps[0] + " ms)");
     ok(wa.typed.length === 2 && wa.typed.every(ms => ms >= 1500 && ms <= 8000), "shows 'typing...' for a moment before each message");
@@ -71,7 +71,16 @@ const sleep = ms => { sleeps.push(ms); return Promise.resolve(); };
     ok(lEmpty.wait_sec === 300, "live mode keeps the server's 5-minute check");
     sleeps.length = 0;
     await cycle({ api: mk("live", [{ id: "L1", to: "201100000001", text: "a" }, { id: "L2", to: "201100000002", text: "b" }], { min: 25, max: 75 }), wa: fakeWa(), journal: j, sleep, ctx: {} });
-    ok(sleeps.length === 1 && sleeps[0] >= 25000 && sleeps[0] <= 75000, "live mode keeps the server's 25-75 s gap");
+    ok(sleeps.length === 1 && sleeps[0] >= 25000 && sleeps[0] <= 190000, "live mode: 25 s to 190 s apart");
+    {
+      sleeps.length = 0; const waits = [], w = fakeWa(), jj = new Journal(tmp());
+      for (let k = 0; k < 30; k++) waits.push((await cycle({ api: mk("live", [1, 2, 3, 4, 5].map(i => ({ id: "G" + k + "-" + i, to: "201100000001", text: "نتيجة" })), { min: 25, max: 75 }), wa: w, journal: jj, sleep, ctx: {} })).wait_sec);
+      ok(sleeps.length === 120 && sleeps.some(x => x > 75000) && Math.max(...sleeps) - Math.min(...sleeps) > 90000, "live gaps really vary");
+      ok(waits.every(x => x >= 25 && x <= 190) && new Set(waits).size > 5, "the next batch waits a varied gap too, not 5 s");
+      ok(4 * LIVE_GAP_MAX_SEC + 5 * 15 < 15 * 60, "five messages at the longest gaps end inside the server's 15-minute hold");
+      ok(w.sent.length === 150 && w.sent.every(m => m.text === "نتيجة\n\n" + SAVE_LINE), "every message ends with the save-the-number line, once");
+      ok(withSaveLine(withSaveLine("a")) === withSaveLine("a"), "the line is never added twice");
+    }
     const a = mk("test", [], { min: 25, max: 75 }), c2 = {};
     for (let i = 0; i < 5; i++) await cycle({ api: a, wa: fakeWa(), journal: j, sleep, ctx: c2 });
     ok(a.beats.length === 1, "fast polling sends the heartbeat once every few minutes, not every round (" + a.beats.length + " in 5 rounds)");
