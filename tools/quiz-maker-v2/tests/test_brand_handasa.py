@@ -153,7 +153,7 @@ check("common.site_name() is the config's name", c.site_name() == NAME, c.site_n
 check("Quiz Maker window says Handasa", "Handasa" in read(os.path.join(QM, "app_main.py")))
 
 # i18n
-for f in ("i18n.js", "i18n/my-lessons.js", "i18n/my-revenue.js", "i18n/my-team.js"):
+for f in ("i18n.js", "i18n/my-lessons.js", "i18n/my-messages.js", "i18n/my-revenue.js", "i18n/my-team.js"):
     s = read(os.path.join(SITE, "assets", f))
     check("assets/{}: title pattern is «{{0}} — Handasa»".format(f), "{0} — Handasa" in s and not OLD.search(s))
 

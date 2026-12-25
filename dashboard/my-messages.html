@@ -45,10 +45,15 @@
   .m-table td.num{ font-family:var(--mono); white-space:nowrap; }
   .m-prev{ white-space:pre-wrap; border:1px dashed var(--line); border-radius:10px; padding:10px 12px; margin:8px 0; font-size:14px; line-height:1.7; }
   .m-prev b{ display:block; font-size:12.5px; color:var(--ink-dim); margin-bottom:4px; }
+  .m-kinds{ display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:10px; margin:0 0 16px; }
+  .m-kind{ font:700 15px "Cairo",sans-serif; text-align:start; padding:12px 16px; border-radius:12px; border:1px solid var(--line); background:var(--panel); color:var(--ink); cursor:pointer; }
+  .m-kind small{ display:block; font-weight:400; font-size:12.5px; color:var(--ink-dim); margin-top:2px; }
+  .m-kind[aria-pressed="true"]{ border-color:var(--ink); box-shadow:inset 0 0 0 1px var(--ink); }
   label.m-opt{ display:inline-flex; gap:6px; align-items:center; font-size:14px; }
 </style>
 <script src="/assets/theme.js" defer></script>
 <script src="/assets/i18n.js"></script>
+<script src="/assets/i18n/my-messages.js"></script>
 </head>
 <body>
 <header>
@@ -67,7 +72,7 @@
 <main>
   <div class="wrap page-head">
     <h1>رسايل الدرجات</h1>
-    <p class="lede">اختار امتحان من امتحاناتك، شوف درجات طلابك، اكتب رسالة قصيرة، اعرضها، وابعتها على واتساب.</p>
+    <p class="lede">اختار امتحان من امتحاناتك، ابعت الدرجات أو فكّر اللي لسه ما حلّوش: اكتب رسالة قصيرة، اعرضها، وابعتها على واتساب.</p>
   </div>
   <div class="wrap">
     <div id="authgate"></div>
@@ -83,13 +88,19 @@
   "use strict";
   // WhatsApp phase B2: a teacher sends their own students' quiz marks (FollowupTeacher.gs).
   // The server decides everything that matters: which quizzes and students are the caller's, every phone number, the
-  // rendered text. This page only picks a quiz, a subset of students and the template, and shows what comes back.
+  // rendered text, and who "hasn't solved it yet" (kind "unsolved"). This page only picks a quiz, a subset of students and the template, and shows what comes back.
   var MOCK = /[?&]mock=1\b/.test(location.search);
   var root = document.getElementById("mm-root");
   // Only until the server answers: the real default (with emojis) and the teacher's saved message come from admin_fu2_tq_quizzes.
   var DEFAULT_TPL = "السلام عليكم ورحمة الله 🌟\nنتيجة {name} في {quiz} 📝\nالدرجة: {mark} من {out_of} ({percent}) ✅\nبالتوفيق دايماً 💪\n{teacher}";
+  var DEFAULT_TPL_UN = "السلام عليكم ورحمة الله 🌟\nتذكير: {quiz} لسه ما اتحلّش 📝\nالاسم: {name}\nلينك الامتحان: {link}\nبالتوفيق دايماً 💪\n{teacher}";
   var FIELDS = [["{name}", "اسم الطالب"], ["{mark}", "الدرجة"], ["{out_of}", "من كام"], ["{percent}", "النسبة"], ["{quiz}", "اسم الامتحان"], ["{teacher}", "اسمك"], ["{date}", "التاريخ"]];
-  var S = { session: null, quizzes: [], wa: null, quiz: "", marks: null, picked: {}, audience: "parents", sendTo: "test", tpl: DEFAULT_TPL };
+  var FIELDS_UN = [["{name}", "اسم الطالب"], ["{quiz}", "اسم الامتحان"], ["{link}", "لينك الامتحان"], ["{teacher}", "اسمك"]];
+  var PER_DAY = 20;   // about what one WhatsApp number sends in a day
+  // Each kind keeps its own quiz list, picked quiz and message. S.quizzes / S.quiz / S.tpl are the kind on screen.
+  var S = { session: null, kind: "marks", kept: {}, quizzes: null, wa: null, quiz: "", marks: null, picked: {}, audience: "parents", sendTo: "test", tpl: DEFAULT_TPL, seq: 0 };
+  function un() { return S.kind === "unsolved"; }
+  function T(s, v) { return window.I18n ? window.I18n.t(s, v) : s.replace(/\{(\d+)\}/g, function (m, k) { return v[k]; }); }
 
   function el(tag, attrs, kids) {
     var n = document.createElement(tag); attrs = attrs || {};
@@ -111,20 +122,33 @@
     { student_key: "1000000111", name: "Ahmed Ali", mark: 7, out_of: 10, percent: 70, date: "2026-12-01", has_parent: true, has_phone: true, sent: { parents: { status: "sent", at: "2026-12-02 18:05:00" } } },
     { student_key: "1000000112", name: "Mona Samir", mark: 9, out_of: 10, percent: 90, date: "2026-12-01", has_parent: false, has_phone: true, sent: {} },
     { student_key: "1000000113", name: "Omar Adel", mark: 8, out_of: 10, percent: 80, date: "2026-12-01", has_parent: true, has_phone: true, sent: { parents: { status: "queued", at: "" } } }] };
+  var MOCK_UQ = { ok: true, kind: "unsolved", wa: MOCK_Q.wa, template: DEFAULT_TPL_UN, is_default: true, quizzes: [
+    { id: "math/sat/lesson-1", title: "Quiz 1", subject: "math", lesson: "math/sat/lesson-1" },
+    { id: "math/sat/lesson-2", title: "Quiz 2", subject: "math", lesson: "math/sat/lesson-2" }] };
+  var MOCK_UM = { ok: true, kind: "unsolved", quiz: MOCK_UQ.quizzes[0], wa: MOCK_Q.wa, expected: 6, left_out: { other_grade: 0, no_year: 2 }, quiz_locked: false, lesson_open: true, rows: [
+    { student_key: "1000000114", name: "Laila Hany", has_parent: true, has_phone: true, sent: {} },
+    { student_key: "1000000115", name: "Youssef Magdy", has_parent: true, has_phone: false, sent: { parents: { status: "sent", at: "2026-12-02 18:05:00" } } },
+    { student_key: "1000000116", name: "Nour Essam", has_parent: true, has_phone: true, sent: {} }] };
   function mock(p) {
-    if (p.action === "admin_fu2_tq_quizzes") return MOCK_Q;
-    if (p.action === "admin_fu2_tq_marks") return MOCK_M;
-    if (p.action === "admin_fu2_tq_template") return { ok: true, template: p.reset ? DEFAULT_TPL : p.template, is_default: !!p.reset };
-    var rows = MOCK_M.rows.filter(function (r) { return !p.students || p.students.indexOf(r.student_key) !== -1; });
-    var preview = rows.map(function (r) { return { name: r.name, text: p.template.replace("{name}", r.name).replace("{mark}", r.mark).replace("{out_of}", r.out_of) }; });
-    return p.dry_run ? { ok: true, preview: preview, skipped: [] } : { ok: true, mode: "test", queued: preview.length, queued_by: { parent: preview.length }, skipped: [{ name: "Ahmed Ali", to: "student", reason: "already sent" }] };
+    var u = p.kind === "unsolved", k = u ? "unsolved" : "marks";
+    if (p.action === "admin_fu2_tq_quizzes") return u ? MOCK_UQ : MOCK_Q;
+    if (p.action === "admin_fu2_tq_marks") return !u ? MOCK_M : Object.assign({}, MOCK_UM, p.quiz === MOCK_UQ.quizzes[0].id ? {} : { quiz: MOCK_UQ.quizzes[1], rows: [], expected: 0, left_out: { other_grade: 0, no_year: 0 } });
+    if (p.action === "admin_fu2_tq_template") return { ok: true, kind: k, template: p.reset ? (u ? DEFAULT_TPL_UN : DEFAULT_TPL) : p.template, is_default: !!p.reset };
+    var rows = (u ? MOCK_UM : MOCK_M).rows.filter(function (r) { return !p.students || p.students.indexOf(r.student_key) !== -1; });
+    var preview = rows.map(function (r) { return { name: r.name, text: p.template.replace("{name}", r.name).replace("{mark}", r.mark).replace("{out_of}", r.out_of).replace("{quiz}", "Quiz 1").replace("{link}", "https://teaching.ezznasr.dev/math/sat/lesson-1/quiz") }; });
+    return p.dry_run ? { ok: true, kind: k, preview: preview, skipped: [] } : { ok: true, kind: k, mode: "test", queued: preview.length, queued_by: { parent: preview.length }, skipped: [{ name: "Ahmed Ali", to: "student", reason: "already sent" }] };
   }
   function api(payload) {
     var call;
     if (MOCK) call = new Promise(function (res) { setTimeout(function () { res(mock(payload)); }, 30); });
     else if (!window.AuthEngine) call = Promise.reject(new Error("صفحة الدخول ما اتحمّلتش. اعمل تحديث للصفحة."));
     else call = window.AuthEngine.adminCall(S.session, payload);
-    return call.then(function (r) { if (!r || r.ok === false) throw new Error((r && r.error) || "Request failed."); return r; });
+    return call.then(function (r) {
+      if (!r || r.ok === false) throw new Error((r && r.error) || "Request failed.");
+      // An older server ignores `kind` and would answer with marks: never show or queue that as "hasn't solved it".
+      if (payload.kind === "unsolved" && r.kind !== "unsolved") throw new Error("السيرفر لسه ما اتحدّثش. محتاج تنزّل نسخة جديدة من السكريبت.");
+      return r;
+    });
   }
 
   // ---------- render ----------
@@ -139,7 +163,7 @@
   // Exam picker sections: one per grade (from the lesson key), then centre / paper exams.
   // In a grade: general exams first (newest first), then lessons by chapter and lesson number.
   var GRADE_NAMES = { "grade-1-secondary": "Grade 1 Secondary · أولى ثانوي", "grade-2-secondary": "Grade 2 Secondary · تانية ثانوي",
-    "grade-3-secondary": "Grade 3 Secondary · تالتة ثانوي" };
+    "grade-3-secondary": "Grade 3 Secondary · تالتة ثانوي", "grade-3-preparatory": "Grade 3 Preparatory · تالتة إعدادي" };
   function dmy(s) { var m = /^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(String(s || "")); return m ? m[3] + m[2].padStart(2, "0") + m[1].padStart(2, "0") : ""; }
   function quizGroups(list) {
     var groups = {}, order = [];
@@ -163,39 +187,52 @@
 
   function render() {
     clear(root);
+    var kindBtn = function (k, title, sub) {
+      return el("button", { type: "button", class: "m-kind", "data-kind": k, "aria-pressed": String(S.kind === k), on: { click: function () { switchKind(k); } } }, [title, el("small", { text: sub })]);
+    };
+    root.appendChild(el("div", { class: "m-kinds", role: "group", "aria-label": "نوع الرسالة" }, [
+      kindBtn("marks", "ابعت الدرجات", "للي حلّوا الامتحان"), kindBtn("unsolved", "فكّر اللي لسه ما حلّوش", "للي عندهم الدرس ومفيش ليهم نتيجة")]));
+    if (!S.quizzes) return;   // this kind's list is still loading
     var top = el("div", { class: "m-card" }, [el("h2", { text: "١. اختار الامتحان" }), waLine()]);
-    if (!S.quizzes.length) { top.appendChild(el("p", { class: "m-state", text: "مفيش امتحانات لطلابك لسه." })); root.appendChild(top); return; }
+    if (!S.quizzes.length) { top.appendChild(el("p", { class: "m-state", text: un() ? "مفيش امتحانات على السيرفر في موادك لسه." : "مفيش امتحانات لطلابك لسه." })); root.appendChild(top); return; }
     var sel = el("select", { class: "m-in", "aria-label": "الامتحان", on: { change: function () { pickQuiz(sel.value); } } },
       [el("option", { value: "", text: "— اختار —" })].concat(quizGroups(S.quizzes).map(function (g) {
         return el("optgroup", { label: g.label }, g.items.map(function (q) {
-          return el("option", { value: q.id, selected: q.id === S.quiz,
-            text: q.title + "  —  " + q.takers + " طالب" + (q.last_date ? " · " + q.last_date : "") });
+          return el("option", { value: q.id, selected: q.id === S.quiz, translate: "no",
+            text: q.title + (un() ? "" : "  —  " + T("{0} طالب", [q.takers]) + (q.last_date ? " · " + q.last_date : "")) });
         }));
       })));
     top.appendChild(sel);
     root.appendChild(top);
     if (!S.marks) return;
 
-    // 2. marks
-    var rows = S.marks.rows;
+    // 2. the list
+    var rows = S.marks.rows, unsolved = un();
+    if (unsolved && !rows.length) {
+      root.appendChild(el("div", { class: "m-card" }, [el("h2", { text: "٢. لسه ما حلّوش (0)" }),
+        el("p", { class: "m-state" + (S.marks.expected ? " ok" : ""), text: S.marks.expected ? "كل اللي المفروض يحلوا الامتحان ده حلّوه." : "مفيش طالب عنده الدرس ده ويقدر يفتح امتحانه دلوقتي." })].concat(ruleNotes())));
+      return;
+    }
     var tbody = el("tbody", {}, rows.map(function (r) {
       var ok = hasNumber(r);
       return el("tr", {}, [
         el("td", {}, [el("input", { type: "checkbox", "aria-label": r.name, checked: ok && S.picked[r.student_key], disabled: !ok,
-          on: { change: function (e) { S.picked[r.student_key] = e.target.checked; } } })]),
+          on: { change: function (e) { S.picked[r.student_key] = e.target.checked; showCount(); } } })]),
         el("td", { translate: "no", text: r.name }),
-        el("td", { class: "num", text: (r.mark == null ? "-" : r.mark) + " / " + (r.out_of == null ? "-" : r.out_of) }),
-        el("td", { class: "num", text: r.percent == null ? "-" : r.percent + "%" }),
+        unsolved ? null : el("td", { class: "num", text: (r.mark == null ? "-" : r.mark) + " / " + (r.out_of == null ? "-" : r.out_of) }),
+        unsolved ? null : el("td", { class: "num", text: r.percent == null ? "-" : r.percent + "%" }),
         el("td", { text: missingNote(r) }),
         el("td", { class: "m-sent", text: sentNote(r) })
       ]);
     }));
     root.appendChild(el("div", { class: "m-card" }, [
-      el("h2", { text: "٢. الدرجات (" + rows.length + ")" }),
+      el("h2", { text: (unsolved ? "٢. لسه ما حلّوش (" : "٢. الدرجات (") + rows.length + ")" }),
+      unsolved ? el("p", { class: "m-state", text: "حلّه " + (S.marks.expected - rows.length) + " من " + S.marks.expected + " المفروض يحلوه." }) : null,
       el("div", { class: "m-table-wrap" }, [el("table", { class: "m-table" }, [
-        el("thead", {}, [el("tr", {}, ["", "الطالب", "الدرجة", "النسبة", "", "اتبعتت؟"].map(function (h) { return el("th", { text: h }); }))]), tbody])]),
-      el("p", { class: "m-note", text: "بتظهر آخر محاولة لكل طالب. اللي اتبعتله رسالة الامتحان ده قبل كده (أو رسالته في الطابور) مش متعلم عليه، علشان ما يتبعتلوش تاني. شيل العلامة من أي طالب مش عايز تبعتله." })
-    ]));
+        el("thead", {}, [el("tr", {}, (unsolved ? ["", "الطالب", "", "اتبعتت؟"] : ["", "الطالب", "الدرجة", "النسبة", "", "اتبعتت؟"]).map(function (h) { return el("th", { text: h }); }))]), tbody])]),
+      unsolved ? null : el("p", { class: "m-note", text: "بتظهر آخر محاولة لكل طالب. اللي اتبعتله رسالة الامتحان ده قبل كده (أو رسالته في الطابور) مش متعلم عليه، علشان ما يتبعتلوش تاني. شيل العلامة من أي طالب مش عايز تبعتله." }),
+      unsolved ? null : el("div", { class: "m-row" }, [el("button", { type: "button", class: "m-btn ghost", text: "شوف مين لسه ما حلّش الامتحان ده", on: { click: function () { switchKind("unsolved"); } } })])
+    ].concat(unsolved ? ruleNotes() : [])));
 
     // 3. message
     var tplMsg = el("span", { class: "m-state" });
@@ -203,7 +240,7 @@
     ta.value = S.tpl;
     var saveTpl = function (body, okText) {
       tplMsg.className = "m-state"; tplMsg.textContent = "بنحفظ…";
-      api(Object.assign({ action: "admin_fu2_tq_template" }, body)).then(function (r) {
+      api(Object.assign({ action: "admin_fu2_tq_template", kind: S.kind }, body)).then(function (r) {
         S.tpl = r.template; S.isDefault = r.is_default; ta.value = r.template; tplMsg.className = "m-state ok"; tplMsg.textContent = okText;
       }, function (e) { tplMsg.className = "m-state err"; tplMsg.textContent = e.message; });
     };
@@ -211,7 +248,7 @@
       el("button", { type: "button", class: "m-btn ghost", text: "احفظها كرسالتي", on: { click: function () { saveTpl({ template: ta.value }, "اتحفظت. هتلاقيها كده المرة الجاية."); } } }),
       el("button", { type: "button", class: "m-btn ghost", text: "رجّع الرسالة الأصلية", on: { click: function () { saveTpl({ reset: true }, "رجعت للرسالة الأصلية."); } } }),
       tplMsg]);
-    var chips = el("div", { class: "m-row" }, FIELDS.map(function (f) {
+    var chips = el("div", { class: "m-row" }, (unsolved ? FIELDS_UN : FIELDS).map(function (f) {
       return el("button", { type: "button", class: "m-chip", title: f[1], text: f[1] + " " + f[0], on: { click: function () {
         var a = ta.selectionStart || ta.value.length, b = ta.selectionEnd || a;
         ta.value = ta.value.slice(0, a) + f[0] + ta.value.slice(b); S.tpl = ta.value; ta.focus();
@@ -220,7 +257,12 @@
     var radio = function (name, val, cur, label, cb) {
       return el("label", { class: "m-opt" }, [el("input", { type: "radio", name: name, value: val, checked: cur === val, on: { change: function () { cb(val); } } }), label]);
     };
-    var out = el("div", { id: "mm-out" });
+    var out = el("div", { id: "mm-out" }), count = el("p", { class: "m-state", id: "mm-count" });
+    showCount = function () {
+      var n = messageCount(), days = Math.ceil(n / PER_DAY);
+      count.textContent = "عدد الرسايل: " + n + "." + (days > 1 ? " الرقم الواحد بيبعت حوالي " + PER_DAY + " في اليوم، يعني حوالي " + days + " أيام." : "");
+    };
+    showCount();
     var bPrev = el("button", { type: "button", class: "m-btn ghost", text: "اعرض الرسايل", on: { click: function () { send(true, out, [bPrev, bSend]); } } });
     var bSend = el("button", { type: "button", class: "m-btn", text: "ابعت على واتساب", disabled: S.wa && S.wa.mode === "off", on: { click: function () { send(false, out, [bPrev, bSend]); } } });
     root.appendChild(el("div", { class: "m-card" }, [
@@ -233,8 +275,28 @@
       el("div", { class: "m-row" }, [radio("to", "test", S.sendTo, "تجربة الأول (لرقم التجربة)", function (v) { S.sendTo = v; }),
         radio("to", "parents", S.sendTo, "للناس فعلاً", function (v) { S.sendTo = v; })]),
       el("p", { class: "m-note", text: "اعرض الرسايل الأول واتأكد منها. «للناس فعلاً» بتشتغل بس لما الإرسال يكون شغال؛ غير كده بتروح لرقم التجربة." }),
-      el("div", { class: "m-row" }, [bPrev, bSend]), out
+      count, el("div", { class: "m-row" }, [bPrev, bSend]), out
     ]));
+  }
+
+  var showCount = function () {};
+  // One message per chosen student and audience that has a number («للاتنين» = up to two each).
+  function messageCount() {
+    var keys = chosen(), n = 0;
+    S.marks.rows.forEach(function (r) { if (keys.indexOf(r.student_key) !== -1) auds().forEach(function (a) { if (a === "parents" ? r.has_parent : r.has_phone) n++; }); });
+    return n;
+  }
+  // Who is on the "hasn't solved it" list: the server's rule in words, plus what it left out of this quiz's list.
+  function ruleNotes() {
+    var m = S.marks, left = m.left_out || {}, out = [];
+    var add = function (t) { out.push(el("p", { class: "m-note", text: t })); };
+    add("القايمة فيها طلابك الحاليين في سنة الدرس، اللي الدرس متفعّل ليهم ويقدروا يفتحوا الامتحان، ومفيش ليهم نتيجة فيه (أونلاين أو في السنتر).");
+    if (m.rows.length) add("اللي اتبعتله تذكير بالامتحان ده قبل كده (أو رسالته في الطابور) مش متعلم عليه. شيل العلامة من أي طالب مش عايز تبعتله.");
+    if (m.quiz_locked) add("الامتحان ده مقفول: القايمة فيها بس اللي مفتوح ليهم.");
+    if (m.lesson_open) add("الدرس ده مفتوح للكل. اللي بيدخلوه من غير ما يتفعّل ليهم مش في القايمة.");
+    if (left.no_year) add("عندهم الدرس بس سنتهم مش متسجلة، فمش في القايمة: " + left.no_year);
+    if (left.other_grade) add("عندهم الدرس بس متسجلين في سنة تانية، فمش في القايمة: " + left.other_grade);
+    return out;
   }
 
   function hasNumber(r) { return S.audience === "parents" ? r.has_parent : S.audience === "students" ? r.has_phone : (r.has_parent || r.has_phone); }
@@ -265,10 +327,10 @@
   function send(dry, out, btns) {
     var keys = chosen();
     if (!keys.length) { clear(out).appendChild(el("p", { class: "m-state err", text: "اختار طالب واحد على الأقل." })); return; }
-    if (!dry && !confirm((S.sendTo === "test" ? "تجربة: " : "") + "هتتبعت " + keys.length + " رسالة. نكمّل؟")) return;
+    if (!dry && !confirm((S.sendTo === "test" ? "تجربة: " : "") + "هتتبعت " + messageCount() + " رسالة. نكمّل؟")) return;
     btns.forEach(function (b) { b.disabled = true; });
     clear(out).appendChild(el("p", { class: "m-state", text: dry ? "بنجهز العرض…" : "بنحط الرسايل في الطابور…" }));
-    api({ action: "admin_fu2_tq_queue", quiz: S.quiz, template: S.tpl, audience: S.audience, send_to: S.sendTo, students: keys, dry_run: dry }).then(function (r) {
+    api({ action: "admin_fu2_tq_queue", kind: S.kind, quiz: S.quiz, template: S.tpl, audience: S.audience, send_to: S.sendTo, students: keys, dry_run: dry }).then(function (r) {
       clear(out);
       if (dry) (r.preview || []).forEach(function (p) { out.appendChild(el("div", { class: "m-prev" }, [el("b", { translate: "no", text: p.name + (p.to ? " · " + (TO_LABEL[p.to] || p.to) : "") }), p.text])); });
       else {
@@ -285,24 +347,51 @@
   }
 
   function pickQuiz(id) {
+    var seq = ++S.seq;   // a slow answer for a quiz (or a kind) no longer on screen is dropped
     S.quiz = id; S.marks = null; S.picked = {};
     render();
     if (!id) return;
-    root.appendChild(el("p", { class: "m-state", text: "بنجيب الدرجات…" }));
-    api({ action: "admin_fu2_tq_marks", quiz: id }).then(function (r) {
+    root.appendChild(el("p", { class: "m-state", text: un() ? "بنشوف مين لسه ما حلّش…" : "بنجيب الدرجات…" }));
+    api({ action: "admin_fu2_tq_marks", kind: S.kind, quiz: id }).then(function (r) {
+      if (seq !== S.seq) return;
       S.marks = r; S.wa = r.wa || S.wa;
       repick();
       render();
-    }, function (e) { root.appendChild(el("p", { class: "m-state err", text: e.message })); });
+    }, function (e) { if (seq === S.seq) root.appendChild(el("p", { class: "m-state err", text: e.message })); });
+  }
+
+  // The same exam in the other kind's list. Marks ids are "subject|folder name", the other list has full lesson paths, and
+  // two grades can share a folder name: then the title decides, and with no single answer nothing is picked.
+  function sameQuiz(from, list) {
+    var last = function (q) { return q.subject + "|" + String(q.lesson).toLowerCase().split("/").pop(); };
+    var hits = !from ? [] : list.filter(function (q) { return last(q) === last(from); });
+    if (hits.length > 1) hits = hits.filter(function (q) { return q.title === from.title; });
+    return hits.length === 1 ? hits[0].id : "";
+  }
+  function switchKind(k) {
+    if (k === S.kind) return;
+    var from = (S.quizzes || []).filter(function (q) { return q.id === S.quiz; })[0];
+    S.kept[S.kind] = { quizzes: S.quizzes, tpl: S.tpl };
+    var kept = S.kept[k] || {};
+    S.kind = k; S.quizzes = kept.quizzes || null; S.tpl = kept.tpl || (k === "unsolved" ? DEFAULT_TPL_UN : DEFAULT_TPL);
+    S.quiz = ""; S.marks = null; S.picked = {};
+    if (S.quizzes) pickQuiz(sameQuiz(from, S.quizzes)); else loadKind(from);
+  }
+  function loadKind(from) {
+    var seq = ++S.seq;
+    render();
+    root.appendChild(el("p", { class: "m-state", text: "بنجيب امتحاناتك…" }));
+    api({ action: "admin_fu2_tq_quizzes", kind: S.kind }).then(function (r) {
+      if (seq !== S.seq) return;
+      S.quizzes = r.quizzes || []; S.wa = r.wa;
+      if (r.template) { S.tpl = r.template; S.isDefault = r.is_default; }
+      pickQuiz(sameQuiz(from, S.quizzes));
+    }, function (e) { if (seq === S.seq) { render(); root.appendChild(el("p", { class: "m-state err", text: e.message })); } });
   }
 
   // ---------- boot ----------
-  function start(session) {
-    S.session = session;
-    clear(root).appendChild(el("p", { class: "m-state", text: "بنجيب امتحاناتك…" }));
-    api({ action: "admin_fu2_tq_quizzes" }).then(function (r) { S.quizzes = r.quizzes || []; S.wa = r.wa; if (r.template) { S.tpl = r.template; S.isDefault = r.is_default; } render(); },
-      function (e) { clear(root).appendChild(el("p", { class: "m-state err", text: e.message })); });
-  }
+  function start(session) { S.session = session; loadKind(null); }
+  if (window.I18n) window.I18n.onChange(function () { if (S.quizzes) render(); });   // the exam names' "N students" is written by render
   function loadScript(src) { return new Promise(function (ok, bad) { var s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = function () { bad(new Error("ما قدرناش نحمّل " + src)); }; document.head.appendChild(s); }); }
   function boot() {
     if (MOCK) { var g = document.getElementById("authgate"); if (g) g.remove(); start({ student_name: "Teacher" }); return; }

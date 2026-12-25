@@ -13,7 +13,7 @@
   "tools/quiz-maker-v2/apps_script/Requirements.gs",
   "tools/quiz-maker-v2/apps_script/Revenue.gs"
  ],
- "count": 1331,
+ "count": 1342,
  "items": {
   "ATTACH_LIST_HEADERS": {
    "kind": "var",
@@ -355,6 +355,31 @@
    "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
    "hash": "4f79c2dc12782ea4"
   },
+  "FU2_TU_DEFAULT_TEMPLATE": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
+   "hash": "28a30ace2a1bc7cf"
+  },
+  "FU2_TU_EVENT": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
+   "hash": "986d3d6e9eac7c55"
+  },
+  "FU2_TU_FIELDS": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
+   "hash": "8a03309c38f4d7cb"
+  },
+  "FU2_TU_SITE": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
+   "hash": "101879265cc5f4e5"
+  },
+  "FU2_TU_YEARS": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
+   "hash": "703b9e1debf4afdb"
+  },
   "FU2_WA_BACKUP_ALERT_H": {
    "kind": "var",
    "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
@@ -388,7 +413,7 @@
   "FU2_WA_EVENTS": {
    "kind": "var",
    "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
-   "hash": "47c42ac8bdb47d89"
+   "hash": "99fc39346a0b29cc"
   },
   "FU2_WA_HEADERS": {
    "kind": "var",
@@ -3953,7 +3978,7 @@
   "fu2_tq_checkTemplate_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
-   "hash": "47b9b73eb71f6ee7"
+   "hash": "cde6cb6afbe32de9"
   },
   "fu2_tq_clean_": {
    "kind": "function",
@@ -3973,7 +3998,7 @@
   "fu2_tq_marks_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
-   "hash": "cb770b8db3808062"
+   "hash": "f729a9f1c75459db"
   },
   "fu2_tq_num_": {
    "kind": "function",
@@ -3983,7 +4008,7 @@
   "fu2_tq_queue_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
-   "hash": "178d2529972bf1bb"
+   "hash": "c5679e38ed2588aa"
   },
   "fu2_tq_quizId_": {
    "kind": "function",
@@ -4003,17 +4028,17 @@
   "fu2_tq_quizzes_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
-   "hash": "418e8b2b49d4b517"
+   "hash": "0807ef1a51a0abfb"
   },
   "fu2_tq_ref_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
-   "hash": "90f64ff0af22b7e4"
+   "hash": "d0c2313fe02d4f24"
   },
   "fu2_tq_render_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
-   "hash": "e0a606f6d5929815"
+   "hash": "bf2f25263267b1d8"
   },
   "fu2_tq_routes_": {
    "kind": "function",
@@ -4028,7 +4053,7 @@
   "fu2_tq_savedTemplate_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
-   "hash": "e48ebbed2179f9bb"
+   "hash": "7210ab64a9af24fd"
   },
   "fu2_tq_sentState_": {
    "kind": "function",
@@ -4038,7 +4063,7 @@
   "fu2_tq_students_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
-   "hash": "30492b648d197dfe"
+   "hash": "5f03972fb4e4e2f7"
   },
   "fu2_tq_teacherId_": {
    "kind": "function",
@@ -4053,12 +4078,12 @@
   "fu2_tq_template_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
-   "hash": "8dda7a3ed6529e6f"
+   "hash": "a7c2775b320d10e1"
   },
   "fu2_tq_tplKey_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
-   "hash": "8caee3df5b6a64a8"
+   "hash": "5ef7241878cc614c"
   },
   "fu2_tq_waInfo_": {
    "kind": "function",
@@ -4074,6 +4099,36 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
    "hash": "87127b929596af7f"
+  },
+  "fu2_tu_info_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
+   "hash": "9c2452ab9d9a591f"
+  },
+  "fu2_tu_is_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
+   "hash": "666eb81fed0a30f0"
+  },
+  "fu2_tu_list_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
+   "hash": "e6f1bf87c873c3e0"
+  },
+  "fu2_tu_quizOf_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
+   "hash": "0dd39a9a81c807e2"
+  },
+  "fu2_tu_quizzes_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
+   "hash": "242a03d8534096b2"
+  },
+  "fu2_tu_solvers_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/FollowupTeacher.gs",
+   "hash": "7e77f5e9ddda6aa2"
   },
   "fu2_wa_alert_": {
    "kind": "function",
