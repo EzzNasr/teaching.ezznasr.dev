@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+
+<head>
+    <script src="/assets/auth.js?v=20261125"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Manrope:wght@500;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/theme.css">
+    <script src="/assets/theme.js" defer></script>
+    <style>
+        *{box-sizing:border-box}body{margin:0;background:var(--bg,#f7f9fc);color:var(--ink,#0b1f3a);font:16px/1.85 Cairo,Manrope,system-ui,sans-serif}
+        .pv{max-width:780px;margin:0 auto;padding:0 20px}
+        .pv-top{display:flex;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--line,#dde4ee)}
+        .pv-top .brand{display:flex;align-items:center;gap:9px;font:800 17px/1 Manrope,Cairo,sans-serif;color:inherit;text-decoration:none;margin-inline-end:auto}
+        .pv-top button{min-height:44px;padding:0 14px;border:1px solid var(--line-strong,#c6d1e0);border-radius:10px;background:var(--panel,#fff);color:inherit;font:600 14px inherit;font-family:inherit;cursor:pointer}
+        h1{font-size:32px;line-height:1.35;margin:36px 0 6px}h2{font-size:20px;line-height:1.5;margin:32px 0 6px}
+        [lang=en]{font-family:Manrope,Cairo,system-ui,sans-serif}
+        .pv-date{color:var(--ink-dim,#5a6b83);margin:0 0 14px;font-size:14.5px}
+        .pv a{color:var(--accent-strong,#2056bd)}html[data-theme=dark] .pv a:not(.pv-btn){color:var(--accent,#7fb0ff)}
+        ul{margin:6px 0;padding-inline-start:22px}li{margin:4px 0}
+        .pv-btn{display:inline-flex;align-items:center;min-height:46px;padding:0 20px;margin:8px 0;border-radius:11px;background:var(--accent,#2f6fed);color:#fff!important;font-weight:700;text-decoration:none}html[data-theme=dark] .pv-btn{color:#06152b!important}
+        .pv-en{margin-top:56px;border-top:1px solid var(--line,#dde4ee)}
+        footer{margin-top:56px;padding:22px 0 40px;border-top:1px solid var(--line,#dde4ee);color:var(--ink-dim,#5a6b83);font-size:14px}
+    </style>
+</head>
+
+<body>
+    <div class="pv">
+        <header class="pv-top">
+            <a class="brand" href="/"><img src="/assets/brand/handasa-mark.svg" alt="" width="28" height="28"><span translate="no">Handasa · هندسة</span></a>
+            <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark mode" aria-pressed="false"><span class="theme-icon" aria-hidden="true">☾</span></button>
+        </header>
+        <main>
+            <section>
+                <h1>الخصوصية</h1>
+                <p class="pv-date">آخر تحديث: ٢٥ ديسمبر ٢٠٢٦ · <a href="#english" lang="en">English</a></p>
+                <p>الصفحة دي بتقول بنحفظ إيه عن الطالب، وليه، ومين بيشوفه، وإزاي تطلب تعديله أو مسحه.</p>
+
+                <h2>بنحفظ إيه؟</h2>
+                <ul>
+                    <li><b>الحساب:</b> الاسم، رقم الموبايل، السنة الدراسية، رقم ولي الأمر، وكلمة السر بشكل مشفّر، مش زي ما بتكتبها.</li>
+                    <li><b>المذاكرة:</b> إجابات ودرجات الكويزات والواجبات، الملفات والصور اللي بترفعها، الدروس المفتوحة ليك، وشفت قد إيه من كل فيديو.</li>
+                    <li><b>الحضور:</b> الحصص اللي حضرتها. لو سجّلت حضورك من الموبايل بنحفظ كمان مكانك لحظة التسجيل ورمز بيميّز جهازك.</li>
+                    <li><b>الدفع:</b> الرقم اللي اتحوّل منه، رقم العملية، المبلغ والاشتراك. مبنطلبش ولا بنحفظ بيانات كروت بنكية.</li>
+                    <li><b>الرسايل:</b> رسايل المتابعة والدرجات اللي بنبعتها على واتساب، وطلبات تغيير كلمة السر.</li>
+                </ul>
+
+                <h2>بنستخدمها في إيه؟</h2>
+                <p>عشان نفتحلك دروسك، ونصحّح ونتابع مستواك، ونبلّغ ولي أمرك بالحضور والدرجات، ونأكد الدفع، ونحمي حسابك. رقمك بيظهر فوق الفيديو وإنت بتتفرج عشان نحمي الشرح من النسخ. مبنبيعش بياناتك ومفيش إعلانات على الموقع.</p>
+
+                <h2>مين بيشوفها؟</h2>
+                <ul>
+                    <li>إدارة الموقع، ومدرس المادة ومساعدينه في حدود شغلهم مع طلابهم.</li>
+                    <li>ولي الأمر، على الرقم المسجّل في الحساب.</li>
+                    <li>الخدمات اللي الموقع شغال عليها: جوجل (حفظ البيانات والملفات)، GitHub (استضافة الصفحات)، يوتيوب وفيميو (تشغيل الفيديو)، واتساب وتليجرام (الرسايل والتنبيهات). ممكن تحفظ البيانات على أجهزة بره مصر، وليها سياسات خصوصية خاصة بيها.</li>
+                </ul>
+
+                <h2>على جهازك</h2>
+                <p>المتصفح بيحفظ تسجيل دخولك واللغة والوضع الداكن وإجاباتك اللي لسه مبعتّهاش. تسجيل الخروج بيمسح تسجيل دخولك من الجهاز.</p>
+
+                <h2>بنحتفظ بيها قد إيه؟</h2>
+                <p>طول ما الحساب مفتوح، إلا لو طلبت مسحها. ممكن نحتاج نحتفظ بسجلات الدفع بعد كده لو القانون بيطلب ده.</p>
+
+                <h2>حقك</h2>
+                <p>تقدر تطلب نسخة من بياناتك، أو تصحيحها، أو مسح الحساب كله. لو الطالب أقل من ١٨ سنة، ولي الأمر يقدر يطلب ده بداله. ابعتلنا من الرقم المسجّل في الحساب عشان نتأكد إنه إنت.</p>
+                <p><a class="pv-btn" data-support href="https://wa.me/201275001758" target="_blank" rel="noopener">كلّم الدعم الفني على واتساب</a></p>
+            </section>
+
+            <section class="pv-en" id="english" lang="en" dir="ltr">
+                <h1>Privacy</h1>
+                <p class="pv-date">Last updated: 25 December 2026</p>
+                <p>What we keep about a student, why, who sees it, and how to have it corrected or deleted.</p>
+
+                <h2>What we keep</h2>
+                <ul>
+                    <li><b>Account:</b> name, mobile number, grade, parent's number, and the password in scrambled form, not as you type it.</li>
+                    <li><b>Learning:</b> quiz and homework answers and marks, the files and photos you upload, the lessons open to you, and how much of each video you watched.</li>
+                    <li><b>Attendance:</b> the classes you attended. If you check in from your phone, also your location at that moment and a code that identifies your device.</li>
+                    <li><b>Payments:</b> the number the money came from, the transaction number, the amount and the subscription. We never ask for or keep bank card details.</li>
+                    <li><b>Messages:</b> the follow-up and marks messages we send on WhatsApp, and password reset requests.</li>
+                </ul>
+
+                <h2>What we use it for</h2>
+                <p>To open your lessons, mark your work and follow your progress, tell your parent about attendance and marks, confirm payments, and protect your account. Your number is shown over videos while you watch, to protect them from copying. We don't sell your data and there are no ads on the site.</p>
+
+                <h2>Who sees it</h2>
+                <ul>
+                    <li>The site's management, and the subject's teacher and assistants, as far as their work with their students needs.</li>
+                    <li>The parent, on the number saved in the account.</li>
+                    <li>The services the site runs on: Google (data and files), GitHub (web pages), YouTube and Vimeo (videos), WhatsApp and Telegram (messages and alerts). They may keep data outside Egypt and have their own privacy policies.</li>
+                </ul>
+
+                <h2>On your device</h2>
+                <p>Your browser keeps your sign-in, language, dark mode and answers you haven't sent yet. Signing out removes your sign-in from the device.</p>
+
+                <h2>How long we keep it</h2>
+                <p>For as long as the account is open, unless you ask us to delete it. We may need to keep payment records longer if the law requires it.</p>
+
+                <h2>Your rights</h2>
+                <p>You can ask for a copy of your data, a correction, or deletion of the whole account. If the student is under 18, a parent can ask for them. Write from the number saved in the account, so we know it's you.</p>
+                <p><a class="pv-btn" data-support href="https://wa.me/201275001758" target="_blank" rel="noopener">Message Platform Technical Support</a></p>
+            </section>
+        </main>
+        <footer><span translate="no">© 2026 Handasa · هندسة · by Eng. EzzNasr</span></footer>
+    </div>
+    <script>
+        // The support number is one setting on the server (dashboard/support); until it is set, the links keep the site's usual number.
+        if (window.AuthEngine && AuthEngine.supportInfo) AuthEngine.supportInfo().then(function (r) {
+            if (/^\d{10,15}$/.test(r.wa || "")) document.querySelectorAll("[data-support]").forEach(function (a) { a.href = "https://wa.me/" + r.wa; });
+        }, function () {});
+    </script>
+</body>
+
+</html>

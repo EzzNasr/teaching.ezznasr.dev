@@ -43,6 +43,7 @@
     "my-revenue": ["teacher", "admin"],   // Phase 2.5 F: a teacher's own numbers (the owner may look too)
     "my-messages": ["teacher", "admin"],   // WhatsApp B2: a teacher sends their own students' quiz marks (FollowupTeacher.gs)
     "team": ["admin"],
+    "support": ["admin"],   // الدعم الفني: password reset requests (SupportReset.gs)
     "teacher-stats": ["admin"],
     "revenue": ["admin"],
     "packages": ["teacher", "admin"],   // a teacher manages the subscription cards of their own subjects

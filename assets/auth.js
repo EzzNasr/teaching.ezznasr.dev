@@ -435,6 +435,11 @@
     try { if (r) localStorage.setItem(RESET_KEY, JSON.stringify(r)); else localStorage.removeItem(RESET_KEY); } catch (e) {}
   }
 
+  // The privacy page, linked where a new account is made.
+  function privacyLink() {
+    return el("p", { class: "rs-privacy" }, [el("a", { href: "/privacy/", target: "_blank", rel: "noopener" }, ["Privacy \u00b7 \u0627\u0644\u062e\u0635\u0648\u0635\u064a\u0629"])]);
+  }
+
   // host: an element already on the page. o: {phone, primary, link, error, field, input, toggle (class names), legacy(), onDone(data)}
   function supportReset(host, o) {
     var polls = 0, timer = null;
@@ -617,6 +622,7 @@
     ".rs-text p{margin:0 0 6px;font-size:13.5px;line-height:1.6;color:var(--ink,#111);}.rs-text p[dir=rtl]{font-family:Cairo,var(--sans,sans-serif);}" +
     ".rs-code{margin:12px 0;padding:12px;text-align:center;border:1px dashed var(--line-strong,#bbb);border-radius:10px;font:700 28px/1.2 var(--mono,monospace);letter-spacing:.18em;color:var(--ink,#111);user-select:all;}" +
     ".rs-host .rs-open{display:block;box-sizing:border-box;width:100%;text-align:center;text-decoration:none;}" +
+    ".rs-privacy{margin:12px 0 0;text-align:center;font-size:12.5px;}.rs-privacy a{color:var(--ink-dim,#666);text-decoration:underline;}" +
     ".rs-wait{margin:12px 0 4px;text-align:center;font-size:13px;color:var(--ink-dim,#666);}" +
     ".rs-host .rs-text:last-child{margin-top:14px;}.rs-host .rs-text:last-child p{font-size:12.5px;color:var(--ink-dim,#666);}" +
     ".rs-host .qz-authswitch{display:block;margin:8px auto 0;}" +
@@ -1233,6 +1239,7 @@
       modal.appendChild(el("div", { class: "aew-field" }, [pw.wrap]));
       modal.appendChild(error);
       modal.appendChild(btn);
+      modal.appendChild(privacyLink());
       modal.appendChild(back);
       nameInput.focus();
     }
@@ -1775,6 +1782,7 @@
         el("div", { class: "qz-field" }, [pw.wrap]),
         errorMsg,
         el("div", { class: "qz-actions-row" }, [backBtn, registerBtn]),
+        privacyLink(),
       ]);
       root.appendChild(card);
     }
@@ -1797,6 +1805,7 @@
     mount: mount,
     getSession: getSession,
     clearSession: clearSession,
+    supportInfo: function () { return postToDrive({ action: "support_info" }); },   // {wa, name_en, name_ar}; wa "" = not set
     expireSession: expireSession,
     siteVersion: SITE_VERSION,
     getMyResults: getMyResults,

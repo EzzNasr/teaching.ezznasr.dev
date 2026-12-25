@@ -40,6 +40,7 @@
     { p: "revenue", en: "Site revenue", ar: "إيرادات الموقع", s: "money", ic: "trend", roles: ["admin"] },
     { p: "teacher-stats", en: "Teacher stats", ar: "أرقام المدرسين", s: "money", ic: "chart", roles: ["admin"] },
     { p: "team", en: "Team", ar: "الفريق", s: "team", ic: "team", roles: ["admin"] },
+    { p: "support", en: "Technical support", ar: "الدعم الفني", s: "team", ic: "key", roles: ["admin"] },
     { p: "my-team", en: "My team", ar: "فريقي", s: "team", ic: "team", roles: ["teacher"] }
   ];
   var ICONS = {

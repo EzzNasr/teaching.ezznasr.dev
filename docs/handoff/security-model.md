@@ -81,6 +81,14 @@ Ordered by how much they matter. Details, evidence and fixes are in the private 
 | Privacy | Minors' personal data and locations, with no written retention rule | Privacy note, retention and deletion procedure, a dedicated Google account |
 | Supply chain | Unpinned CI dependencies; an unofficial WhatsApp library on the phone | Lockfiles, pinned actions, update policy |
 
+**Password reset (Dec 2026, `SupportReset.gs`).** With a support number set, a reset needs a message from the student's or the
+parent's own WhatsApp (possession), not the parent's number (knowledge), and `reset_password` is refused. The browser holds a
+random secret, stored on the server only as a hash; a request works once, lasts 24 hours, is limited to 5 an hour per account,
+and staff rows are refused. Without a number the old, weaker form is still in use. What remains: someone holding the
+student's or parent's phone can reset, and a student can be tricked into sending another person's code (the window warns).
+
+**Privacy page:** `/privacy/` says what is stored and who sees it. Change it when a new kind of data is collected.
+
 ## 5. Rules for new code
 
 1. Start every handler with the right `_require*` call; add the action to `P4_ACTIONS`; write a test per role.
