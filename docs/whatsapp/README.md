@@ -209,7 +209,8 @@ there: until then the old form (parent's number) stays.
   "Manual request". Telegram shows the name, both numbers and a request number, with Approve / Deny; the dashboard page has the same.
   Call one of the two numbers and ask for the request number before approving: anybody can press the button for another student.
 - **Setup, in this order:** 1. update the spare phone's copy of `tools/wa-sender`. 2. add to `config.json`
-  `{ "name": "support", "phone_number": "2010XXXXXXXX", "support": true }`. 3. link it: `npm run pair -- --session support`.
+  `{ "name": "support", "phone_number": "2010XXXXXXXX", "support": true }`,
+  or add a number named exactly `support` in the Quiz Maker app's phone tab. 3. link it: `npm run pair -- --session support`.
   4. add `support` to `WA_DEVICE_SESSIONS`. 5. restart the sender. 6. on the page, save the number with `support` in the second box.
   Saving the number switches the old form off for every student, so do it last.
 - **The phone** asks for codes every 15 seconds (45 at night), at any hour: a code is only ever sent because someone just asked for it.
