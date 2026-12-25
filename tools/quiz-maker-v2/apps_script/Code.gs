@@ -647,11 +647,13 @@ function handleTelegramUpdate(e, update) {
     // ap:/rj: = payment approve/reject (payments bot); ad:/dd: = attendance device approve/deny (attendance bot, AttTelegram.gs).
     // FU2: fu: = follow-up notification buttons (snooze / done), handled by fu2_notify_telegramCallback_ (FollowupNotify.gs).
     // sx: = mark a forwarded SMS as already counted (PaymentIntake.gs); approves nothing.
-    var m = /^(ap|rj|fr|ad|dd|fu|sx):(\S+)$/.exec(String(cq.data));
+    // sa:/sd: = approve/deny a manual password reset request (SupportReset.gs).
+    var m = /^(ap|rj|fr|ad|dd|fu|sx|sa|sd):(\S+)$/.exec(String(cq.data));
     if (!m) return _json({ ok: true });
     var isAtt = m[1] === "ad" || m[1] === "dd";
     var isFu = m[1] === "fu";   // FU2:
-    if (botKey && (isAtt || isFu)) return _json({ ok: true });   // subject bots only carry payment buttons
+    var isReset = m[1] === "sa" || m[1] === "sd";
+    if (botKey && (isAtt || isFu || isReset)) return _json({ ok: true });   // subject bots only carry payment buttons
     var adminIds = isAtt ? attt_adminIds_() : _tgAdminIds(botKey);
     var call = isAtt ? attt_call_ : function (method, body) { return _tgCall(method, body, botKey); };
     if (adminIds.indexOf(String(cq.from.id)) === -1) return _json({ ok: true });
@@ -671,6 +673,8 @@ function handleTelegramUpdate(e, update) {
       var verdict;
       if (m[1] === "sx") {
         verdict = typeof pi_closeSmsFromTelegram_ === "function" ? pi_closeSmsFromTelegram_(m[2]) : "Not available.";
+      } else if (isReset) {   // returns the verdict line itself, never throws
+        verdict = typeof sr_decideFromTelegram_ === "function" ? sr_decideFromTelegram_(m[2], m[1] === "sa") : "Not available.";
       } else if (isFu) {   // FU2: returns the verdict line itself, never throws
         verdict = typeof fu2_notify_telegramCallback_ === "function" ? fu2_notify_telegramCallback_(cq) : "Not available.";
       } else if (isAtt) {
@@ -1634,6 +1638,8 @@ function doPost(e) {
         return _json(_p2Post("sr_start", { ok: true, off: true }, payload));
       case "reset_status":
         return _json(_p2Post("sr_status", { ok: false, error: "Not available." }, payload));
+      case "reset_manual":
+        return _json(_p2Post("sr_manual", { ok: false, error: "Not available." }, payload));
       case "reset_finish":
         return _json(_p2Post("p3_withRole", _p2Post("sr_finish", { ok: false, error: "Not available." }, payload), payload));
 
@@ -9286,7 +9292,7 @@ var P4_ACTIONS = (function () {
   // Public (student or open) actions, listed explicitly
   add("ping", { rule: "PUB", needs: [], tok: true });
   add("p4_session_scope", { rule: "PUB", needs: [] });
-  add("check_student register_student login_student reset_password support_info reset_start reset_status reset_finish update_profile get_my_results get_video get_quiz get_quiz_review get_quiz_state " +
+  add("check_student register_student login_student reset_password support_info reset_start reset_status reset_manual reset_finish update_profile get_my_results get_video get_quiz get_quiz_review get_quiz_state " +
       "get_subscription_options record_watch request_access request_subscription upload_submission upload_quiz_result upload_written_image p3_session_role " +
       "check_session report_photos",   // 99d91f0 (restored): is my sign-in still the live one / photos settled
       { rule: "PUB", needs: [] });

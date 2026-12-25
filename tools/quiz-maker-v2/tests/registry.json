@@ -2264,7 +2264,7 @@
     },
     {
       "id": "R-RESET-1",
-      "title": "Password reset through Platform Technical Support (SupportReset.gs): off until the owner saves a number, then knowing the parent's number resets nothing; only a message from the student's or parent's number, or the owner, approves; one use, 24 hours, 5 an hour, staff refused, secret stored hashed",
+      "title": "Password reset through Platform Technical Support (SupportReset.gs): off until the owner saves a number, then knowing the parent's number resets nothing; a code goes to the student's or parent's WhatsApp, 2 a day, 15 minutes, 5 tries, one use; then a manual request the owner approves or denies on Telegram or the dashboard; staff refused, secret stored hashed",
       "status": "active",
       "owner": "support-2026-12",
       "cmd": [
@@ -2274,7 +2274,7 @@
     },
     {
       "id": "R-RESET-2",
-      "title": "The support number on the phone reads reset codes only: every other message is dropped, unlogged; only the sender's number and the code go to the server, retried without a network",
+      "title": "The support number on the phone only sends reset codes: at once, each one once, results kept without a network, silent while offline, no number or code in the log, never a parents' message",
       "status": "active",
       "owner": "support-2026-12",
       "cmd": [
@@ -2284,7 +2284,7 @@
     },
     {
       "id": "R-RESET-3",
-      "title": "Reset by WhatsApp code in both sign-in windows (resume, reject, approve, new password; old form while off), dashboard/support for the owner, and the /privacy/ page, phone and desktop, light and dark",
+      "title": "Reset by WhatsApp code in both sign-in windows (own or parent's number, wrong code, resume, not sent), the manual request (deny, approve), the old form while off, dashboard/support for the owner, and the /privacy/ page, phone and desktop, light and dark",
       "status": "active",
       "owner": "support-2026-12",
       "needs": "playwright",

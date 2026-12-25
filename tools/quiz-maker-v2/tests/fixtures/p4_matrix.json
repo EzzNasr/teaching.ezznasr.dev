@@ -1173,6 +1173,14 @@
       "fields": {}
     },
     {
+      "action": "reset_manual",
+      "rule": "PUB",
+      "needs": [],
+      "via": [],
+      "filter": null,
+      "fields": {}
+    },
+    {
       "action": "reset_finish",
       "rule": "PUB",
       "needs": [],

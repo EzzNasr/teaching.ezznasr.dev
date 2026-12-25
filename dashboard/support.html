@@ -69,7 +69,11 @@
   }
   function call(p) { return window.AuthEngine.adminCall(SES, p).then(function (r) { if (!r || r.ok === false) throw new Error((r && r.error) || "failed"); return r; }); }
   var local = function (d) { return /^201\d{9}$/.test(d) ? d.slice(1) : d; };
-  var STATE = { verified: ["اتوافق عليه", "Approved"], used: ["غيّر كلمة السر", "Password changed"], rejected: ["اترفض", "Rejected"], expired: ["انتهى", "Ended"] };
+  var STATE = { queued: ["الكود بيتبعت", "Sending"], sending: ["الكود بيتبعت", "Sending"], sent: ["الكود اتبعت", "Code sent"], failed: ["الكود متبعتش", "Code not sent"], locked: ["كود غلط ٥ مرات", "Wrong code 5 times"],
+    verified: ["اتوافق عليه", "Approved"], used: ["غيّر كلمة السر", "Password changed"], rejected: ["اترفض", "Rejected"], expired: ["انتهى", "Ended"] };
+
+  var WHY = { limit: ["استخدم الكودين بتوع النهارده.", "Used today's 2 codes."], offline: ["موبايل الدعم الفني كان مش متصل.", "The support phone was offline."],
+    busy: ["رقم الدعم وصل لحد الرسائل اليومي.", "The support number reached its daily limit."], not_sent: ["الكود متبعتش على الواتساب.", "The code could not be sent."] };
 
   function load() {
     clearTimeout(timer);
@@ -78,7 +82,7 @@
     }).then(function () { timer = setTimeout(function () { if (!document.hidden) load(); else timer = setTimeout(load, 30000); }, 30000); });
   }
   function decide(r, approve) {
-    if (approve && !window.confirm(T("الرسالة وصلت من رقم الطالب أو ولي أمره اللي ظاهرين هنا، ومعاها الكود " + r.code + "؟", "Did the message come from one of the two numbers shown, with the code " + r.code + "?"))) return;
+    if (approve && !window.confirm(T("كلّمت رقم من الاتنين دول، وقالك رقم الطلب " + r.code + "؟", "Did you call one of the numbers shown, and did they tell you request number " + r.code + "?"))) return;
     call({ action: "admin_fu2_sr_decide", id: r.id, approve: approve }).then(function () { NOTE = { t: approve ? T("تمام. الطالب يقدر يختار كلمة سر جديدة دلوقتي.", "Done. The student can choose a new password now.") : T("اترفض الطلب.", "Request rejected.") }; }, function (e) { NOTE = { t: e.message, err: 1 }; }).then(load);
   }
   function requestBox(r) {
@@ -87,7 +91,7 @@
     return el("div", { class: "su-req" }, [el("b", { dir: "auto", text: r.name || r.phone }), el("span", { class: "su-code", dir: "ltr", text: r.code }),
       el("div", { class: "su-nums" }, [el("span", {}, [T("رقم الطالب: ", "Student: "), el("bdi", { text: local(r.phone) })]),
         r.parent_phone ? el("span", {}, [T("ولي الأمر: ", "Parent: "), el("bdi", { text: local(r.parent_phone) })]) : null, el("span", { dir: "ltr", text: r.created_at.slice(0, 16) })]),
-      r.note === "other_number" ? el("p", { class: "su-msg err", text: T("الكود وصل من رقم تاني غير الرقمين دول.", "The code arrived from a different number.") }) : null,
+      el("p", { style: "margin:0 0 12px", text: WHY[r.note] ? T(WHY[r.note][0], WHY[r.note][1]) : "" }),
       el("div", { class: "su-row" }, [yes, no])]);
   }
   function settings() {
@@ -101,12 +105,11 @@
       save.disabled = true;
       call({ action: "admin_fu2_sr_set", wa: wa.value, session: ses.value }).then(function (r) { D = r; draft = null; NOTE = { t: T("اتحفظ.", "Saved.") }; draw(); }, function (e) { NOTE = { t: e.message, err: 1 }; draw(); });
     });
-    var st = D.session_state;
     return el("section", { class: "su-card" }, [el("h2", { text: T("رقم الدعم الفني", "Support number") }),
-      el("p", { text: D.wa ? T("الطلاب بيبعتوا الكود على الرقم ده.", "Students send their code to this number.") : T("لسه مفيش رقم. لحد ما تحطه، «نسيت كلمة السر» شغالة بالطريقة القديمة (رقم ولي الأمر).", "No number yet. Until you add one, \"Forgot password\" works the old way (parent's number).") }),
-      el("div", { class: "su-row" }, [el("label", { class: "su-f" }, [T("رقم الواتساب", "WhatsApp number"), wa]), el("label", { class: "su-f" }, [T("اسم الرقم على التابلت (للموافقة التلقائية)", "Name on the phone app (for automatic approval)"), ses]), save]),
-      el("p", { style: "margin:12px 0 0", text: !D.session ? T("من غير اسم: إنت بتوافق على كل طلب بنفسك من هنا.", "No name: you approve each request here yourself.")
-        : st === "connected" ? T("التأكيد التلقائي شغال ✅", "Automatic approval is on ✅") : T("الرقم مش متصل على التابلت دلوقتي، فوافق بنفسك من هنا.", "That number isn't connected on the phone app now, so approve here yourself.") })]);
+      el("p", { text: D.wa ? T("أكواد تغيير كلمة السر بتتبعت للطلاب من الرقم ده.", "Reset codes are sent to students from this number.") : T("لسه مفيش رقم. لحد ما تحطه، «نسيت كلمة السر» شغالة بالطريقة القديمة (رقم ولي الأمر).", "No number yet. Until you add one, \"Forgot password\" works the old way (parent's number).") }),
+      el("div", { class: "su-row" }, [el("label", { class: "su-f" }, [T("رقم الواتساب", "WhatsApp number"), wa]), el("label", { class: "su-f" }, [T("اسم الرقم على موبايل الواتساب (عشان يبعت الأكواد)", "Name on the phone app (so it can send codes)"), ses]), save]),
+      el("p", { style: "margin:12px 0 0", text: !D.session ? T("من غير اسم: مفيش أكواد بتتبعت، وكل طلب بيجيلك توافق عليه بنفسك.", "No name: no codes are sent, and every request comes to you.")
+        : D.online ? T("إرسال الأكواد شغال ✅", "Sending codes is on ✅") : T("الرقم مش متصل دلوقتي، فالطلاب بيبعتولك طلبات يدوية.", "That number is offline now, so students send you manual requests.") })]);
   }
   function draw() {
     if (!D) return;
@@ -114,7 +117,7 @@
     root.textContent = "";
     var open = D.rows.filter(function (r) { return r.status === "pending"; }), done = D.rows.filter(function (r) { return r.status !== "pending"; }).slice(0, 15);
     root.appendChild(el("h1", { text: T("الدعم الفني", "Platform Technical Support") }));
-    root.appendChild(el("p", { class: "su-sub", text: T("طلبات تغيير كلمة السر. وافق بس لو الرسالة جات من رقم الطالب أو ولي أمره بالكود نفسه.", "Password reset requests. Approve only when the message came from the student's or the parent's number, with the same code.") }));
+    root.appendChild(el("p", { class: "su-sub", text: T("الطلبات اليدوية لتغيير كلمة السر. قبل ما توافق، كلّم رقم الطالب أو ولي أمره واسأله عن رقم الطلب اللي على شاشته.", "Manual password reset requests. Before approving, call the student's or the parent's number and ask for the request number on their screen.") }));
     if (NOTE) root.appendChild(el("p", { class: "su-msg" + (NOTE.err ? " err" : ""), role: "status", text: NOTE.t }));
     NOTE = null;
     root.appendChild(el("section", { class: "su-card", id: "su-open" }, [el("h2", { text: T("مستنيين موافقتك", "Waiting for you") + " (" + open.length + ")" })]

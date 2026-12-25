@@ -32,20 +32,19 @@ async function main() {
   const api = makeApi(cfg);
   const mig = migrateLegacy(cfg, __dirname, cfg._sessions);   // the old single-number files -> sessions/ezz-main/
   if (mig.moved.length) log("moved the old login into sessions/" + mig.name + "/: " + mig.moved.join(", "));
-  const sessions = {};
+  const sessions = {}, supports = [];
   for (const s of cfg._sessions) {
     const wa = await require("./lib/wa").connect({ auth_dir: s.authDir, sent_file: s.sentFile, session: s.name }, m => log("[" + s.name + "] " + m));
     if (!wa.registered()) log("[" + s.name + "] not linked yet: run `npm run pair -- --session " + s.name + "` (the others keep sending)");
     const inbox = s.receives ? new Inbox(s.inboxFile, s.chats) : null;
     if (inbox) wa.onIncoming(m => { if (inbox.offer(m)) log("[" + s.name + "] inbox: kept a message from " + (m.chat_alt || m.chat)); });
     if (s.support) {
-      const sup = new Support({ session: s.name, send: api.supportIn, log: m => log("[" + s.name + "] " + m) });
-      wa.onIncoming(m => { sup.offer(m); });
-      log("[" + s.name + "] support number: reads password reset codes only, nothing else is kept");
+      supports.push(new Support({ session: s.name, wa, ask: api.supportOut, log: m => log("[" + s.name + "] " + m) }).start());
+      log("[" + s.name + "] support number: sends password reset codes only, reads nothing");
     }
     sessions[s.name] = { wa, journal: new Journal(s.journalFile), cap: s.cap, hours: s.hours, sends: s.sends, inbox };
     if (s.sends) log("[" + s.name + "] daily cap " + s.cap + ", sends " + s.hours.from + ":00-" + s.hours.to + ":00");
-    else log("[" + s.name + "] receive only (never sends)");
+    else if (!s.support) log("[" + s.name + "] receive only (never sends)");
     if (inbox) log("[" + s.name + "] inbox: " + s.chats.length + " chat" + (s.chats.length === 1 ? "" : "s") + " listed, " + inbox.size() + " message(s) waiting for the server" + (s.chats.length ? "" : " (none listed: nothing is kept)"));
   }
   const all = Object.values(sessions);
@@ -54,10 +53,11 @@ async function main() {
   let rounds = 0, lastWhy = null;
   const ctx = {};   // loop.js keeps the heartbeat timing here
   let inRound = false;
-  const stopNow = why => { log("stopping (" + why + ")"); all.forEach(s => s.wa.stop()); setTimeout(() => process.exit(0), 1500); };
+  const stopNow = why => { log("stopping (" + why + ")"); supports.forEach(s => s.stop()); all.forEach(s => s.wa.stop()); setTimeout(() => process.exit(0), 1500); };
   process.on("SIGTERM", () => {
     if (ctx.stopping) return;
     ctx.stopping = true;
+    supports.forEach(s => s.stop());
     if (inRound) log("stop asked: finishing the message being sent first"); else stopNow("asked");
   });
   const stateFile = path.join(__dirname, "data", "backup-state.json");
@@ -69,6 +69,7 @@ async function main() {
     if (ctx.stopping) return stopNow("asked");
     if (nightlyDue(stateFile, new Date())) {
       log("nightly backup: closing the WhatsApp connections");
+      supports.forEach(s => s.stop());
       all.forEach(s => s.wa.stop());
       await new Promise(res => setTimeout(res, 3000));   // let the login files settle
       let res;

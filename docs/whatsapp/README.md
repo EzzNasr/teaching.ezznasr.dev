@@ -197,22 +197,24 @@ Tests: `node tests/wa/inbox.test.js`. The new phone for the three sending number
     calendar, database, domain page, property or option. Items without a row id, done cards and deleted/cancelled items are
     left alone; it deletes nothing and sends nothing.
 
-### G. The support number: password reset codes (built 2026-12-25)
+### G. The support number: password reset codes (built 2026-12-25; our number sends the code since the owner's decision that day)
 
-**Platform Technical Support · الدعم الفني.** "Forgot password?" shows a 6-digit code; the student sends it on WhatsApp from
-their own or their parent's number (the numbers on the account) to the support number, then sets a new password in the same
-browser. Server: `SupportReset.gs`. Owner's page: `dashboard/support.html`. Off until a number is saved there: until then the
-old form (parent's number) stays.
+**Platform Technical Support · الدعم الفني.** "Forgot password?" asks which WhatsApp to use (the student's own or the parent's, the
+numbers on the account). The spare phone sends a 6-digit code there from the support number, and the student types it with a new
+password. Server: `SupportReset.gs`. Phone: `lib/support.js`. Owner's page: `dashboard/support.html`. Off until a number is saved
+there: until then the old form (parent's number) stays.
 
-- **By hand (nothing to install):** save the number on the page and leave the second box empty. Each request sends a Telegram
-  notice; open the page, compare the code and the sender's number, then approve or reject.
-- **Automatic:** link the number on the spare phone (`node pair.js`), add to `config.json`
-  `{ "name": "support", "phone_number": "2010XXXXXXXX", "mode": "receive", "support": true }`, add `support` to
-  `WA_DEVICE_SESSIONS`, restart the sender, then type `support` in the second box on the page.
-- **What the phone reads:** `lib/support.js` looks at new private messages for the reset words plus a 6-digit code. Only the
-  sender's number and the code go to the server; every other message is dropped, not stored and not logged.
-- WhatsApp sometimes hides a sender's number. Such a request stays waiting, and the owner can approve it on the page.
-- A request lasts 24 hours, works once, and never works for staff accounts.
+- **Limits:** 2 codes per student per day (one that was never sent does not count), 60 a day in all, 15 minutes and 5 tries per code.
+- **Manual request:** after the 2 codes, or when a code cannot be sent (phone offline, no WhatsApp on that number), the student presses
+  "Manual request". Telegram shows the name, both numbers and a request number, with Approve / Deny; the dashboard page has the same.
+  Call one of the two numbers and ask for the request number before approving: anybody can press the button for another student.
+- **Setup, in this order:** 1. update the spare phone's copy of `tools/wa-sender`. 2. add to `config.json`
+  `{ "name": "support", "phone_number": "2010XXXXXXXX", "support": true }`. 3. link it: `npm run pair -- --session support`.
+  4. add `support` to `WA_DEVICE_SESSIONS`. 5. restart the sender. 6. on the page, save the number with `support` in the second box.
+  Saving the number switches the old form off for every student, so do it last.
+- **The phone** asks for codes every 15 seconds (45 at night), at any hour: a code is only ever sent because someone just asked for it.
+  This number takes no parents' messages and reads nothing that is sent to it.
+- A request works once, only in the browser that asked, and never for staff accounts.
 
 ## 5. Keeping the number safe (ban risk)
 

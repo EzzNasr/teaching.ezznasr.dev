@@ -418,17 +418,18 @@
   }
 
   // -- Password reset through Platform Technical Support (SupportReset.gs, Dec 2026) ------------------
-  // The student sends a 6-digit code on WhatsApp from their own or their parent's number; once it is confirmed, this
-  // same browser sets the new password. The request is remembered on this device, so closing the page to open WhatsApp
-  // (or waiting for a person to approve it) loses nothing. While the owner has not set a support number the server
-  // answers {off: true} and the old parent-number form is shown (o.legacy).
+  // A 6-digit code goes by WhatsApp from the support number to a number on the account (the student's own or the parent's);
+  // it is typed here with the new password. Two codes a day; after that, or when a code cannot be sent, the student may ask
+  // for a manual request, which the owner approves or denies. The request is remembered on this device, so closing the page
+  // loses nothing. While the owner has not set a support number the old parent-number form is shown (o.legacy).
   var RESET_KEY = "teaching_reset";
-  var RESET_POLL_MS = 8000, RESET_POLL_MAX = 75;   // about ten minutes, then the button checks
+  var RESET_POLL_MS = 4000, RESET_POLL_MAX = 60;          // a code: about four minutes
+  var RESET_SLOW_MS = 10000, RESET_SLOW_MAX = 60;         // a manual request: about ten minutes, then the button checks
 
   function savedReset(phone) {
     try {
       var r = JSON.parse(localStorage.getItem(RESET_KEY) || "null");
-      return r && r.request && samePhone(r.phone, phone) && Date.now() - r.at < 48 * 3600000 ? r : null;
+      return r && r.request && r.kind && samePhone(r.phone, phone) && Date.now() - r.at < (r.kind === "manual" ? 48 * 3600000 : 18 * 60000) ? r : null;
     } catch (e) { return null; }
   }
   function saveReset(r) {
@@ -443,65 +444,141 @@
   // host: an element already on the page. o: {phone, primary, link, error, field, input, toggle (class names), legacy(), onDone(data)}
   function supportReset(host, o) {
     var polls = 0, timer = null;
+    var WHY = {
+      limit: ["You have used today's 2 codes.", "استخدمت الكودين بتوع النهارده."],
+      offline: ["The code can't be sent on WhatsApp right now.", "مش هنقدر نبعت الكود على واتساب دلوقتي."],
+      busy: ["No more codes can be sent today.", "مش هينفع نبعت أكواد تانية النهارده."],
+      no_whatsapp: ["That number is not on WhatsApp.", "الرقم ده مش على واتساب."],
+      not_sent: ["The code could not be sent.", "الكود متبعتش."],
+    };
     function show(nodes) { clearTimeout(timer); host.textContent = ""; nodes.forEach(function (n) { if (n) host.appendChild(n); }); }
     function both(en, ar) { return el("div", { class: "rs-text" }, [el("p", {}, [en]), el("p", { dir: "rtl", lang: "ar" }, [ar])]); }
     function button(text, cls, fn) { var b = el("button", { class: cls, type: "button" }, [text]); b.addEventListener("click", function () { fn(b); }); return b; }
-    function failed(message) {
-      show([el("div", { class: o.error, role: "alert" }, [message]), button("Try again", o.link, begin)]);
-    }
-    function begin() {
+    function api(p) { return postToDrive(p); }
+    function wait(text) { show([el("p", { class: "rs-wait", role: "status" }, [text])]); }
+    function failed(message) { show([el("div", { class: o.error, role: "alert" }, [message]), button("Try again", o.link, where)]); }
+
+    // 1. which WhatsApp
+    function where() {
       saveReset(null);
-      show([el("p", { class: "rs-wait", role: "status" }, ["Getting your code\u2026"])]);
-      postToDrive({ action: "reset_start", phone: canonicalPhone(o.phone) }).then(function (d) {
+      show([
+        both("We will send a code on WhatsApp to a number on this account. Where should it go?", "هنبعتلك كود على واتساب على رقم متسجل على الحساب. نبعته فين؟"),
+        button("My WhatsApp · واتساب بتاعي", o.primary + " rs-own", function () { send("own"); }),
+        button("My parent's WhatsApp · واتساب ولي الأمر", o.primary + " rs-parent", function () { send("parent"); }),
+      ]);
+    }
+    function send(to) {
+      wait("Sending your code…");
+      api({ action: "reset_start", phone: canonicalPhone(o.phone), to: to }).then(function (d) {
         if (!host.isConnected) return;
         if (d.off) return o.legacy();
-        var r = { phone: canonicalPhone(o.phone), request: d.request, code: d.code, wa: d.wa, at: Date.now() };
+        if (d.manual) return offer(d.manual);
+        var r = { kind: "code", phone: canonicalPhone(o.phone), request: d.request, to: to, minutes: d.minutes, left: d.left, at: Date.now() };
+        saveReset(r); typeCode(r);
+      }, function (e) { if (host.isConnected) failed(e.message || "Couldn't send the code."); });
+    }
+
+    // 2. the code and the new password
+    function typeCode(r) {
+      var status = el("p", { class: "rs-wait", role: "status" }, ["Sending the code…"]);
+      var code = el("input", { class: (o.input + " rs-input").trim(), type: "text", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "10", placeholder: "6-digit code", "aria-label": "6-digit code", dir: "ltr" });
+      var form = passwordForm(r, "Save the new password", code);
+      show([
+        both("Type the code from " + (r.to === "parent" ? "your parent's" : "your") + " WhatsApp and choose a new password.",
+          "اكتب الكود اللي وصل على واتساب " + (r.to === "parent" ? "ولي أمرك" : "بتاعك") + " واختار كلمة سر جديدة."),
+        status, el("div", { class: o.field }, [code]),
+      ].concat(form, [
+        button("Get a new code", o.link, where),
+        both("Never give this code to anyone, even if they say they are from support.", "متديش الكود لأي حد، حتى لو قال إنه من الدعم الفني."),
+      ]));
+      polls = 0; code.focus(); follow();
+      function follow() {
+        api({ action: "reset_status", request: r.request }).then(function (d) { return d; }, function () { return { status: "queued" }; }).then(function (d) {
+          if (!host.isConnected || !status.isConnected) return;
+          if (d.status === "failed") { saveReset(null); return offer(WHY[d.note] ? d.note : "not_sent"); }
+          if (d.status === "expired" || d.status === "locked" || d.status === "used") { saveReset(null); return failed("This code has ended."); }
+          if (d.status === "sent") { status.textContent = "Sent ✓ The code works for " + (r.minutes || 15) + " minutes."; return; }
+          if (++polls < RESET_POLL_MAX) timer = setTimeout(follow, RESET_POLL_MS);
+          else status.textContent = "Check WhatsApp. If nothing arrived, get a new code.";
+        });
+      }
+    }
+    // the new password, with the code field above it when there is one -> [nodes]
+    function passwordForm(r, label, code) {
+      var pw = passwordField("New password", o.input, o.toggle, "new-password"), error = el("div", { class: o.error, role: "alert" }), busy = false;
+      var btn = button(label, o.primary + " rs-save", submit);
+      function digits() { return code ? code.value.replace(/[٠-٩]/g, function (c) { return c.charCodeAt(0) - 0x0660; }).replace(/\D/g, "") : ""; }
+      function submit() {
+        if (busy) return;
+        if (code && digits().length !== 6) { error.textContent = "Type the 6-digit code."; code.focus(); return; }
+        if (pw.input.value.length < 8) { error.textContent = "Choose a password (8+ characters)."; pw.input.focus(); return; }
+        busy = true; setBusy(btn, true); error.textContent = "";
+        sha256Hex(pw.input.value).then(function (hash) {
+          var p = { action: "reset_finish", request: r.request, new_password_hash: hash };
+          if (code) p.code = digits();
+          return api(p);
+        }).then(function (d) { clearTimeout(timer); saveReset(null); o.onDone(d); }, function (e) {
+          busy = false; setBusy(btn, false);
+          if (/Start again/.test(e.message || "")) { saveReset(null); return failed(e.message); }
+          error.textContent = e.message || "Couldn't save the password.";
+        });
+      }
+      [code, pw.input].forEach(function (i) { if (i) i.addEventListener("keydown", function (e) { if (e.key === "Enter") submit(); }); });
+      return [el("div", { class: o.field }, [pw.wrap]), error, btn];
+    }
+
+    // 3. no code possible: a manual request
+    function offer(why) {
+      var w = WHY[why] || WHY.not_sent;
+      show([
+        both(w[0], w[1]),
+        both("You can send a manual request. A person checks it and may call you or your parent.", "ممكن تبعت طلب يدوي. حد هيراجعه، وممكن يكلمك أو يكلم ولي أمرك."),
+        button("Manual request · طلب يدوي", o.primary + " rs-manual", ask),
+        why === "limit" || why === "busy" ? null : button("Try a code again", o.link, where),
+      ]);
+    }
+    function ask() {
+      wait("Sending your request…");
+      api({ action: "reset_manual", phone: canonicalPhone(o.phone) }).then(function (d) {
+        if (!host.isConnected) return;
+        if (d.off) return o.legacy();
+        var r = { kind: "manual", phone: canonicalPhone(o.phone), request: d.request, ref: d.ref, at: Date.now() };
         saveReset(r); waiting(r);
-      }, function (e) { if (host.isConnected) failed(e.message || "Couldn't start the reset."); });
+      }, function (e) { if (host.isConnected) failed(e.message || "Couldn't send the request."); });
     }
     function waiting(r) {
-      var status = el("p", { class: "rs-wait", role: "status" }, ["Waiting for your message\u2026"]);
-      var text = "\u0637\u0644\u0628 \u062a\u063a\u064a\u064a\u0631 \u0643\u0644\u0645\u0629 \u0627\u0644\u0633\u0631 \u0641\u064a Handasa\n\u0627\u0644\u0643\u0648\u062f: " + r.code;
-      var open = el("a", { class: o.primary + " rs-open", target: "_blank", rel: "noopener", href: "https://wa.me/" + r.wa + "?text=" + encodeURIComponent(text) }, ["Send it on WhatsApp"]);
+      var status = el("p", { class: "rs-wait", role: "status" }, ["Waiting for approval…"]);
       show([
-        both("Send this code to Platform Technical Support from YOUR WhatsApp or your parent's (the numbers on this account).",
-          "\u0627\u0628\u0639\u062a \u0627\u0644\u0643\u0648\u062f \u062f\u0647 \u0644\u0644\u062f\u0639\u0645 \u0627\u0644\u0641\u0646\u064a \u0645\u0646 \u0648\u0627\u062a\u0633\u0627\u0628 \u0631\u0642\u0645\u0643 \u0623\u0648 \u0631\u0642\u0645 \u0648\u0644\u064a \u0623\u0645\u0631\u0643 \u0627\u0644\u0645\u0633\u062c\u0644 \u0639\u0644\u0649 \u0627\u0644\u062d\u0633\u0627\u0628."),
-        el("div", { class: "rs-code", "aria-label": "Your code" }, [r.code]),
-        open, status,
-        button("I sent it \u2014 check now", o.link, function () { check(r, status, true); }),
-        button("Get a new code", o.link, begin),
-        both("Never send a code that someone else gave you.", "\u0645\u062a\u0628\u0639\u062a\u0634 \u0643\u0648\u062f \u062d\u062f \u062a\u0627\u0646\u064a \u0637\u0644\u0628\u0647 \u0645\u0646\u0643."),
+        both("Your request was sent. If support calls you, tell them this request number:", "طلبك اتبعت. لو الدعم الفني كلمك، قوله رقم الطلب ده:"),
+        el("div", { class: "rs-code", "aria-label": "Request number" }, [r.ref]),
+        status,
+        button("Check now", o.link, function () { check(r, status, true); }),
+        both("You can close this page and come back on this same device.", "ممكن تقفل الصفحة وترجعلها بعدين من نفس الجهاز."),
       ]);
-      polls = 0; timer = setTimeout(function () { check(r, status, false); }, RESET_POLL_MS);
+      polls = 0; check(r, status, false);
     }
     function check(r, status, pressed) {
       clearTimeout(timer);
       if (!host.isConnected) return;
-      if (pressed) { polls = 0; status.textContent = "Checking\u2026"; }
-      postToDrive({ action: "reset_status", request: r.request }).then(function (d) { return d.status; }, function () { return "pending"; }).then(function (st) {
-        if (!host.isConnected) return;
-        if (st === "verified") return choose(r);
-        if (st !== "pending") { saveReset(null); return failed(st === "rejected" ? "Support could not confirm this request." : "This code has ended."); }
-        status.textContent = pressed ? "Not confirmed yet. Some requests are checked by a person; you can close this page and come back later." : "Waiting for your message\u2026";
-        if (++polls < RESET_POLL_MAX) timer = setTimeout(function () { check(r, status, false); }, RESET_POLL_MS);
+      if (pressed) { polls = 0; status.textContent = "Checking…"; }
+      api({ action: "reset_status", request: r.request }).then(function (d) { return d.status; }, function () { return "pending"; }).then(function (st) {
+        if (!host.isConnected || !status.isConnected) return;
+        if (st === "verified") {
+          var form = passwordForm(r, "Save the new password", null);
+          show([both("Approved. Choose a new password.", "تمت الموافقة. اختار كلمة سر جديدة.")].concat(form));
+          return host.querySelector("input").focus();
+        }
+        if (st !== "pending") { saveReset(null); return failed(st === "rejected" ? "Support did not approve this request. Please talk to your teacher." : "This request has ended."); }
+        status.textContent = pressed ? "Not approved yet." : "Waiting for approval…";
+        if (++polls < RESET_SLOW_MAX) timer = setTimeout(function () { check(r, status, false); }, RESET_SLOW_MS);
       });
     }
-    function choose(r) {
-      var pw = passwordField("New password", o.input, o.toggle, "new-password"), error = el("div", { class: o.error }), busy = false;
-      var btn = button("Save the new password", o.primary, submit);
-      function submit() {
-        if (busy) return;
-        if (pw.input.value.length < 8) { error.textContent = "Choose a password (8+ characters)."; pw.input.focus(); return; }
-        busy = true; setBusy(btn, true); error.textContent = "";
-        sha256Hex(pw.input.value).then(function (hash) { return postToDrive({ action: "reset_finish", request: r.request, new_password_hash: hash }); })
-          .then(function (d) { saveReset(null); o.onDone(d); }, function (e) { busy = false; setBusy(btn, false); error.textContent = e.message || "Couldn't save the password."; });
-      }
-      pw.input.addEventListener("keydown", function (e) { if (e.key === "Enter") submit(); });
-      show([both("Confirmed. Choose a new password.", "\u062a\u0645 \u0627\u0644\u062a\u0623\u0643\u064a\u062f. \u0627\u062e\u062a\u0627\u0631 \u0643\u0644\u0645\u0629 \u0633\u0631 \u062c\u062f\u064a\u062f\u0629."), el("div", { class: o.field }, [pw.wrap]), error, btn]);
-      pw.input.focus();
-    }
+
     var r0 = savedReset(o.phone);
-    if (r0) { waiting(r0); check(r0, host.querySelector("[role=status]"), false); } else begin();
+    if (r0) return r0.kind === "manual" ? waiting(r0) : typeCode(r0);
+    wait("One moment…");
+    api({ action: "support_info" }).then(function (d) { if (host.isConnected) { if (d.wa) where(); else o.legacy(); } },
+      function (e) { if (host.isConnected) failed(e.message || "Couldn't start the reset."); });
   }
 
   // -- Dashboard data calls -----------------------------------------------
@@ -621,7 +698,8 @@
     // the ring did.
     ".rs-text p{margin:0 0 6px;font-size:13.5px;line-height:1.6;color:var(--ink,#111);}.rs-text p[dir=rtl]{font-family:Cairo,var(--sans,sans-serif);}" +
     ".rs-code{margin:12px 0;padding:12px;text-align:center;border:1px dashed var(--line-strong,#bbb);border-radius:10px;font:700 28px/1.2 var(--mono,monospace);letter-spacing:.18em;color:var(--ink,#111);user-select:all;}" +
-    ".rs-host .rs-open{display:block;box-sizing:border-box;width:100%;text-align:center;text-decoration:none;}" +
+    ".rs-host .rs-own,.rs-host .rs-parent,.rs-host .rs-manual,.rs-host .rs-save{display:block;box-sizing:border-box;width:100%;min-height:44px;margin-top:10px;text-align:center;}" +
+    ".rs-host .rs-input{letter-spacing:.14em;font-size:18px;}" +
     ".rs-privacy{margin:12px 0 0;text-align:center;font-size:12.5px;}.rs-privacy a{color:var(--ink-dim,#666);text-decoration:underline;}" +
     ".rs-wait{margin:12px 0 4px;text-align:center;font-size:13px;color:var(--ink-dim,#666);}" +
     ".rs-host .rs-text:last-child{margin-top:14px;}.rs-host .rs-text:last-child p{font-size:12.5px;color:var(--ink-dim,#666);}" +

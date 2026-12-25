@@ -1,50 +1,57 @@
-// Password reset codes sent to Platform Technical Support · الدعم الفني (Dec 2026, SupportReset.gs on the server).
-// A session with "support": true in config.json reads new messages from ANY chat, but only to look for a reset code: the
-// words of the ready message plus a 6-digit code. Everything else is dropped at once: never written to disk, never sent
-// to the server, never logged. For a code, the server gets two things: the sender's number and the code. It decides.
-// Codes are handed over straight away (the student is waiting), not on the next round; a failed call is tried again.
+// Password reset codes sent FROM Platform Technical Support · الدعم الفني (Dec 2026, SupportReset.gs on the server).
+// A session with "support": true in config.json does one thing: every few seconds it asks the server for reset codes and
+// sends each one at once (the student is waiting), outside the slow loop of lib/loop.js. It takes no part in the parents'
+// messages and reads no incoming message.
+//   - the server hands each code out once; this file also remembers the ids it took, so a code is never sent twice
+//   - while WhatsApp is not connected it does not ask, so the server knows the number is offline and tells the student
+//   - the result of each send goes back with the next question; a lost network keeps it for later
+//   - the log never shows a number or a code
 "use strict";
 
-const WORDS = /(كلمة\s*(السر|المرور)|password|reset)/i;
-const AR_DIGITS = "٠١٢٣٤٥٦٧٨٩";
-const RETRY_MS = 15000, TRIES = 40, MAX_WAITING = 50;
-
-/** The 6-digit code in a reset message, or "" when it is not one. */
-function codeOf(text) {
-  const t = String(text || "").replace(/[٠-٩]/g, d => String(AR_DIGITS.indexOf(d)));
-  if (t.length > 400 || !WORDS.test(t)) return "";
-  const m = /(?:^|\D)(\d{6})(?!\d)/.exec(t);
-  return m ? m[1] : "";
-}
-/** The sender's number: digits only. "" when WhatsApp gave only a hidden (lid) id. */
-function numberOf(msg) { return [msg.chat_alt, msg.chat].find(x => /^\d{8,15}$/.test(String(x || ""))) || ""; }
+const DAY_MS = 15000, NIGHT_MS = 45000;   // how often it asks (night = 1:00-7:00); each question is one Apps Script run
+const NEXT_MS = 400, GAP_MIN_MS = 2000, GAP_MAX_MS = 5000, TYPING_MS = 1200;
 
 class Support {
-  /** o: {session, send(session, messages) -> {ok, results}, log, later?(fn, ms)} */
-  constructor(o) { this.o = o; this.waiting = []; this.busy = false; this.later = o.later || ((fn, ms) => { const t = setTimeout(fn, ms); if (t.unref) t.unref(); }); }
-  /** A plain message from lib/inbox.js toInbound(). -> true when it held a code */
-  offer(msg) {
-    if (!msg || msg.is_group) return false;
-    const code = codeOf(msg.text);
-    if (!code) return false;
-    if (this.waiting.length < MAX_WAITING) this.waiting.push({ from: numberOf(msg), code, tries: 0 });
-    this.flush();
-    return true;
+  /** o: {session, wa {state, exists, typing, send}, ask(session, results) -> {ok, items: [{id, to, text}]}, log, now?, sleep?} */
+  constructor(o) {
+    this.o = o; this.results = []; this.taken = new Set(); this.stopped = false; this.timer = null; this.lastError = "";
+    this.sleep = o.sleep || (ms => new Promise(r => setTimeout(r, ms)));
+    this.now = o.now || (() => new Date());
   }
-  async flush() {
-    if (this.busy || !this.waiting.length) return;
-    this.busy = true;
-    const batch = this.waiting.slice(0, 20);
-    let ok = false;
-    try {
-      const r = await this.o.send(this.o.session, batch.map(x => ({ from: x.from, code: x.code })));
-      ok = true;   // the server answered: a refusal (wrong session name, service off) will not change by asking again
-      this.o.log("support: " + (r && r.ok ? (r.results || []).join(", ") : "refused: " + ((r && r.error) || "?")));
-    } catch (e) { this.o.log("support later: " + e.message); }
-    batch.forEach(x => { x.tries++; });
-    this.waiting = this.waiting.filter(x => batch.indexOf(x) === -1 || (!ok && x.tries < TRIES));
-    this.busy = false;
-    if (this.waiting.length) { if (ok) return this.flush(); this.later(() => this.flush(), RETRY_MS); }
+  start() { this.next(0); return this; }
+  stop() { this.stopped = true; clearTimeout(this.timer); }
+  next(ms) { if (!this.stopped) this.timer = setTimeout(() => { this.round().then(w => this.next(w)); }, ms); }
+  every() { const h = this.now().getHours(); return h >= 1 && h < 7 ? NIGHT_MS : DAY_MS; }
+
+  /** One question to the server and the codes it gave. Never throws. -> ms until the next one */
+  async round() {
+    const { wa, ask, log, session } = this.o;
+    if (wa.state() !== "connected") return this.every();
+    const reporting = this.results.slice();
+    let r;
+    try { r = await ask(session, reporting); }
+    catch (e) { this.problem("later: " + e.message); return this.every(); }
+    if (!r || r.ok === false) { this.problem("refused: " + ((r && r.error) || "?")); return this.every(); }
+    this.lastError = "";
+    this.results = this.results.filter(x => reporting.indexOf(x) === -1);
+    let first = true;
+    for (const it of r.items || []) {
+      if (this.stopped) break;
+      if (this.taken.has(it.id)) continue;
+      this.taken.add(it.id);
+      if (!first) await this.sleep(GAP_MIN_MS + Math.random() * (GAP_MAX_MS - GAP_MIN_MS));
+      first = false;
+      let res;
+      try {
+        if (!(await wa.exists(it.to))) res = { ok: false, error: "this number is not on WhatsApp" };
+        else { await wa.typing(it.to, TYPING_MS); await wa.send(it.to, it.text); res = { ok: true }; }
+      } catch (e) { res = { ok: false, error: "send failed" }; log("support: send error: " + String((e && e.name) || "Error")); }
+      this.results.push(Object.assign({ id: it.id }, res));
+      log("support: " + (res.ok ? "a reset code was sent" : "a reset code was not sent (" + res.error + ")"));
+    }
+    if (this.taken.size > 500) this.taken = new Set(Array.from(this.taken).slice(-200));
+    return this.results.length ? NEXT_MS : this.every();   // report straight away: the student's page is waiting for it
   }
+  problem(s) { if (s !== this.lastError) this.o.log("support " + s); this.lastError = s; }   // once, not every 15 seconds
 }
-module.exports = { Support, codeOf, numberOf };
+module.exports = { Support, DAY_MS, NIGHT_MS };
