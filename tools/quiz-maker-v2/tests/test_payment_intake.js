@@ -246,7 +246,7 @@ const waiting = sent.find(m => /same amount is waiting/.test(m.text));
 t('a new request is offered only the still-open SMS, never the closed one', waiting && /480200009002/.test(waiting.text) && !/480200009001/.test(waiting.text), sent.map(m => m.text));
 t('each offered SMS has its «already counted» button', waiting && JSON.stringify(waiting.opts.rows).indexOf('sx:480200009002') !== -1, waiting && waiting.opts);
 const code3 = require('fs').readFileSync(path.join(DIR, 'Code.gs'), 'utf8').replace(/\r\n/g, '\n');   // a Windows checkout has CRLF
-t('Telegram router: sx: calls pi_closeSmsFromTelegram_ (approves nothing)', code3.indexOf('|fu|sx):(') !== -1 && code3.indexOf('if (m[1] === "sx") {\n        verdict = typeof pi_closeSmsFromTelegram_ === "function" ? pi_closeSmsFromTelegram_(m[2])') !== -1);
+t('Telegram router: sx: calls pi_closeSmsFromTelegram_ (approves nothing)', /\|fu\|sx(\|\w+)*\):\(/.test(code3) && code3.indexOf('if (m[1] === "sx") {\n        verdict = typeof pi_closeSmsFromTelegram_ === "function" ? pi_closeSmsFromTelegram_(m[2])') !== -1);
 t('_notifyAdmin sends buttons with no payment', code3.indexOf('} else if (opts && opts.rows && opts.rows.length) {\n      body.reply_markup = { inline_keyboard: opts.rows };') !== -1);
 
 // ---- 16. owner rule 2026-12-07: exact paid-from number OR transaction ID -> "would approve" in shadow -----------
