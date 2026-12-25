@@ -272,6 +272,7 @@
           : m ? (m === 1 ? "The 1 saved result that matches today's questions already has these marks." : "The " + m + " saved results that match today's questions already have these marks.")
           : "None of the " + x.checked + " saved results match today's questions." }));
         if (x.partial) box.appendChild(el("p", { class: "c-a", text: x.partial + " of them answered a question that is no longer in the exam; that question keeps its old marks." }));
+        if (x.unclear) box.appendChild(el("p", { id: "c-remark-unclear", class: "c-a", text: x.unclear + " more saved result" + (x.unclear === 1 ? "" : "s") + " could be this exam or another grade's exam with the same name, so " + (x.unclear === 1 ? "it stays" : "they stay") + " as " + (x.unclear === 1 ? "it is" : "they are") + ". Set the student's year to include " + (x.unclear === 1 ? "it" : "them") + "." }));
         if (x.skipped) box.appendChild(el("p", { class: "c-a", text: x.skipped + " saved result" + (x.skipped === 1 ? "" : "s") + " share no question with today's exam, so " + (x.skipped === 1 ? "it stays" : "they stay") + " as " + (x.skipped === 1 ? "it is" : "they are") + "." +
           (x.skipped_examples && x.skipped_examples.length ? " For example: " + x.skipped_examples.map(function (e) { return (e.name || "") + " · " + (e.date || "") + " · " + e.score; }).join("; ") + "." : "") }));
         if (x.examples && x.examples.length) box.appendChild(el("ul", { id: "c-remark-ex", class: "c-a" }, x.examples.map(function (e) {

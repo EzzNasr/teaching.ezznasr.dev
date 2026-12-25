@@ -1164,12 +1164,22 @@ html[data-theme] .dash-loadbar-fill {
   // Which course a lesson belongs to ("Senior 1" / "Senior 2"), read from the
   // assignment catalog's folder layout. "" when the catalog hasn't loaded or
   // the lesson sits outside the year split.
-  function yearForLesson(subject, lesson) {
-    for (var i = 0; i < STATE.catalog.length; i++) {
-      var c = STATE.catalog[i];
-      if (c.subject === subject && c.lesson === lesson) return c.year || "";
-    }
-    return "";
+  // Two grades can have a lesson with the same folder name (science chapter-1-lesson-1): the server's lesson_path says
+  // which one a row is; when it can't tell, the student's own year decides, else the row belongs to neither grade.
+  function catalogOf(r) {
+    var same = STATE.catalog.filter(function (c) { return c.subject === r.subject && c.lesson === r.lesson; });
+    if (same.length < 2) return same[0] || null;
+    var exact = same.filter(function (c) { return c.path === r.lesson_path; });
+    if (exact.length) return exact[0];
+    var y = rowYear(r), own = same.filter(function (c) { return c.year === y; });
+    return own.length === 1 ? own[0] : null;
+  }
+  function yearForRow(r) { var c = catalogOf(r); return (c && c.year) || ""; }
+  // Does this row count for catalog lesson c? A row nobody can place counts for each lesson with its name.
+  function rowIsFor(r, c) {
+    if (r.subject !== c.subject || r.lesson !== c.lesson) return false;
+    var own = catalogOf(r);
+    return !own || own === c;
   }
 
   function buildRoster(students, quizRows, subRows) {
@@ -1203,7 +1213,7 @@ html[data-theme] .dash-loadbar-fill {
     var applicable = catalog.filter(function (c) { return !c.year || c.year === rosterEntry.year; });
     var mySubs = subRows.filter(function (r) { return phonesMatch(r.student_id, rosterEntry.digits); });
     return applicable.map(function (c) {
-      var match = mySubs.filter(function (r) { return r.subject === c.subject && r.lesson === c.lesson; });
+      var match = mySubs.filter(function (r) { return rowIsFor(r, c); });
       match.sort(function (a, b) { return (whenMs(a.submitted_time) || 0) - (whenMs(b.submitted_time) || 0); });
       var latest = match.length ? match[match.length - 1] : null;
       var graded = latest && Number(latest.total) > 0;
@@ -1227,7 +1237,7 @@ html[data-theme] .dash-loadbar-fill {
       var pool = roster.filter(function (r) { return !c.year || r.year === c.year; });
       var submittedDigits = {};
       subRows.forEach(function (r) {
-        if (r.subject === c.subject && r.lesson === c.lesson) submittedDigits[normalizePhone(r.student_id)] = true;
+        if (rowIsFor(r, c)) submittedDigits[normalizePhone(r.student_id)] = true;
       });
       var submittedCount = pool.filter(function (r) { return submittedDigits[r.digits]; }).length;
       return { subject: c.subject, lesson: c.lesson, year: c.year, submitted: submittedCount, pool: pool.length };
@@ -1320,7 +1330,7 @@ html[data-theme] .dash-loadbar-fill {
           track = segments[i];
         }
       }
-      catalog.push({ subject: subject, lesson: lesson, year: year, track: track });
+      catalog.push({ subject: subject, lesson: lesson, year: year, track: track, path: segments.slice(0, -1).join("/") });
     });
     return catalog;
   }
@@ -1339,13 +1349,7 @@ html[data-theme] .dash-loadbar-fill {
   // loaded yet, or the lesson's assignment.html has since been removed/
   // renamed in the repo — those rows just won't match any specific track
   // filter, same as they wouldn't match a specific year filter either.
-  function trackForLesson(subject, lesson) {
-    for (var i = 0; i < STATE.catalog.length; i++) {
-      var c = STATE.catalog[i];
-      if (c.subject === subject && c.lesson === lesson) return c.track || "";
-    }
-    return "";
-  }
+  function trackForRow(r) { var c = catalogOf(r); return (c && c.track) || ""; }
 
   // -- Who teaches whom (owner only) ------------------------------------------
   // admin_get_all gives the owner an `attribution` (p4_attribution_ in Code.gs): per student, the subjects they
@@ -1496,7 +1500,7 @@ html[data-theme] .dash-loadbar-fill {
       if (STATE.filterPhone && !phonesMatch(r.student_id, STATE.filterPhone)) return false;
       if (STATE.filterSubject && r.subject !== STATE.filterSubject) return false;
       if (!digitsInScope(normalizePhone(r.student_id))) return false;
-      if (STATE.filterTrack && trackForLesson(r.subject, r.lesson) !== STATE.filterTrack) return false;
+      if (STATE.filterTrack && trackForRow(r) !== STATE.filterTrack) return false;
       if (STATE.search && !(matchesSearch(r.quiz_title) || matchesSearch(r.lesson) || matchesSearch(r.name))) return false;
       return true;
     });
@@ -1507,7 +1511,7 @@ html[data-theme] .dash-loadbar-fill {
       if (STATE.filterPhone && !phonesMatch(r.student_id, STATE.filterPhone)) return false;
       if (STATE.filterSubject && r.subject !== STATE.filterSubject) return false;
       if (!digitsInScope(normalizePhone(r.student_id))) return false;
-      if (STATE.filterTrack && trackForLesson(r.subject, r.lesson) !== STATE.filterTrack) return false;
+      if (STATE.filterTrack && trackForRow(r) !== STATE.filterTrack) return false;
       if (STATE.search && !(matchesSearch(r.lesson) || matchesSearch(r.name) || matchesSearch(r.text))) return false;
       return true;
     });
@@ -1833,7 +1837,7 @@ html[data-theme] .dash-loadbar-fill {
   function renderChapterSection(quizRows, subRows) {
     var section = el("section", { class: "dash-section", id: "sec-chapters" }, sectionHead("Chapters and lessons", null,
       "Missed questions grouped by chapter and lesson. Bars show quiz accuracy across the current view."));
-    var tree = R.buildTree(quizRows, subRows, { groupOf: function (r) { return yearForLesson(r.subject, r.lesson); } });
+    var tree = R.buildTree(quizRows, subRows, { groupOf: function (r) { return yearForRow(r); } });
     if (!tree.length) {
       section.appendChild(el("div", { class: "dash-empty" }, ["No chapter-tagged questions in the current view."]));
       return section;

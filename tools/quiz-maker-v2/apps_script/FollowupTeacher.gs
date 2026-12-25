@@ -58,8 +58,6 @@ var FU2_TU_DEFAULT_TEMPLATE = "السلام عليكم ورحمة الله 🌟\
   "بالتوفيق دايماً 💪\n" +
   "{teacher}";
 var FU2_TU_SITE = "https://teaching.ezznasr.dev/";
-// grade folder in the lesson path -> Students.year (the list in assets/auth.js)
-var FU2_TU_YEARS = { "grade-3-preparatory": "prep 3", "grade-1-secondary": "senior 1", "grade-2-secondary": "senior 2", "grade-3-secondary": "senior 3" };
 
 /** false = marks (the default), true = "hasn't solved it yet". */
 function fu2_tu_is_(payload) {
@@ -93,45 +91,8 @@ function fu2_tq_wa_(raw) {
   return "";
 }
 
-// ---- which exam a result row belongs to ----
-// QuizResults keeps the subject and the bare folder name, and two grades can have the same one (science chapter-1-lesson-1 in
-// Prep 3 and in Senior 1). Decided when reading, saved rows are never changed: a centre row carries the full path in its
-// dedupe_key; else the student's year picks the grade, and an exam title only one of them has must agree with it (or
-// decides alone when the year does not say). Anything else is "unclear": never guessed, left out and counted.
-/** -> function(row {student_id, subject, lesson, quiz_title, dedupe_key}, year) -> {lesson: full path | "" , slug, unclear}; "" = no clash. */
-function fu2_tq_examOf_() {
-  var sh = _ss().getSheetByName("QuizContent"), cols = _readColumns(sh, ["lesson"], [], "QuizContent"), by = {}, rowOf = {}, titles = null;
-  for (var i = 0; i < cols.n; i++) {
-    var l = _canonKey(String(cols.col.lesson[i] == null ? "" : cols.col.lesson[i]).trim().toLowerCase());
-    if (l.indexOf("/") === -1 || rowOf.hasOwnProperty(l)) continue;
-    rowOf[l] = i;
-    var key = _firstSegment(l) + "|" + _lastSegment(l);
-    (by[key] = by[key] || []).push(l);
-  }
-  var norm = function (t) { return String(t == null ? "" : t).replace(/\s+/g, " ").trim().toLowerCase(); };
-  var titleOf = function (path) {
-    if (!titles) {   // the big column, read once and only when two exams really share a name
-      titles = {};
-      var json = _readColumns(sh, ["content_json"], [], "QuizContent").col.content_json || [];
-      Object.keys(by).forEach(function (k) { if (by[k].length > 1) by[k].forEach(function (p) { try { titles[p] = String(JSON.parse(String(json[rowOf[p]] || "")).title || "").trim(); } catch (e) { titles[p] = ""; } }); });
-    }
-    return titles[path];
-  };
-  var examOf = function (r, year) {
-    var l = _canonKey(String(r.lesson == null ? "" : r.lesson).trim().toLowerCase().replace(/^\/+|\/+$/g, ""));
-    var full = l.indexOf("/") !== -1, slug = _lastSegment(l), all = by[String(r.subject || "").trim().toLowerCase() + "|" + slug] || [];
-    if (all.length < 2) return { lesson: "", slug: slug, unclear: false };
-    if (full) return { lesson: l, slug: slug, unclear: false };
-    var centre = /^centre:[^|]*\|([^|]+)\|/.exec(String(r.dedupe_key || ""));
-    if (centre && all.indexOf(_canonKey(centre[1])) !== -1) return { lesson: _canonKey(centre[1]), slug: slug, unclear: false };
-    var y = all.filter(function (p) { return year && fu2_tu_yearOf_(p) === year; });
-    var ti = norm(r.quiz_title), t = ti ? all.filter(function (p) { return norm(titleOf(p)) === ti; }) : [];
-    var pick = y.length === 1 ? (t.length === 1 && t[0] !== y[0] ? "" : y[0]) : t.length === 1 && (!y.length || y.indexOf(t[0]) !== -1) ? t[0] : "";
-    return { lesson: pick, slug: slug, unclear: !pick };
-  };
-  examOf.titleOf = titleOf;
-  return examOf;
-}
+// Which exam a result row belongs to when two grades share a folder name: Code.gs _examOf_ (quizzes on the server only).
+function fu2_tq_examOf_() { return _examOf_([]); }
 
 function fu2_tq_num_(v) { var n = typeof v === "number" ? v : parseFloat(String(v == null ? "" : v).trim()); return isFinite(n) ? n : null; }
 function fu2_tq_quizId_(r) { return String(r.subject || "").trim().toLowerCase() + "|" + String(r.lesson || "").trim(); }
@@ -233,7 +194,7 @@ function fu2_tu_quizzes_(ctx) {
 /** {phoneKey: "yes" | "unclear"} for this lesson's results (online or centre); "unclear" = maybe the other grade's same-named exam. */
 function fu2_tu_solvers_(q, studs) {
   var out = {}, slug = _lastSegment(q.lesson), examOf = fu2_tq_examOf_();
-  var cols = _readColumns(_dataSs().getSheetByName("QuizResults"), ["student_id", "lesson"], ["subject", "quiz_title", "dedupe_key"], "QuizResults");
+  var cols = _readColumns(_dataSs().getSheetByName("QuizResults"), ["student_id", "lesson"], ["subject", "quiz_title", "dedupe_key", "lesson_path"], "QuizResults");
   for (var i = 0; i < cols.n; i++) {
     var l = _canonKey(String(cols.col.lesson[i] == null ? "" : cols.col.lesson[i]).trim().toLowerCase().replace(/^\/+|\/+$/g, ""));
     if (l.indexOf("/") !== -1 ? l !== q.lesson : l !== slug) continue;
@@ -241,18 +202,14 @@ function fu2_tu_solvers_(q, studs) {
     if (s && s !== q.subject) continue;
     var k = _phoneKey(cols.col.student_id[i]);
     if (!k || out[k] === "yes") continue;
-    var exam = examOf({ subject: q.subject, lesson: l, quiz_title: cols.col.quiz_title[i], dedupe_key: cols.col.dedupe_key[i] }, (studs[k] || {}).year);
+    var exam = examOf({ subject: q.subject, lesson: l, quiz_title: cols.col.quiz_title[i], dedupe_key: cols.col.dedupe_key[i], lesson_path: cols.col.lesson_path[i] }, (studs[k] || {}).year);
     if (exam.unclear) out[k] = "unclear";
     else if (!exam.lesson || exam.lesson === q.lesson) out[k] = "yes";
   }
   return out;
 }
 /** Students.year of a lesson's grade folder, "" when the path has none. */
-function fu2_tu_yearOf_(lesson) {
-  var want = "";
-  lesson.split("/").forEach(function (seg) { if (FU2_TU_YEARS.hasOwnProperty(seg)) want = FU2_TU_YEARS[seg]; });
-  return want;
-}
+function fu2_tu_yearOf_(lesson) { return _gradeYearOf_(lesson); }
 
 /** Who should have solved this quiz and hasn't: the rule at the top of this file. q.marks holds the students on the list. */
 function fu2_tu_quizOf_(ctx, payload) {

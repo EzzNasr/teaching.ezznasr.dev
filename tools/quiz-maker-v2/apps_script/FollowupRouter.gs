@@ -116,7 +116,7 @@ function fu2_core_requirements_(X, key, summary, month) {
   var attBy = {}, watchBy = {}, quizBy = {};
   (summary.attendance || []).forEach(function (a) { attBy[a.lesson] = 1; });
   (summary.watch || []).forEach(function (w) { watchBy[w.lesson] = w.pct; });
-  (summary.quizzes || []).forEach(function (q) { quizBy[q.subject + "|" + q.lesson] = q.pct; });   // by subject|slug: works even when the lesson list from GitHub is down
+  (summary.quizzes || []).forEach(function (q) { quizBy[q.path || q.subject + "|" + q.lesson] = q.pct; });   // no path (GitHub list down, or a name two grades share): by subject|slug
   var checks = null;
 
   var items = [], sources = {};
@@ -145,7 +145,7 @@ function fu2_core_requirements_(X, key, summary, month) {
         met2 = need.filter(function (x) {
           if (!x.quiz.done) return false;
           if (rule.min_pct === undefined || rule.min_pct === null || rule.min_pct === "") return true;
-          var qp = quizBy[_firstSegment(x.lesson) + "|" + _p2fuSlug(x.lesson)];
+          var qp = quizBy[x.lesson]; if (qp === undefined) qp = quizBy[_firstSegment(x.lesson) + "|" + _p2fuSlug(x.lesson)];
           return qp !== undefined && qp !== null && qp >= Number(rule.min_pct);
         }).length;
       }

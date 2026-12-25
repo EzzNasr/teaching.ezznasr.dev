@@ -1895,6 +1895,27 @@
       ]
     },
     {
+      "id": "R-SAMENAME-1",
+      "title": "Two grades' lessons with the same folder name: new quiz, homework and centre results save the full lesson path; re-marking changes only its own grade's results and counts unclear ones; follow-up, student summary, results data and the student's review keep the grades apart",
+      "status": "active",
+      "owner": "integration",
+      "cmd": [
+        "node",
+        "tests/test_same_folder_results.js"
+      ]
+    },
+    {
+      "id": "R-SAMENAME-2",
+      "title": "dashboard/master.html in a browser: chapters and homework completion keep two grades' same-named lessons apart",
+      "status": "active",
+      "owner": "integration",
+      "needs": "playwright",
+      "cmd": [
+        "python",
+        "tests/e2e_results_same_folder.py"
+      ]
+    },
+    {
       "id": "R-WA-B2-3",
       "title": "dashboard/my-messages.html (?mock=1) in a browser: marks and hasn't-solved-it modes, exam and message kept when switching, rule and message count shown, already texted unticked, test send by default, older server refused; 390 and 1280 px, light and dark, Arabic and English, no sideways scroll",
       "status": "active",

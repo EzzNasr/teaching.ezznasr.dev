@@ -868,9 +868,9 @@ function _quizResultsSheet() {
   var sheet = _sheetByName(_dataSs(), "QuizResults", [
     "student_id", "name", "subject", "lesson", "quiz_title",
     "date", "start_time", "end_time", "score", "total", "questions_json",
-    "dedupe_key",
+    "dedupe_key", "lesson_path",
   ]);
-  _ensureColumns(sheet, ["dedupe_key"]);
+  _ensureColumns(sheet, ["dedupe_key", "lesson_path"]);
   return sheet;
 }
 
@@ -878,9 +878,9 @@ function _submissionsSheet() {
   var sheet = _sheetByName(_dataSs(), "Submissions", [
     "student_id", "name", "subject", "lesson", "submission_type",
     "text", "text_truncated", "url", "note", "file_id", "file_name",
-    "date", "submitted_time", "score", "total", "answers_json", "dedupe_key",
+    "date", "submitted_time", "score", "total", "answers_json", "dedupe_key", "lesson_path",
   ]);
-  _ensureColumns(sheet, ["score", "total", "answers_json", "dedupe_key"]);
+  _ensureColumns(sheet, ["score", "total", "answers_json", "dedupe_key", "lesson_path"]);
   return sheet;
 }
 
@@ -2120,7 +2120,7 @@ function handleUploadSubmission(payload) {
     var cellText = truncated ? fullText.slice(0, TEXT_CELL_LIMIT) : fullText;
 
     var result = _withLock(function () {
-      var sheet = _writableSheet(peeked, ["score", "total", "answers_json", "dedupe_key"], _submissionsSheet);
+      var sheet = _writableSheet(peeked, ["score", "total", "answers_json", "dedupe_key", "lesson_path"], _submissionsSheet);
       if (_anySeen(_existingKeys(sheet), keys)) return { ok: true, duplicate: true };
       _appendByHeader(sheet, {
         student_id: meta.student_id, name: meta.name, subject: meta.subject, lesson: meta.lesson,
@@ -2128,6 +2128,7 @@ function handleUploadSubmission(payload) {
         url: meta.url, note: meta.note, file_id: meta.file_id, file_name: meta.file_name,
         date: meta.date, submitted_time: meta.submitted_time, score: meta.score, total: meta.total,
         answers_json: JSON.stringify(meta.answers || []), dedupe_key: keys[0],
+        lesson_path: _rowLessonPath_(payload),
       });
       return { ok: true, file_id: fileId };
     }, UPLOAD_LOCK_WAIT_MS);
@@ -2211,14 +2212,14 @@ function handleUploadQuizResult(payload) {
     // Mirror into the QuizResults sheet — this is what the dashboards
     // query; the Drive JSON above stays as the durable per-attempt record.
     var result = _withLock(function () {
-      var sheet = _writableSheet(peeked, ["dedupe_key"], _quizResultsSheet);
+      var sheet = _writableSheet(peeked, ["dedupe_key", "lesson_path"], _quizResultsSheet);
       if (_anySeen(_existingKeys(sheet), keys)) return { ok: true, duplicate: true };
       _appendByHeader(sheet, {
         student_id: record.student_id, name: record.name, subject: record.subject, lesson: record.lesson,
         quiz_title: record.quiz_title, date: record.date, start_time: record.start_time, end_time: record.end_time,
         score: record.score, total: record.total,
         questions_json: JSON.stringify(record.questions || record.wrong_questions || []),
-        dedupe_key: keys[0],
+        dedupe_key: keys[0], lesson_path: _rowLessonPath_(payload),
       });
       return { ok: true };
     }, UPLOAD_LOCK_WAIT_MS);
@@ -2254,11 +2255,20 @@ function handleAdminGetAll(payload) {
              status: String(r.status || "").trim().toLowerCase() };
   });
 
+  // Two grades' lessons can share a folder name: tell the page which one each row is ("" = can't tell).
+  var examOf = _examOf_(), years = {};
+  studentRows.forEach(function (s) { var k = _phoneKey(s.phone); if (k && !years[k]) years[k] = s.year; });
+  var withPath = function (r) {
+    var e = examOf(r, years[_phoneKey(r.student_id)]);
+    if (e.lesson || e.unclear) r.lesson_path = e.lesson;
+    return r;
+  };
+
   return {
     ok: true,
     students: studentRows,
-    quiz_results: _sheetValuesAsObjects(_quizResultsSheet()),
-    submissions: _sheetValuesAsObjects(_submissionsSheet()),
+    quiz_results: _sheetValuesAsObjects(_quizResultsSheet()).map(withPath),
+    submissions: _sheetValuesAsObjects(_submissionsSheet()).map(withPath),
     attribution: _adminAttributionForOwner_(payload),
   };
 }
@@ -2367,6 +2377,81 @@ var LESSON_ALIASES = (function () {
 // Old/typo'd key -> current key. Anything else (wildcards, "#ch1" scopes, "*", unknown keys) is unchanged.
 function _canonKey(k) {
   return Object.prototype.hasOwnProperty.call(LESSON_ALIASES, k) ? LESSON_ALIASES[k] : k;
+}
+
+// ---- which lesson a saved result belongs to ---------------------------------------------------
+// QuizResults / Submissions keep the subject and the bare folder name in "lesson", and two grades can have the same one
+// (science chapter-1-lesson-1 in Prep 3 and in Senior 1). New rows also save the full path in lesson_path. Older rows are
+// decided when reading and never rewritten: a centre row carries the full path in its dedupe_key; else the student's year
+// picks the grade, and an exam title only one of them has must agree with it (or decides alone when the year does not
+// say). Anything else is "unclear": never guessed.
+// grade folder in the lesson path -> Students.year (the list in assets/auth.js)
+var GRADE_YEARS = { "grade-3-preparatory": "prep 3", "grade-1-secondary": "senior 1", "grade-2-secondary": "senior 2", "grade-3-secondary": "senior 3" };
+function _gradeYearOf_(lesson) {
+  var want = "";
+  String(lesson).split("/").forEach(function (seg) { if (GRADE_YEARS.hasOwnProperty(seg)) want = GRADE_YEARS[seg]; });
+  return want;
+}
+function _resultKey_(v) { return _canonKey(String(v == null ? "" : v).trim().toLowerCase().replace(/^\/+|\/+$/g, "")); }
+
+/** The full path the page sent with a result, or "" when it does not fit the row's own subject and lesson. */
+function _rowLessonPath_(payload) {
+  var p = "";
+  try { p = payload.lesson_path ? _lessonPath(payload.lesson_path) : ""; } catch (e) { return ""; }
+  var subject = String(payload.subject || "").trim().toLowerCase();
+  if (p.indexOf("/") === -1 || (subject && _firstSegment(p) !== subject)) return "";
+  return _lastSegment(p) === _lastSegment(_resultKey_(payload.lesson)) ? p : "";
+}
+
+/**
+ * -> function(row {student_id, subject, lesson, quiz_title, dedupe_key, lesson_path}, year) -> {lesson: full path | "", slug, unclear}
+ * lesson "" and not unclear = only one lesson has this name. year = Students.year. extra = lesson paths known besides the
+ * quizzes on the server; left out, the site's own lesson list is used (skipped when GitHub is down).
+ */
+function _examOf_(extra) {
+  var sh = _ss().getSheetByName("QuizContent"), cols = _readColumns(sh, ["lesson"], [], "QuizContent"), by = {}, rowOf = {}, seen = {}, titles = null;
+  var add = function (l) {
+    if (l.indexOf("/") === -1 || seen.hasOwnProperty(l)) return false;
+    seen[l] = true;
+    var key = _firstSegment(l) + "|" + _lastSegment(l);
+    (by[key] = by[key] || []).push(l);
+    return true;
+  };
+  for (var i = 0; i < cols.n; i++) { var p = _resultKey_(cols.col.lesson[i]); if (add(p)) rowOf[p] = i; }
+  if (!extra) { try { extra = _allLessonsFromGithub().lessons.map(function (l) { return l.lesson; }); } catch (e) { extra = []; } }
+  extra.forEach(function (l) { add(_resultKey_(l)); });
+  var norm = function (t) { return String(t == null ? "" : t).replace(/\s+/g, " ").trim().toLowerCase(); };
+  var titleOf = function (path) {
+    if (!titles) {   // the big column, read once and only when two exams really share a name
+      titles = {};
+      var json = _readColumns(sh, ["content_json"], [], "QuizContent").col.content_json || [];
+      Object.keys(by).forEach(function (k) { if (by[k].length > 1) by[k].forEach(function (p) { try { titles[p] = String(JSON.parse(String(json[rowOf[p]] || "")).title || "").trim(); } catch (e) { titles[p] = ""; } }); });
+    }
+    return titles[path];
+  };
+  var examOf = function (r, year) {
+    var l = _resultKey_(r.lesson), full = l.indexOf("/") !== -1, slug = _lastSegment(l);
+    var all = by[(String(r.subject || "").trim().toLowerCase() || (full ? _firstSegment(l) : "")) + "|" + slug] || [];
+    if (all.length < 2) return { lesson: "", slug: slug, unclear: false };
+    if (full) return { lesson: l, slug: slug, unclear: false };
+    var centre = /^centre:[^|]*\|([^|]+)\|/.exec(String(r.dedupe_key || ""));
+    var saved = [_resultKey_(r.lesson_path), centre ? _resultKey_(centre[1]) : ""].filter(function (p) { return p && all.indexOf(p) !== -1; })[0];
+    if (saved) return { lesson: saved, slug: slug, unclear: false };
+    year = String(year == null ? "" : year).trim().toLowerCase();
+    var y = all.filter(function (p) { return year && _gradeYearOf_(p) === year; });
+    var ti = norm(r.quiz_title), t = ti ? all.filter(function (p) { return norm(titleOf(p)) === ti; }) : [];
+    var pick = y.length === 1 ? (t.length === 1 && t[0] !== y[0] ? "" : y[0]) : t.length === 1 && (!y.length || y.indexOf(t[0]) !== -1) ? t[0] : "";
+    return { lesson: pick, slug: slug, unclear: !pick };
+  };
+  examOf.titleOf = titleOf;
+  examOf.shared = function (path) { return (by[_firstSegment(path) + "|" + _lastSegment(path)] || []).length > 1; };
+  return examOf;
+}
+/** {phoneKey: Students.year} */
+function _studentYears_() {
+  var c = _readColumns(_students(), ["phone"], ["year"], "Students"), out = {};
+  for (var i = 0; i < c.n; i++) { var k = _phoneKey(c.col.phone[i]); if (k && !out[k]) out[k] = String(c.col.year[i] == null ? "" : c.col.year[i]).trim(); }
+  return out;
 }
 
 function _videoKey(lesson, slot) {
@@ -4257,31 +4342,38 @@ function handleAdminFollowupOverview(payload) {
     var usedSlugs = {};
     used.forEach(function (p) { usedSlugs[_lastSegment(p)] = true; });
     var mismatch = {};
-    var quizBy = {}, hwBy = {};      // phoneKey|slug -> [{subject, ...}]
+    var quizBy = {}, hwBy = {};      // phoneKey|slug -> [{subject, exam, ...}]; exam = which of two same-named lessons ("" = the only one, or can't tell)
+    var examOf = _examOf_(allLessons.map(function (l) { return l.lesson; }).concat(used));
+    var tell = used.some(examOf.shared);   // the columns that tell two lessons apart are read only when a lesson in use shares its name
+    var examIn = function (cols, i, pk) {
+      return !tell ? "" : examOf({ subject: cols.subject[i], lesson: cols.lesson[i], quiz_title: cols.quiz_title ? cols.quiz_title[i] : "", dedupe_key: cols.dedupe_key[i], lesson_path: cols.lesson_path[i] },
+        (students[pk] || {}).year).lesson;
+    };
     function slugOfCell(v) { return _lastSegment(_canonKey(String(v == null ? "" : v).trim().toLowerCase().replace(/\/+$/, ""))); }
 
     var qrSheet = dataSs.getSheetByName("QuizResults");
-    var qCols = _readColumns(qrSheet, ["student_id", "lesson"], ["subject", "date", "start_time", "score", "total"], "QuizResults");
+    var qCols = _readColumns(qrSheet, ["student_id", "lesson"], ["subject", "date", "start_time", "score", "total"].concat(tell ? ["quiz_title", "dedupe_key", "lesson_path"] : []), "QuizResults");
     for (i = 0; i < qCols.n; i++) {
       var qs = slugOfCell(qCols.col.lesson[i]);
       if (!usedSlugs[qs]) continue;
       var qk = _phoneKey(qCols.col.student_id[i]) + "|" + qs;
-      (quizBy[qk] = quizBy[qk] || []).push({ idx: i, subject: String(qCols.col.subject[i] || "").trim().toLowerCase(),
+      (quizBy[qk] = quizBy[qk] || []).push({ idx: i, exam: examIn(qCols.col, i, _phoneKey(qCols.col.student_id[i])), subject: String(qCols.col.subject[i] || "").trim().toLowerCase(),
         at: _cairoDate(qCols.col.date[i]), time: _cairoTime(qCols.col.start_time[i]),
         score: qCols.col.score[i], total: qCols.col.total[i] });
     }
     var sbSheet = dataSs.getSheetByName("Submissions");
-    var sCols = _readColumns(sbSheet, ["student_id", "lesson"], ["subject", "date", "score", "total"], "Submissions");
+    var sCols = _readColumns(sbSheet, ["student_id", "lesson"], ["subject", "date", "score", "total"].concat(tell ? ["dedupe_key", "lesson_path"] : []), "Submissions");
     for (i = 0; i < sCols.n; i++) {
       var hSlug = slugOfCell(sCols.col.lesson[i]);
       if (!usedSlugs[hSlug]) continue;
       var sk = _phoneKey(sCols.col.student_id[i]) + "|" + hSlug;
-      (hwBy[sk] = hwBy[sk] || []).push({ idx: i, subject: String(sCols.col.subject[i] || "").trim().toLowerCase(),
+      (hwBy[sk] = hwBy[sk] || []).push({ idx: i, exam: examIn(sCols.col, i, _phoneKey(sCols.col.student_id[i])), subject: String(sCols.col.subject[i] || "").trim().toLowerCase(),
         at: _cairoDate(sCols.col.date[i]), score: sCols.col.score[i], total: sCols.col.total[i] });
     }
     function matching(rows, lessonPath, source) {
       var subj = _firstSegment(lessonPath), out = [];
       (rows || []).forEach(function (r) {
+        if (r.exam && r.exam !== lessonPath) return;   // the other grade's lesson with the same folder name
         if (r.subject === "" || r.subject === subj) { out.push(r); return; }
         var mk = source + "|" + lessonPath + "|" + r.subject;
         mismatch[mk] = (mismatch[mk] || 0) + 1;
@@ -5070,7 +5162,7 @@ function handleAdminCentreRecord(payload) {
   var rec = {
     student_id: phone, name: String(stud.display_name || "").trim(), subject: subject, lesson: slug,
     quiz_title: quiz.title || null, date: date, start_time: at, end_time: at, score: g.score, total: g.total,
-    questions_json: JSON.stringify(g.questions), dedupe_key: key, source: CENTRE_SOURCE, entered_by: by, note: note,
+    questions_json: JSON.stringify(g.questions), dedupe_key: key, lesson_path: lesson, source: CENTRE_SOURCE, entered_by: by, note: note,
     base_score: g.base_score, base_total: g.base_total, written_awarded: g.written_awarded, written_max: g.written_max,
   };
   var res = _withLock(function () {
@@ -5161,8 +5253,9 @@ function handleAdminRemarkSaved(payload) {
   var slugs = _p2cSlugCandidates(lesson);
   var num = function (v) { return v === "" || v === null || v === undefined ? null : (isFinite(Number(v)) ? Number(v) : null); };
   var r2 = function (x) { return Math.round(x * 100) / 100; };
+  var examOf = _examOf_(), years = _studentYears_();
   var run = function () {
-    var sheet = _quizResultsSheet(), out = { ok: true, applied: apply, checked: 0, matched: 0, changed: 0, skipped: 0, partial: 0, examples: [], skipped_examples: [] };
+    var sheet = _quizResultsSheet(), out = { ok: true, applied: apply, checked: 0, matched: 0, changed: 0, skipped: 0, partial: 0, unclear: 0, examples: [], skipped_examples: [] };
     if (sheet.getLastRow() < 2) return out;
     var c = _headerIndex(sheet);
     if (!c.questions_json || !c.score || !c.total || !c.lesson) return out;
@@ -5170,6 +5263,12 @@ function handleAdminRemarkSaved(payload) {
     values.forEach(function (row, idx) {
       if (slugs.indexOf(String(row[c.lesson - 1]).trim()) === -1) return;
       if (c.subject && subject && String(row[c.subject - 1]).trim().toLowerCase() !== subject) return;
+      // Another grade's exam with the same folder name: not this one. Can't tell: counted, never changed.
+      var cell = function (h) { return c[h] ? row[c[h] - 1] : ""; };
+      var exam = examOf({ subject: subject, lesson: cell("lesson"), quiz_title: cell("quiz_title"), dedupe_key: cell("dedupe_key"), lesson_path: cell("lesson_path") },
+        years[_phoneKey(cell("student_id"))]);
+      if (exam.unclear) { out.unclear++; return; }
+      if (exam.lesson && exam.lesson !== lesson) return;
       out.checked++;
       var got = _remarkEntries_(quiz, _p2cParse(String(row[c.questions_json - 1])));
       var score = num(row[c.score - 1]), total = num(row[c.total - 1]);
@@ -6949,14 +7048,20 @@ function p2_get_quiz_review(payload) {
   if (sheet.getLastRow() < 2) throw new Error("Submit the quiz first to see the answers.");
   var c = _headerIndex(sheet);
   var values = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
-  var row = null;
+  var row = null, maybe = null, examOf = attempt ? null : _examOf_(), year = attempt ? "" : _studentYears_()[_phoneKey(student)];
   for (var i = values.length - 1; i >= 0; i--) {
     var r = values[i];
     if (!_phonesMatch(r[c.student_id - 1], student)) continue;
     if (attempt) { if (String(r[c.dedupe_key - 1]) !== "c:" + attempt) continue; }
-    else if (slugs.indexOf(String(r[c.lesson - 1])) === -1) continue;
+    else {
+      if (slugs.indexOf(String(r[c.lesson - 1])) === -1) continue;
+      var exam = examOf({ subject: r[c.subject - 1], lesson: r[c.lesson - 1], quiz_title: r[c.quiz_title - 1], dedupe_key: r[c.dedupe_key - 1], lesson_path: r[c.lesson_path - 1] }, year);
+      if (exam.lesson && exam.lesson !== lesson) continue;   // the other grade's exam with the same folder name
+      if (exam.unclear) { maybe = maybe || r; continue; }
+    }
     row = r; break;
   }
+  row = row || maybe;
   if (!row) throw new Error("Submit the quiz first to see the answers.");
 
   var attemptId = String(row[c.dedupe_key - 1]).replace(/^c:/, "");
@@ -7662,17 +7767,22 @@ function _p2fuLoad(ss, dataSs) {
 
   // raw results (columns only, like the overview)
   X.quiz = {}; X.hw = {};      // phoneKey -> [{slug, subject, date, time, score, total, idx}]
-  var qc = _readColumns(dataSs.getSheetByName("QuizResults"), ["student_id", "lesson"], ["subject", "date", "start_time", "score", "total"], "QuizResults");
+  var qc = _readColumns(dataSs.getSheetByName("QuizResults"), ["student_id", "lesson"], ["subject", "date", "start_time", "score", "total", "quiz_title", "dedupe_key", "lesson_path"], "QuizResults");
   function num(v) { var n = parseFloat(v); return isFinite(n) ? n : null; }
+  var examOf = _examOf_();
+  function examIn(cols, i, pk) {
+    return examOf({ subject: cols.subject[i], lesson: cols.lesson[i], quiz_title: cols.quiz_title ? cols.quiz_title[i] : "", dedupe_key: cols.dedupe_key[i], lesson_path: cols.lesson_path[i] },
+      (X.students[pk] || {}).year).lesson;   // "" = the only lesson with this name, or can't tell
+  }
   for (var i = 0; i < qc.n; i++) {
     var qk = _phoneKey(qc.col.student_id[i]); if (!qk) continue;
-    (X.quiz[qk] = X.quiz[qk] || []).push({ slug: _p2fuSlug(qc.col.lesson[i]), subject: String(qc.col.subject[i] || "").trim().toLowerCase(),
+    (X.quiz[qk] = X.quiz[qk] || []).push({ slug: _p2fuSlug(qc.col.lesson[i]), exam: examIn(qc.col, i, qk), subject: String(qc.col.subject[i] || "").trim().toLowerCase(),
       date: _cairoDate(qc.col.date[i]), time: String(_cairoTime(qc.col.start_time[i]) || ""), score: num(qc.col.score[i]), total: num(qc.col.total[i]), idx: i });
   }
-  var sc = _readColumns(dataSs.getSheetByName("Submissions"), ["student_id", "lesson"], ["subject", "date", "score", "total"], "Submissions");
+  var sc = _readColumns(dataSs.getSheetByName("Submissions"), ["student_id", "lesson"], ["subject", "date", "score", "total", "dedupe_key", "lesson_path"], "Submissions");
   for (i = 0; i < sc.n; i++) {
     var sk = _phoneKey(sc.col.student_id[i]); if (!sk) continue;
-    (X.hw[sk] = X.hw[sk] || []).push({ slug: _p2fuSlug(sc.col.lesson[i]), subject: String(sc.col.subject[i] || "").trim().toLowerCase(),
+    (X.hw[sk] = X.hw[sk] || []).push({ slug: _p2fuSlug(sc.col.lesson[i]), exam: examIn(sc.col, i, sk), subject: String(sc.col.subject[i] || "").trim().toLowerCase(),
       date: _cairoDate(sc.col.date[i]), score: num(sc.col.score[i]), total: num(sc.col.total[i]), idx: i });
   }
   // attendance + watch
@@ -7725,13 +7835,13 @@ function _p2fuSummaryFor(X, key, from, to, opts) {
   var qBy = {};
   (X.quiz[key] || []).forEach(function (r) {
     if (!_p2fuInRange(r.date, from, to)) return;
-    var k = r.subject + "|" + r.slug; (qBy[k] = qBy[k] || []).push(r);
+    var k = r.subject + "|" + r.slug + "|" + r.exam; (qBy[k] = qBy[k] || []).push(r);
   });
   var quizzes = Object.keys(qBy).sort().map(function (k) {
     var rows = qBy[k], last = rows[0];
     rows.forEach(function (r) { if ((r.date + " " + r.time) > (last.date + " " + last.time) || ((r.date + " " + r.time) === (last.date + " " + last.time) && r.idx > last.idx)) last = r; });
     var pct = last.total ? last.score / last.total * 100 : null;
-    return { lesson: last.slug, subject: last.subject, path: _p2fuPathOf(X, last.subject, last.slug), date: last.date, score: last.score, total: last.total,
+    return { lesson: last.slug, subject: last.subject, path: last.exam || _p2fuPathOf(X, last.subject, last.slug), date: last.date, score: last.score, total: last.total,
              pct: _p2fuRound(pct), attempts: rows.length };
   });
   var pcts = quizzes.filter(function (q) { return q.pct !== null; }).map(function (q) { return q.pct; });
@@ -7740,12 +7850,12 @@ function _p2fuSummaryFor(X, key, from, to, opts) {
   var hBy = {};
   (X.hw[key] || []).forEach(function (r) {
     if (!_p2fuInRange(r.date, from, to)) return;
-    var k = r.subject + "|" + r.slug; (hBy[k] = hBy[k] || []).push(r);
+    var k = r.subject + "|" + r.slug + "|" + r.exam; (hBy[k] = hBy[k] || []).push(r);
   });
   var homework = Object.keys(hBy).sort().map(function (k) {
     var rows = hBy[k], last = rows[0];
     rows.forEach(function (r) { if (r.date > last.date || (r.date === last.date && r.idx > last.idx)) last = r; });
-    return { lesson: last.slug, subject: last.subject, path: _p2fuPathOf(X, last.subject, last.slug), date: last.date, score: last.score, total: last.total, submissions: rows.length };
+    return { lesson: last.slug, subject: last.subject, path: last.exam || _p2fuPathOf(X, last.subject, last.slug), date: last.date, score: last.score, total: last.total, submissions: rows.length };
   });
 
   // required items that are missing: only lessons the student is EXPECTED to have done
@@ -7774,11 +7884,11 @@ function _p2fuSummaryFor(X, key, from, to, opts) {
   if (!plan) Object.keys(X.req).forEach(function (l) {
     var r = X.req[l]; if (r.due_override && r.due_override <= to && !expected[l]) expected[l] = { lesson: l, group_due: "", hw: true, quiz: true };
   });
-  function everDone(rowsByKey, subject, slug) { return !!(rowsByKey || []).some(function (r) { return r.slug === slug && (r.subject === "" || r.subject === subject) && (!r.date || r.date <= to); }); }
+  function everDone(rowsByKey, subject, slug, l) { return !!(rowsByKey || []).some(function (r) { return r.slug === slug && (!r.exam || r.exam === l) && (r.subject === "" || r.subject === subject) && (!r.date || r.date <= to); }); }
   var exp = Object.keys(expected).sort().map(function (l) {
     var rq = _p2fuReq(X.req, l), subject = _firstSegment(l), slug = _p2fuSlug(l);
     var due = rq.due_override || expected[l].group_due || "";
-    var quizDone = everDone(X.quiz[key], subject, slug), hwDone = everDone(X.hw[key], subject, slug);
+    var quizDone = everDone(X.quiz[key], subject, slug, l), hwDone = everDone(X.hw[key], subject, slug, l);
     var duePassed = !due || X.today > due;
     var needQ = rq.quiz_required && expected[l].quiz !== false, needH = rq.homework_required && expected[l].hw !== false;   // not in that group's list = not expected
     if (expected[l].month) { needQ = expected[l].quiz; needH = expected[l].hw; }   // the month's ticks are the owner's explicit choice
@@ -8527,7 +8637,7 @@ function p3_admin_backfill_submission(payload) {
       student_id: _restoreLeadingZero(String(student.phone == null ? "" : student.phone).trim()), name: String(student.display_name || ""), subject: subject, lesson: slug,
       submission_type: "graded", text: "", text_truncated: false, url: "", note: "manual-backfill" + (note ? ": " + note : ""),
       date: _fmt(now, TZ, false), submitted_time: when, score: score, total: total, answers_json: "[]",
-      dedupe_key: key, source: "manual-backfill"
+      dedupe_key: key, source: "manual-backfill", lesson_path: lesson.indexOf("/") >= 0 ? lesson : ""
     });
     p2_audit(_p2fuWho(payload), "p3_admin_backfill_submission", pk + "|" + subject + "|" + slug, "", { score: score, total: total, note: note });
     return { ok: true, student: pk, subject: subject, lesson: slug, score: score, total: total };
