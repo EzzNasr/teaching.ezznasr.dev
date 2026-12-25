@@ -10,6 +10,7 @@ const { makeApi } = require("./lib/api");
 const { cycle } = require("./lib/loop");
 const { sessionsFrom, migrateLegacy } = require("./lib/sessions");
 const { Inbox } = require("./lib/inbox");
+const { Support } = require("./lib/support");
 const { backupNow, nightlyDue, markNightly } = require("./lib/backup");
 // SIGTERM = a clean stop: the message being sent is finished and reported, the rest goes back to the queue (lib/loop.js).
 // Once a day at 03:10 (phone time) the sender closes its WhatsApp connections, uploads a nightly backup (lib/backup.js) and
@@ -37,6 +38,11 @@ async function main() {
     if (!wa.registered()) log("[" + s.name + "] not linked yet: run `npm run pair -- --session " + s.name + "` (the others keep sending)");
     const inbox = s.receives ? new Inbox(s.inboxFile, s.chats) : null;
     if (inbox) wa.onIncoming(m => { if (inbox.offer(m)) log("[" + s.name + "] inbox: kept a message from " + (m.chat_alt || m.chat)); });
+    if (s.support) {
+      const sup = new Support({ session: s.name, send: api.supportIn, log: m => log("[" + s.name + "] " + m) });
+      wa.onIncoming(m => { sup.offer(m); });
+      log("[" + s.name + "] support number: reads password reset codes only, nothing else is kept");
+    }
     sessions[s.name] = { wa, journal: new Journal(s.journalFile), cap: s.cap, hours: s.hours, sends: s.sends, inbox };
     if (s.sends) log("[" + s.name + "] daily cap " + s.cap + ", sends " + s.hours.from + ":00-" + s.hours.to + ":00");
     else log("[" + s.name + "] receive only (never sends)");

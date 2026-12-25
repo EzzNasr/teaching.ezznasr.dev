@@ -24,6 +24,7 @@ function makeApi(cfg, fetchImpl) {
     inbox: messages => call("admin_fu2_wa_inbox", { messages }),
     // one photo / PDF of a message already handed over: {session, wa_msg_id, media_type, media_mime, size, data_b64} or {..., error}
     //   -> {ok} | {ok:false, drop?:true (the server will never take it), error}
+    supportIn: (session, messages) => call("admin_fu2_sr_in", { session, messages }),   // reset codes: [{from, code}] -> {ok, results}
     inboxMedia: m => call("admin_fu2_wa_inbox_media", m),
     // a backup of config.json + sessions/ (lib/backup.js): {kind, size, sha256, data_b64, device?} -> {ok, id, name}
     backup: b => call("admin_fu2_wa_backup", b),

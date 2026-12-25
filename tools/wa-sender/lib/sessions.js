@@ -9,6 +9,7 @@
 // mode (Dec 2026, the inbox): "send" (default, as before), "receive" (never asks for messages to send) or "both".
 // inbox_chats: the chats a "receive"/"both" number picks up (lib/inbox.js): phone numbers with the country code, or group /
 // lid ids as `npm run chats` prints them. Messages from any other chat never leave the phone.
+// support: true (Dec 2026) = this is the الدعم الفني number: password reset codes sent to it go to the server (lib/support.js).
 // An old config (one phone_number, no "sessions") is read as the single session "ezz-main", and its ./auth folder and
 // data/journal.json are moved into sessions/ezz-main/ once (the login moves with its files: no new pairing needed).
 "use strict";
@@ -41,7 +42,7 @@ function sessionsFrom(cfg, root) {
     if (s.inbox_chats != null && !Array.isArray(s.inbox_chats)) throw new Error("config.json: session \"" + name + "\" inbox_chats must be a list");
     const chats = (s.inbox_chats || []).map(chatKey).filter(Boolean);
     return { name, phone: String(s.phone_number || "").replace(/\D/g, ""), cap: cap > 0 ? cap : DEFAULT_CAP, hours: parseHours(s.hours),
-      mode, sends: mode !== "receive", receives: mode !== "send", chats,
+      mode, sends: mode !== "receive", receives: mode !== "send", support: s.support === true, chats,
       dir, authDir: path.join(dir, "auth"), journalFile: path.join(dir, "journal.json"), sentFile: path.join(dir, "sent-messages.json"),
       inboxFile: path.join(dir, "inbox.json") };
   });

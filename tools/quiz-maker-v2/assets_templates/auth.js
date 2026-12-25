@@ -417,6 +417,88 @@
     });
   }
 
+  // -- Password reset through Platform Technical Support (SupportReset.gs, Dec 2026) ------------------
+  // The student sends a 6-digit code on WhatsApp from their own or their parent's number; once it is confirmed, this
+  // same browser sets the new password. The request is remembered on this device, so closing the page to open WhatsApp
+  // (or waiting for a person to approve it) loses nothing. While the owner has not set a support number the server
+  // answers {off: true} and the old parent-number form is shown (o.legacy).
+  var RESET_KEY = "teaching_reset";
+  var RESET_POLL_MS = 8000, RESET_POLL_MAX = 75;   // about ten minutes, then the button checks
+
+  function savedReset(phone) {
+    try {
+      var r = JSON.parse(localStorage.getItem(RESET_KEY) || "null");
+      return r && r.request && samePhone(r.phone, phone) && Date.now() - r.at < 48 * 3600000 ? r : null;
+    } catch (e) { return null; }
+  }
+  function saveReset(r) {
+    try { if (r) localStorage.setItem(RESET_KEY, JSON.stringify(r)); else localStorage.removeItem(RESET_KEY); } catch (e) {}
+  }
+
+  // host: an element already on the page. o: {phone, primary, link, error, field, input, toggle (class names), legacy(), onDone(data)}
+  function supportReset(host, o) {
+    var polls = 0, timer = null;
+    function show(nodes) { clearTimeout(timer); host.textContent = ""; nodes.forEach(function (n) { if (n) host.appendChild(n); }); }
+    function both(en, ar) { return el("div", { class: "rs-text" }, [el("p", {}, [en]), el("p", { dir: "rtl", lang: "ar" }, [ar])]); }
+    function button(text, cls, fn) { var b = el("button", { class: cls, type: "button" }, [text]); b.addEventListener("click", function () { fn(b); }); return b; }
+    function failed(message) {
+      show([el("div", { class: o.error, role: "alert" }, [message]), button("Try again", o.link, begin)]);
+    }
+    function begin() {
+      saveReset(null);
+      show([el("p", { class: "rs-wait", role: "status" }, ["Getting your code\u2026"])]);
+      postToDrive({ action: "reset_start", phone: canonicalPhone(o.phone) }).then(function (d) {
+        if (!host.isConnected) return;
+        if (d.off) return o.legacy();
+        var r = { phone: canonicalPhone(o.phone), request: d.request, code: d.code, wa: d.wa, at: Date.now() };
+        saveReset(r); waiting(r);
+      }, function (e) { if (host.isConnected) failed(e.message || "Couldn't start the reset."); });
+    }
+    function waiting(r) {
+      var status = el("p", { class: "rs-wait", role: "status" }, ["Waiting for your message\u2026"]);
+      var text = "\u0637\u0644\u0628 \u062a\u063a\u064a\u064a\u0631 \u0643\u0644\u0645\u0629 \u0627\u0644\u0633\u0631 \u0641\u064a Handasa\n\u0627\u0644\u0643\u0648\u062f: " + r.code;
+      var open = el("a", { class: o.primary + " rs-open", target: "_blank", rel: "noopener", href: "https://wa.me/" + r.wa + "?text=" + encodeURIComponent(text) }, ["Send it on WhatsApp"]);
+      show([
+        both("Send this code to Platform Technical Support from YOUR WhatsApp or your parent's (the numbers on this account).",
+          "\u0627\u0628\u0639\u062a \u0627\u0644\u0643\u0648\u062f \u062f\u0647 \u0644\u0644\u062f\u0639\u0645 \u0627\u0644\u0641\u0646\u064a \u0645\u0646 \u0648\u0627\u062a\u0633\u0627\u0628 \u0631\u0642\u0645\u0643 \u0623\u0648 \u0631\u0642\u0645 \u0648\u0644\u064a \u0623\u0645\u0631\u0643 \u0627\u0644\u0645\u0633\u062c\u0644 \u0639\u0644\u0649 \u0627\u0644\u062d\u0633\u0627\u0628."),
+        el("div", { class: "rs-code", "aria-label": "Your code" }, [r.code]),
+        open, status,
+        button("I sent it \u2014 check now", o.link, function () { check(r, status, true); }),
+        button("Get a new code", o.link, begin),
+        both("Never send a code that someone else gave you.", "\u0645\u062a\u0628\u0639\u062a\u0634 \u0643\u0648\u062f \u062d\u062f \u062a\u0627\u0646\u064a \u0637\u0644\u0628\u0647 \u0645\u0646\u0643."),
+      ]);
+      polls = 0; timer = setTimeout(function () { check(r, status, false); }, RESET_POLL_MS);
+    }
+    function check(r, status, pressed) {
+      clearTimeout(timer);
+      if (!host.isConnected) return;
+      if (pressed) { polls = 0; status.textContent = "Checking\u2026"; }
+      postToDrive({ action: "reset_status", request: r.request }).then(function (d) { return d.status; }, function () { return "pending"; }).then(function (st) {
+        if (!host.isConnected) return;
+        if (st === "verified") return choose(r);
+        if (st !== "pending") { saveReset(null); return failed(st === "rejected" ? "Support could not confirm this request." : "This code has ended."); }
+        status.textContent = pressed ? "Not confirmed yet. Some requests are checked by a person; you can close this page and come back later." : "Waiting for your message\u2026";
+        if (++polls < RESET_POLL_MAX) timer = setTimeout(function () { check(r, status, false); }, RESET_POLL_MS);
+      });
+    }
+    function choose(r) {
+      var pw = passwordField("New password", o.input, o.toggle, "new-password"), error = el("div", { class: o.error }), busy = false;
+      var btn = button("Save the new password", o.primary, submit);
+      function submit() {
+        if (busy) return;
+        if (pw.input.value.length < 8) { error.textContent = "Choose a password (8+ characters)."; pw.input.focus(); return; }
+        busy = true; setBusy(btn, true); error.textContent = "";
+        sha256Hex(pw.input.value).then(function (hash) { return postToDrive({ action: "reset_finish", request: r.request, new_password_hash: hash }); })
+          .then(function (d) { saveReset(null); o.onDone(d); }, function (e) { busy = false; setBusy(btn, false); error.textContent = e.message || "Couldn't save the password."; });
+      }
+      pw.input.addEventListener("keydown", function (e) { if (e.key === "Enter") submit(); });
+      show([both("Confirmed. Choose a new password.", "\u062a\u0645 \u0627\u0644\u062a\u0623\u0643\u064a\u062f. \u0627\u062e\u062a\u0627\u0631 \u0643\u0644\u0645\u0629 \u0633\u0631 \u062c\u062f\u064a\u062f\u0629."), el("div", { class: o.field }, [pw.wrap]), error, btn]);
+      pw.input.focus();
+    }
+    var r0 = savedReset(o.phone);
+    if (r0) { waiting(r0); check(r0, host.querySelector("[role=status]"), false); } else begin();
+  }
+
   // -- Dashboard data calls -----------------------------------------------
   // Thin wrappers around postToDrive so hand-built dashboard pages never
   // need to know DRIVE_ENDPOINT themselves — they just call
@@ -532,6 +614,12 @@
     // sibling in document flow has no position/inset to break, so it
     // can't fall back to the viewport and render as a giant line the way
     // the ring did.
+    ".rs-text p{margin:0 0 6px;font-size:13.5px;line-height:1.6;color:var(--ink,#111);}.rs-text p[dir=rtl]{font-family:Cairo,var(--sans,sans-serif);}" +
+    ".rs-code{margin:12px 0;padding:12px;text-align:center;border:1px dashed var(--line-strong,#bbb);border-radius:10px;font:700 28px/1.2 var(--mono,monospace);letter-spacing:.18em;color:var(--ink,#111);user-select:all;}" +
+    ".rs-host .rs-open{display:block;box-sizing:border-box;width:100%;text-align:center;text-decoration:none;}" +
+    ".rs-wait{margin:12px 0 4px;text-align:center;font-size:13px;color:var(--ink-dim,#666);}" +
+    ".rs-host .rs-text:last-child{margin-top:14px;}.rs-host .rs-text:last-child p{font-size:12.5px;color:var(--ink-dim,#666);}" +
+    ".rs-host .qz-authswitch{display:block;margin:8px auto 0;}" +
     ".is-loading{opacity:.7;pointer-events:none;}" +
     ".qz-loadbar{margin-top:8px;height:4px;width:100%;background:var(--line,#ddd);border-radius:999px;overflow:hidden;}" +
     ".qz-loadbar__fill{height:100%;width:40%;background:var(--accent-strong,var(--accent,#7c5cff));border-radius:999px;animation:qz-loadbar-slide 1.1s ease-in-out infinite;}" +
@@ -790,6 +878,7 @@
       if (step === "login") renderLoginStep();
       else if (step === "register") renderRegisterStep();
       else if (step === "reset") renderResetStep();
+      else if (step === "resetParent") renderParentResetStep();
       else renderPhoneStep();
     }
 
@@ -942,6 +1031,25 @@
     }
 
     function renderResetStep() {
+      var host = el("div", { class: "rs-host" });
+      var back = el("button", { class: "aew-link aew-back", type: "button" }, [backIcon(), "Back to login"]);
+      back.addEventListener("click", function () { step = "login"; renderStep(); });
+      modal.appendChild(brandHead());
+      modal.appendChild(el("h3", {}, ["Reset password"]));
+      modal.appendChild(el("p", { class: "aew-sub" }, [maskPhone(phone)]));
+      modal.appendChild(host);
+      modal.appendChild(back);
+      supportReset(host, { phone: phone, primary: "aew-primary", link: "aew-link", error: "aew-error", field: "aew-field", input: "", toggle: "aew-pwtoggle",
+        legacy: function () { step = "resetParent"; renderStep(); },
+        onDone: function (data) {
+          saveSession(sessionFromResponse(data));
+          showModalSuccess(data.student_name);
+          setTimeout(function () { location.reload(); }, SUCCESS_ANIM_MS);
+        } });
+    }
+
+    // The old way (the parent's number), only while no support number is set.
+    function renderParentResetStep() {
       var parentInput = el("input", {
         type: "tel",
         inputmode: "tel",
@@ -1233,6 +1341,7 @@
       else if (step === "login") renderLoginStep();
       else if (step === "register") renderRegisterStep();
       else if (step === "reset") renderResetStep();
+      else if (step === "resetParent") renderParentResetStep();
       else renderPhoneStep();
     }
 
@@ -1461,6 +1570,21 @@
     }
 
     function renderResetStep() {
+      var host = el("div", { class: "rs-host" });
+      var backBtn = el("button", { class: "qz-authswitch aew-back", type: "button" }, [backIcon(), "Back to login"]);
+      backBtn.addEventListener("click", function () { step = "login"; render(); });
+      root.appendChild(el("div", { class: "qz-card frame", dir: "ltr" }, [
+        el("span", { class: "tick-br" }), el("span", { class: "tick-bl" }),
+        el("p", { class: "qz-question" }, ["Reset your password"]),
+        el("p", { class: "qz-subtle" }, [maskPhone(phone)]),
+        host, el("div", { class: "qz-actions-row" }, [backBtn]),
+      ]));
+      supportReset(host, { phone: phone, primary: "qz-next", link: "qz-authswitch", error: "qz-error", field: "qz-field", input: "qz-input", toggle: "qz-pwtoggle",
+        legacy: function () { step = "resetParent"; render(); }, onDone: function (data) { proceedAfterAuth(data); } });
+    }
+
+    // The old way (the parent's number), only while no support number is set.
+    function renderParentResetStep() {
       var parentInput = el("input", {
         class: "qz-input",
         type: "tel",
