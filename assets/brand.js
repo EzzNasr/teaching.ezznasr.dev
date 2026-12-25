@@ -81,3 +81,13 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
 })();
+
+/* The service worker (sw.js: the "no internet" page). It lives here because this file is on every page.
+   Live host only: on a test server it would get between the browser tests and their fake backend. */
+(function () {
+  'use strict';
+  if (location.hostname !== 'teaching.ezznasr.dev' || !('serviceWorker' in navigator)) return;
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(function () { /* the site works without it */ });
+  });
+})();

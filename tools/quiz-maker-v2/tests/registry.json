@@ -2211,6 +2211,17 @@
       ]
     },
     {
+      "id": "R-PWA-1",
+      "title": "Handasa on the home screen: with no internet sw.js shows the Arabic offline page (nothing else is stored, a 404 stays a 404, 'try again' brings the page back); the worker is registered on the live host only; /app opens on the steps of the phone in use, shows Chrome's install button when offered and 'all set' once installed; the home page links to it",
+      "status": "active",
+      "owner": "pwa-2026-12",
+      "needs": "playwright",
+      "cmd": [
+        "python",
+        "tests/e2e_pwa.py"
+      ]
+    },
+    {
       "id": "R-BRAND-1",
       "title": "Handasa · هندسة rebrand on every page: one BRAND block per <head> (favicon .ico/.svg, apple-touch icon, manifest, theme-color, brand.css, brand.js) and no loose icon links; every title carries Handasa (the short name when long, none only when the name fills 65 chars; attendance keeps the university's name); stamped pages have og:site_name and the Handasa share card, lessons and home name the Organization with its logo; every header shows the logo; no old «EZZ NASR · TEACHING» / «Teaching Portal» anywhere visible; manifest names, colours and icon files at their sizes (maskable included, .ico 16/32/48); logo SVGs need no font; sitemap/robots valid; Quiz Maker templates, site_name() and window carry the brand; i18n «{0} — Handasa»; seo_build --check and apply_brand --dry change nothing",
       "status": "active",

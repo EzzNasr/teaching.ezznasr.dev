@@ -112,6 +112,13 @@ html[data-theme="dark"] .card.subj:hover, html[data-theme="dark"] .card.subj:foc
 .subjects .mini-text{ color:var(--ink-dim); font:600 14.5px 'Manrope', sans-serif; flex:1; }
 .subjects .mini-card .go{ margin-left:auto; color:var(--s1, var(--accent)); font:800 20px/1 'Manrope', sans-serif; }
 
+/* the "add to home screen" guide; no use once the site is opened from its icon */
+.app-link{
+  display:flex; flex-wrap:wrap; justify-content:center; gap:2px 12px; margin-top:18px; padding:12px;
+  color:var(--ink); font:700 15px/1.6 'Manrope', 'Cairo', sans-serif; text-decoration:underline; text-underline-offset:4px;
+}
+@media (display-mode: standalone){ .app-link{ display:none; } }
+
 /* ---------------------------------------------------------------- small screens */
 @media (max-width: 860px){
   .subjects .grid{ grid-template-columns:1fr; gap:14px; margin-top:-72px; }

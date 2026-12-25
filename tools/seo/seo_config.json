@@ -100,6 +100,11 @@
       "description": "Concept-first lessons with video walkthroughs, instant-feedback quizzes and guided assignments: Baccalaureate programming & AI, math, science and English.",
       "crumb": "Home"
     },
+    "/app": {
+      "title": "حط Handasa على موبايلك | {site_name}",
+      "description": "خطوات إضافة Handasa للشاشة الرئيسية على iPhone و Android: أيقونة تفتح دروسك على طول، من غير تحميل من المتجر.",
+      "crumb": "App"
+    },
     "/programming/": {
       "title": "Programming & AI Lessons (Baccalaureate) | {site_name}",
       "description": "Programming and AI lessons for Egyptian Baccalaureate grade 1 and grade 2 secondary students, plus extra lessons on functions and conditionals, with quizzes and assignments.",

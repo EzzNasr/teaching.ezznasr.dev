@@ -184,8 +184,10 @@ def section_for(cfg, rel):
 
 def classify(cfg, root, rel):
     base = os.path.basename(rel)
-    if rel == "404.html":
+    if rel in ("404.html", "offline.html"):   # offline.html: what sw.js shows without internet
         return "notfound"
+    if rel == "app.html":   # the "add to home screen" guide; not a folder, or the dashboards list it as a lesson
+        return "page"
     if rel.startswith("dashboard/") or rel.startswith("attend/"):   # attendance: student check-in + teacher dashboard are not for search engines
         return "private"
     if base == "quiz.html":

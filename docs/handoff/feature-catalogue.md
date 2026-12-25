@@ -27,6 +27,7 @@ The Tests column names the registry group; the exact cases and what each checks 
 | A12 | Student dashboard: results, what is due, wrong questions to review | `dashboard/student.html`, `assets/dash-review.js` | `get_my_results`, `get_quiz_review`, `get_written_image` | | `R-E*` |
 | A13 | Dark mode, Arabic + English wording | `assets/theme.js`, `theme.css` | | | |
 | A14 | SEO: sitemap, meta tags, 404 page | `tools/seo/`, `sitemap.xml`, `robots.txt`, `404.html` | | | |
+| A15 | Home-screen app (PWA): "no internet" page, guide for iPhone and Android | `sw.js`, `offline.html`, `app.html`, `icons/site.webmanifest`, registered in `assets/brand.js` | | | `R-PWA-1` |
 
 ## B. Staff pages (`dashboard/`)
 
