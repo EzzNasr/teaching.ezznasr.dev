@@ -1875,6 +1875,37 @@
       ]
     },
     {
+      "id": "R-WA-B2-2",
+      "title": "WhatsApp: remind who hasn't solved a quiz (admin_fu2_tq_* with kind unsolved): quiz list from the server's quizzes, also one nobody solved; listed = own current students of the lesson's grade with live access who can open the quiz and have no result; one foreign student refuses the whole request, one who just solved it is skipped; own saved message without mark fields; test first; event quiz_unsolved with its own already-texted state",
+      "status": "active",
+      "owner": "integration",
+      "cmd": [
+        "node",
+        "tests/test_fu2_teacher_unsolved.js"
+      ]
+    },
+    {
+      "id": "R-WA-B2-4",
+      "title": "WhatsApp marks and reminders: two grades' exams with the same folder name are told apart when reading (centre row's own path, student's year, exam title); unclear results are left out and counted, never sent; earlier texted records still count; saved results unchanged",
+      "status": "active",
+      "owner": "integration",
+      "cmd": [
+        "node",
+        "tests/test_fu2_same_folder_name.js"
+      ]
+    },
+    {
+      "id": "R-WA-B2-3",
+      "title": "dashboard/my-messages.html (?mock=1) in a browser: marks and hasn't-solved-it modes, exam and message kept when switching, rule and message count shown, already texted unticked, test send by default, older server refused; 390 and 1280 px, light and dark, Arabic and English, no sideways scroll",
+      "status": "active",
+      "owner": "integration",
+      "needs": "playwright",
+      "cmd": [
+        "python",
+        "tests/e2e_my_messages.py"
+      ]
+    },
+    {
       "id": "R-RESTORE-1",
       "title": "99d91f0 kept: one active sign-in per account (check_session), photo report (report_photos), written marks out of the auto score",
       "status": "active",

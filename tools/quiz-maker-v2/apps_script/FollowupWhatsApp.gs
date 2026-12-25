@@ -52,7 +52,7 @@ var FU2_WA_HEADERS = ["id", "created_at", "created_by", "mode", "group_key", "gr
   "teacher_id", "session", "not_after", "dedupe_key"];   // these four were added in Dec 2026: older rows read them as ""
 var FU2_WA_DEFAULT_SESSION = "ezz-main";
 var FU2_WA_SESSION_RE = /^[a-z0-9][a-z0-9_-]{0,29}$/;
-var FU2_WA_EVENTS = { parents_watch: 1, parents_hw: 1, monthly: 1, custom: 1, quiz_marks: 1 };   // quiz_marks: FollowupTeacher.gs (phase B2)
+var FU2_WA_EVENTS = { parents_watch: 1, parents_hw: 1, monthly: 1, custom: 1, quiz_marks: 1, quiz_unsolved: 1 };   // quiz_*: FollowupTeacher.gs (phase B2)
 var FU2_WA_LEASE_MS = 15 * 60 * 1000;          // a claimed item must be reported within 15 minutes
 var FU2_WA_CLAIM_MAX = 5;                      // items per claim (the phone sends them one by one with the gap)
 var FU2_WA_DEDUPE_DAYS = 7;
