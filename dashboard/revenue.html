@@ -269,7 +269,7 @@
       if (!v) { say("اكتب سعر الدرس.", "err"); input.focus(); return; }
       save.disabled = true; say("");
       api({ action: "admin_revenue_set_price", price: v }).then(function (r) {
-        save.disabled = false; S.draftPrice = null; S.flash = "اتحفظ: سعر الدرس " + money(r.price) + ". أي دفعة درس جديدة هتتسجّل بالسعر ده.";
+        save.disabled = false; S.draftPrice = null; S.flashAt = Date.now(); S.flash = "اتحفظ: سعر الدرس " + money(r.price) + ". أي دفعة درس جديدة هتتسجّل بالسعر ده.";
         return load();
       }, function (e) { save.disabled = false; say(e.message, "err"); });
     });
@@ -280,7 +280,8 @@
         : "لسه ما حددتش سعر الدرس، فدفعات الدروس الواحدة مش داخلة في الإيرادات. الاشتراكات (فصل / ترم) محسوبة بسعرها." }),
       el("div", { class: "rv-price" }, [input, save]), msg
     ]);
-    if (S.flash) { say(S.flash, "ok"); S.flash = ""; }
+    // kept for a few seconds, not one drawing: load() draws the page twice (again when the numbers by teacher arrive)
+    if (S.flash && Date.now() - (S.flashAt || 0) < 8000) say(S.flash, "ok");
     var u = d.unpriced || {};
     if (u.fillable > 0) {
       var box = el("div", { class: "rv-warn", id: "rv-fill" }, [
@@ -291,7 +292,7 @@
         fill.addEventListener("click", function () {
           if (!window.confirm("هيتكتب " + money(d.lesson_price) + " لكل دفعة درس قديمة من غير مبلغ (" + payments(u.fillable) + "). ده بيتعمل مرة واحدة، والاشتراكات مش بتتلمس. نكمّل؟")) return;
           fill.disabled = true;
-          api({ action: "admin_revenue_fill_old" }).then(function (r) { S.flash = "اتحسبت " + payments(r.filled) + " بسعر " + money(r.price) + "."; return load(); },
+          api({ action: "admin_revenue_fill_old" }).then(function (r) { S.flashAt = Date.now(); S.flash = "اتحسبت " + payments(r.filled) + " بسعر " + money(r.price) + "."; return load(); },
             function (e) { fill.disabled = false; say(e.message, "err"); });
         });
         box.appendChild(fill);

@@ -7,7 +7,7 @@
   --w-wa:var(--fu-wa,#15803d); --w-wa-deep:var(--fu-wa-deep,#116a32); --w-bubble:var(--fu-bubble,#e2f5d3);
   --w-warn:var(--fu-warn,#8a5a00); --w-warn-bg:var(--fu-warn-bg,#fdecc8); --w-bad:var(--fu-bad,#b3261e); --w-bad-bg:var(--fu-bad-bg,#fbe0dd);
   --w-ok:var(--fu-ok,#1d7a4a); --w-ok-bg:var(--fu-ok-bg,#dff3e6); --w-neutral:var(--fu-neutral,#4d5b57); --w-neutral-bg:var(--fu-neutral-bg,#e8e4da);
-  position:fixed;inset:0;z-index:1000;display:flex;justify-content:center;background:var(--w-bg2);color:var(--w-ink);
+  position:fixed;inset:0;z-index:1040;display:flex;justify-content:center;background:var(--w-bg2);color:var(--w-ink);
   font:500 17px/1.6 'Cairo',system-ui,sans-serif;-webkit-text-size-adjust:100%;
 }
 html[data-theme="dark"] .fw-overlay{--w-wa:var(--fu-wa,#2bbd62);--w-bubble:var(--fu-bubble,#14402a)}

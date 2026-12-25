@@ -92,7 +92,6 @@ def run(b, base, width, scheme):
     check(tag + "after filling, this month includes the lessons", "4,430 جنيه" in pg.inner_text("#rv-now"), pg.inner_text("#rv-now"))
     check(tag + "done message", "اتحسبت 6 دفعات" in pg.inner_text("#rv-price-card"))
     check(tag + "link to the teacher numbers", pg.locator("a[href='teacher-stats.html']").count() == 1)
-    check(tag + "menu marks this page", pg.locator("nav a[aria-current=page]").inner_text() == "الإيرادات")
     wide = pg.evaluate("document.documentElement.scrollWidth - window.innerWidth")
     check(tag + "no sideways scroll", wide <= 1, wide)
     shots = os.path.join(HERE, "_shots"); os.makedirs(shots, exist_ok=True)

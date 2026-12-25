@@ -167,7 +167,7 @@ html[data-theme="dark"] .fu-filters .fu-chip[aria-pressed="true"]{color:#06201f}
 .fu-phone bdi{direction:ltr;unicode-bidi:isolate}
 
 /* sheets & dialogs */
-.fu-back{position:fixed;inset:0;background:rgba(10,20,20,.5);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+.fu-back{position:fixed;inset:0;background:rgba(10,20,20,.5);z-index:1050;display:flex;align-items:flex-end;justify-content:center}
 .fu-sheet{background:var(--fu-card);width:100%;max-width:720px;max-height:92vh;overflow-y:auto;border-radius:24px 24px 0 0;padding:10px 16px 22px;animation:fu-up .2s ease-out}
 .fu-sheet.full{min-height:92vh}
 .fu-grab{width:48px;height:5px;border-radius:3px;background:var(--fu-line);margin:0 auto 12px}
@@ -180,7 +180,7 @@ html[data-theme="dark"] .fu-filters .fu-chip[aria-pressed="true"]{color:#06201f}
 @keyframes fu-up{from{transform:translateY(24px);opacity:.4}to{transform:none;opacity:1}}
 
 /* toast */
-.fu-toast{position:fixed;inset-inline:14px;bottom:18px;z-index:60;max-width:520px;margin:0 auto;background:var(--fu-ink);color:var(--fu-bg);border-radius:14px;padding:12px 16px;display:flex;align-items:center;gap:12px;box-shadow:0 8px 28px rgba(0,0,0,.35);font-weight:700}
+.fu-toast{position:fixed;inset-inline:14px;bottom:18px;z-index:1060;max-width:520px;margin:0 auto;background:var(--fu-ink);color:var(--fu-bg);border-radius:14px;padding:12px 16px;display:flex;align-items:center;gap:12px;box-shadow:0 8px 28px rgba(0,0,0,.35);font-weight:700}
 .fu-toast.err{background:var(--fu-bad);color:#fff}
 .fu-toast button{margin-inline-start:auto;min-height:var(--fu-tap);padding:0 14px;border-radius:10px;border:1px solid currentColor;background:transparent;font-weight:800;cursor:pointer}
 

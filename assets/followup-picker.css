@@ -37,8 +37,8 @@
 /* Phones: the list is a sheet pinned to the TOP of the screen, above the on-screen keyboard.
    It is position:fixed, so opening it never changes the page height. */
 @media (max-width:640px){
-  .fu-cb-backdrop{position:fixed;inset:0;z-index:59;background:rgba(0,0,0,.35)}
-  .fu-cb-pop{position:fixed;inset-inline:8px;top:8px;max-height:min(72vh,520px)}
+  .fu-cb-backdrop{position:fixed;inset:0;z-index:1054;background:rgba(0,0,0,.35)}
+  .fu-cb-pop{position:fixed;z-index:1055;inset-inline:8px;top:8px;max-height:min(72vh,520px)}
   .fu-cb-x{display:inline-flex;align-items:center;justify-content:center}
 }
 

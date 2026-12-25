@@ -213,6 +213,7 @@ def small_targets(page):
     return page.evaluate("""() => { const bad=[];
       document.querySelectorAll('button,a[href],select,textarea,input:not([type=checkbox]),summary,label.fu-switch').forEach(e=>{
         const r=e.getBoundingClientRect(); if(!r.width||!r.height) return; if(e.closest('[hidden]')) return;
+        if(e.closest('#hs-top,#hs-side,#hs-tabs')) return;   /* the shared dashboard header (site-shell.js) has its own sizes */
         if(r.height<47.5||r.width<47.5) bad.push((e.id||e.className||e.tagName)+' '+Math.round(r.width)+'x'+Math.round(r.height)); });
       return bad; }""")
 

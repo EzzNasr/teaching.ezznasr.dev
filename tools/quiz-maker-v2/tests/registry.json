@@ -563,7 +563,7 @@
       "needs": "playwright",
       "note": "Grading page (Arabic question/model/note RTL, marks box LTR, no sideways scroll at 375px and 1180px) and dash-review. Follow-up, summary and monthly review: e2e_p2_followup.py (R-007).",
       "cmd": [
-        "python3",
+        "python",
         "tests/e2e_R019_rtl.py"
       ]
     },

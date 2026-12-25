@@ -165,6 +165,8 @@ class Site:
         if path.startswith("/assets/") and path not in ASSETS and path not in self.pages:   # P4: dashboards now load staff-guard.js / draft-store.js straight from the repo
             fp = os.path.join(SITE_ROOT, path.lstrip("/"))
             if os.path.isfile(fp):
+                if not fp.endswith((".css", ".js")):   # the payment guide's screenshots: bytes, not text
+                    return route.fulfill(status=200, body=open(fp, "rb").read())
                 return route.fulfill(status=200, content_type="text/css" if fp.endswith(".css") else "application/javascript", body=read(fp))
         if path in self.pages:
             return route.fulfill(status=200, content_type="text/html", body=self.pages[path])
@@ -298,19 +300,23 @@ def run(browser):
     pg.wait_for_selector("#aew-overlay input[type=password]")
     pg.fill("#aew-overlay input[type=password]", "pw10")
     pg.click("#aew-overlay button:has-text('Log in')")
-    pg.wait_for_selector(".vp-form", timeout=15000)      # the page reloads itself after login
-    check("after login the box turns into the payment form", pg.locator(".vp-form .vp-input").count() == 1 and pg.locator("iframe").count() == 0)
+    pg.wait_for_selector(".vp-paywall .pg-steps", timeout=15000)      # the page reloads itself after login
+    check("after login the box turns into the payment form", pg.locator(".vp-paywall .vp-input").count() == 2 and pg.locator("iframe").count() == 0)
     check("...still no URL for a student who has not paid", not any(ID_LOCKED in b for b in s.bodies))
 
-    pg.click(".vp-form button.vp-btn")
-    check("'I paid' with an empty reference is stopped on the page", "رقم التحويل" in pg.inner_text(".vp-status") and not any(c.get("action") == "request_access" for c in s.calls), s.calls)
-    pg.fill(".vp-input", "wallet 01099998888 / 200")
-    pg.click(".vp-form button.vp-btn")
+    pg.click(".vp-paywall button.pg-go")
+    check("'I paid' with an empty reference is stopped on the page", "رقم الموبايل" in pg.inner_text(".vp-status") and not any(c.get("action") == "request_access" for c in s.calls), s.calls)
+    pg.fill(".vp-input:not(.vp-txn)", "01099998888")
+    pg.click(".vp-paywall button.pg-go")
+    check("a missing transaction ID is stopped on the page too", "رقم العملية" in pg.inner_text(".vp-status") and not any(c.get("action") == "request_access" for c in s.calls), s.calls)
+    pg.locator(".vp-paywall .pg-tab").first.click()      # picking how it was paid shows the transaction ID step
+    pg.fill(".vp-txn", "123456789")
+    pg.click(".vp-paywall button.pg-go")
     pg.wait_for_selector("text=Payment note received")
     check("'I paid' shows 'Payment note received' and unlocks nothing", pg.locator("iframe").count() == 0)
     queue = api(dict(TOK, action="admin_list_payments"))["payments"]
     mine = [q for q in queue if q["phone"] == "01000000010" and q["scope"] == LESSON]
-    check("the teacher's queue has the request with the reference", len(mine) == 1 and "wallet" in mine[0]["reference"] and mine[0]["name"] == "Mona", queue)
+    check("the teacher's queue has the request with the reference", len(mine) == 1 and "01099998888" in mine[0]["reference"] and mine[0]["name"] == "Mona", queue)
 
     pg.reload()
     pg.wait_for_selector("text=Payment note received")
@@ -331,7 +337,7 @@ def run(browser):
     api(dict(TOK, action="admin_grant_access", phone="01000000011", scope=LESSON, expires_at="2026-01-05"))
     s = Site(browser, session=sess)
     pg = s.open()
-    pg.wait_for_selector(".vp-form")
+    pg.wait_for_selector(".vp-paywall .pg-steps")
     check("expired access: says when it ended and offers to renew", "2026-01-05" in pg.inner_text(".vp-box") and pg.locator("iframe").count() == 0, pg.inner_text(".vp-box"))
     s.close()
 
@@ -340,7 +346,7 @@ def run(browser):
     api(dict(TOK, action="admin_decide_payment", payment_id=q["payment_id"], decision="reject"))
     s = Site(browser, session=sess)
     pg = s.open()
-    pg.wait_for_selector(".vp-form")
+    pg.wait_for_selector(".vp-paywall .pg-steps")
     check("rejected request: says so and the form is there to try again", "لم تتم الموافقة" in pg.inner_text(".vp-box"), pg.inner_text(".vp-box"))
     s.close()
 

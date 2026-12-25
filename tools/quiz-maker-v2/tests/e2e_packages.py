@@ -164,11 +164,13 @@ def student_card(b, base, width, scheme):
     check(tag + "the payment side names the amount", "المبلغ المطلوب: 150 جنيه" in box.locator(".sp-pay-ar").text_content())
     pg.wait_for_timeout(700)
     shot(pg, "student-pay-%d-%s" % (width, scheme))
-    box.locator(".sp-input").fill("TX-99")
+    box.locator(".sp-input:not(.sp-txn)").fill("01099998888")      # step 1: the number the money came from
+    box.locator(".pg-tab").first.click()                           # step 2: how it was paid; shows step 3
+    box.locator(".sp-txn").fill("123456789")
     box.locator(".sp-face-back .sp-btn").first.click()
     pg.wait_for_selector("text=بانتظار موافقة المعلم", state="attached")
     sent = [c for c in calls if c.get("action") == "request_subscription"]
-    check(tag + "buying sends the package id and the reference, never a scope or lessons", len(sent) == 1 and sent[0]["package"] == 7 and sent[0]["reference"] == "TX-99" and not {"scope", "lessons", "price"} & set(sent[0]), sent)
+    check(tag + "buying sends the package id and the reference, never a scope or lessons", len(sent) == 1 and sent[0]["package"] == 7 and sent[0]["reference"] == "01099998888" and sent[0]["txn_id"] == "123456789" and not {"scope", "lessons", "price"} & set(sent[0]), sent)
     check(tag + "no script errors", errors == [], errors)
     ctx.close()
 

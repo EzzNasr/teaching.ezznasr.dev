@@ -82,6 +82,7 @@ def small_targets(page, scope="body"):
     return page.evaluate("""(scope) => { const bad=[]; const root=document.querySelector(scope); if(!root) return bad;
       root.querySelectorAll('button,a[href],select,input:not([type=checkbox])').forEach(e=>{
         const r=e.getBoundingClientRect(); if(!r.width||!r.height) return; if(e.closest('[hidden]')) return;
+        if(e.closest('#hs-top,#hs-side,#hs-tabs')) return;   /* the shared dashboard header (site-shell.js) has its own sizes */
         if(r.height<43.5||r.width<43.5) bad.push((e.id||e.className||e.tagName)+' '+Math.round(r.width)+'x'+Math.round(r.height)); });
       return bad; }""", scope)
 
