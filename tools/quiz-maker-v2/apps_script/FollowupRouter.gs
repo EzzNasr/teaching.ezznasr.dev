@@ -30,7 +30,7 @@ function fu2_callGlobal_(name, args) {
 // {action: function(payload)}. Later maps win; core last so nothing can shadow its two actions.
 function fu2_routes_() {
   var out = {};
-  ["fu2_notify_routes_", "req_routes_", "fu2_wa_routes_", "fu2_tq_routes_", "iw_routes_", "fu2_core_routes_"].forEach(function (name) {
+  ["fu2_notify_routes_", "req_routes_", "fu2_wa_routes_", "fu2_tq_routes_", "iw_routes_", "sr_routes_", "fu2_core_routes_"].forEach(function (name) {
     try {
       var r = fu2_callGlobal_(name);
       if (r.found && r.value) Object.keys(r.value).forEach(function (a) { if (typeof r.value[a] === "function") out[a] = r.value[a]; });

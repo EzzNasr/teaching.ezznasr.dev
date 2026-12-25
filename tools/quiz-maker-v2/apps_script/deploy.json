@@ -15,6 +15,7 @@
     { "repo": "Packages.gs", "live": "Packages" },
     { "repo": "PaymentIntake.gs", "live": "PaymentIntake" },
     { "repo": "InboxWake.gs", "live": "InboxWake" },
+    { "repo": "SupportReset.gs", "live": "SupportReset" },
     { "generated": "version", "live": "Version" }
   ]
 }

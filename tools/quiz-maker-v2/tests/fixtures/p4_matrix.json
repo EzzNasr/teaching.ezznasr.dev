@@ -1149,6 +1149,38 @@
       "fields": {}
     },
     {
+      "action": "support_info",
+      "rule": "PUB",
+      "needs": [],
+      "via": [],
+      "filter": null,
+      "fields": {}
+    },
+    {
+      "action": "reset_start",
+      "rule": "PUB",
+      "needs": [],
+      "via": [],
+      "filter": null,
+      "fields": {}
+    },
+    {
+      "action": "reset_status",
+      "rule": "PUB",
+      "needs": [],
+      "via": [],
+      "filter": null,
+      "fields": {}
+    },
+    {
+      "action": "reset_finish",
+      "rule": "PUB",
+      "needs": [],
+      "via": [],
+      "filter": null,
+      "fields": {}
+    },
+    {
       "action": "update_profile",
       "rule": "PUB",
       "needs": [],

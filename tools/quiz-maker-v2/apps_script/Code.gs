@@ -1424,6 +1424,10 @@ var RESET_MAX_FAILS = 5;        // wrong parent numbers allowed per student...
 var RESET_LOCK_SECONDS = 3600;  // ...before resets for that student pause for an hour
 
 function handleResetPassword(payload) {
+  // Once the support number is set, knowing the parent's number is no longer enough (SupportReset.gs)
+  if (typeof sr_on_ === "function" && sr_on_()) {
+    throw new Error("Password reset now goes through Platform Technical Support (الدعم الفني). Refresh the page and press \"Forgot password?\" again.");
+  }
   if (!payload.phone || !payload.parent_phone || !payload.new_password_hash) {
     throw new Error("Missing phone, parent phone, or new password.");
   }
@@ -1622,6 +1626,16 @@ function doPost(e) {
 
       case "reset_password":
         return _json(_p2Post("p3_withRole", handleResetPassword(payload), payload));
+
+      // Password reset through Platform Technical Support · الدعم الفني (SupportReset.gs, Dec 2026)
+      case "support_info":
+        return _json(_p2Post("sr_info", { ok: false, error: "Not available." }, payload));
+      case "reset_start":
+        return _json(_p2Post("sr_start", { ok: true, off: true }, payload));
+      case "reset_status":
+        return _json(_p2Post("sr_status", { ok: false, error: "Not available." }, payload));
+      case "reset_finish":
+        return _json(_p2Post("p3_withRole", _p2Post("sr_finish", { ok: false, error: "Not available." }, payload), payload));
 
       case "update_profile":
         return _json(handleUpdateProfile(payload));
@@ -9162,7 +9176,7 @@ var P4_ACTIONS = (function () {
   // Public (student or open) actions, listed explicitly
   add("ping", { rule: "PUB", needs: [], tok: true });
   add("p4_session_scope", { rule: "PUB", needs: [] });
-  add("check_student register_student login_student reset_password update_profile get_my_results get_video get_quiz get_quiz_review get_quiz_state " +
+  add("check_student register_student login_student reset_password support_info reset_start reset_status reset_finish update_profile get_my_results get_video get_quiz get_quiz_review get_quiz_state " +
       "get_subscription_options record_watch request_access request_subscription upload_submission upload_quiz_result upload_written_image p3_session_role " +
       "check_session report_photos",   // 99d91f0 (restored): is my sign-in still the live one / photos settled
       { rule: "PUB", needs: [] });
