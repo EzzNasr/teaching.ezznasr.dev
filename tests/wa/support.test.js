@@ -26,5 +26,7 @@ let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; console.log("  ok 
   ok(new Support({ wa, now: () => new Date(2026, 11, 25, 3) }).every() === NIGHT_MS, "slower at night");
   const l = sessionsFrom({ sessions: [{ name: "ezz-main" }, { name: "support", mode: "both", support: true }] }, "/x");
   ok(l[0].support === false && l[0].sends && l[1].support && !l[1].sends && !l[1].receives, "a support number never takes parents' messages and has no inbox");
+  const n = sessionsFrom({ sessions: [{ name: "support", mode: "send" }] }, "/x")[0];
+  ok(n.support && !n.sends && !n.receives, "the name alone is enough (config.json written by the Quiz Maker app)");
   console.log(pass + " passed");
 })().catch(e => { console.error(e); process.exit(1); });
