@@ -2,6 +2,7 @@
 """R-VPARTS-3: the Quiz Maker's "Parts..." window (modules/video_parts.py): loads the lesson's parts, add / move / remove,
 refuses an empty link, saves the whole list, puts the page's "Loading video" box back, never saves after a failed read,
 and leaves a teacher's copy of the page alone. No network. Skipped without a display."""
+import gc
 import os
 import sys
 import tempfile
@@ -9,6 +10,9 @@ import time
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
 fails = 0
+# Python may collect a closed window's tk variables inside the worker thread. Each then waits up to 1 s for a mainloop, which
+# this test does not have (the app does), so the window stayed on "Loading" (GitHub, Dec 2026). Collect on the main thread only.
+gc.disable()
 
 
 def check(name, ok, detail=""):
@@ -57,6 +61,7 @@ def wait(cond, secs=5):
 
 
 def opened():
+    gc.collect()
     d = video_parts.PartsDialog(root, "https://x.test", "tok", "programming/other/x", "X", page, saved.append)
     wait(lambda: not d.status_var.get().startswith("Loading"))
     return d
