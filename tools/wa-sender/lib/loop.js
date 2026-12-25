@@ -24,7 +24,7 @@ const TEST_POLL_SEC = 10;
 const LIVE_GAP_MAX_SEC = 190;
 // The owner's line at the end of every parents' message (2026-12-25): a saved number is less likely to be taken for spam.
 // The support number's reset codes do not come through here.
-const SAVE_LINE = "ما تنساش تسجل الرقم علشان نقدر نبعت لك كل الابديتس";
+const SAVE_LINE = "ما تنساش تسجل الرقم علشان نقدر نبعت لك كل الـ Updates في المستقبل";
 /** The text as it goes out: the owner's line added once. */
 function withSaveLine(text) { const t = String(text == null ? "" : text); return t.indexOf(SAVE_LINE) >= 0 ? t : t.replace(/\s+$/, "") + "\n\n" + SAVE_LINE; }
 const INBOX_BATCH = 50, INBOX_MEDIA_ROUND = 3, INBOX_WAIT_SEC = 300, INBOX_OFF_RETRY_MS = 30 * 60000;
