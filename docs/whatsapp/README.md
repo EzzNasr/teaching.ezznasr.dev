@@ -25,7 +25,7 @@ the normal one-by-one walk for you.
 | W3 | **Phase 2 (later) = zero taps:** move the message composition to the server (like `FollowupLogic.gs` is generated from the browser logic), then let the hourly tick queue the due messages itself. | Only after phase 1 has run cleanly for a few weeks. See section 7. |
 | W4 | **Off by default, test mode first.** `WA_MODE` = off / test / live. In test every message goes to **your** number with a `[TEST] → name · number` header, and nothing is logged as contacted. | You see exactly what parents would get before any parent gets anything. |
 | W5 | **Never send twice.** The server hands each message out once; the phone writes a journal to disk before and after each send. A message whose result is unknown (phone died mid-send) is never re-sent: it becomes "unknown" and Telegram tells you to check the chat. | A duplicate message to a parent is worse than a late one. |
-| W6 | **The server sets the pace:** sending hours 9:00-21:00 (Alex), a daily cap (60, **start with 20**), a random 25-75 s gap, a short "typing..." before each message. | Low, human-like volume to people who know the number is what keeps unofficial WhatsApp use from being banned. |
+| W6 | **The server sets the pace:** sending hours 9:00-21:00 (Alex), a daily cap (60, **start with 20**), a random gap (server 25-75 s; the phone spreads live gaps to 25-190 s, also between batches), the owner's save-this-number line at the end, a short "typing..." before each message. | Low, human-like volume to people who know the number is what keeps unofficial WhatsApp use from being banned. |
 | W7 | **The phone has its own token** (`WA_SENDER_TOKEN`), never the admin token. It can only claim, report and say "alive". | A lost phone cannot read or change anything else. |
 | W8 | **Telegram tells you about problems only:** a message that failed, a message with no report, the phone logged out, the phone silent for 90 minutes while messages wait. | You hear about errors, not about every send. |
 | W9 | **Not deployed while you were away.** The code is in the repo and tested; the Apps Script part is switched off and inert until you add it (section 4). | Linking the phone needs you anyway, and an unattended deploy has nobody to notice a problem. |
@@ -96,7 +96,7 @@ tested the first time (section 4, step 4).
 
 ### C. Test, then go live
 1. Run **`fu2_wa_modeTest`** (needs the Script Property named exactly **`WA_TEST_TO`**). In test mode the phone looks for work every
-   **10 seconds** and sends 5-10 s apart, so a batch starts within seconds; live keeps 5-minute checks and 25-75 s gaps. On the follow-up page open a parent-message step: the phone button appears. Send a batch.
+   **10 seconds** and sends 5-10 s apart, so a batch starts within seconds; live keeps 5-minute checks and 25-190 s gaps. On the follow-up page open a parent-message step: the phone button appears. Send a batch.
    Every message arrives on **your** number with `[TEST] → name · number`. Check the text, the numbers and the pace.
 2. Try the failure paths once: turn the phone's Wi-Fi off for 2 hours with something queued (Telegram: "phone is silent"), and
    queue a message to a number that has no WhatsApp (Telegram: "not sent").
@@ -220,7 +220,7 @@ there: until then the old form (parent's number) stays.
 ## 5. Keeping the number safe (ban risk)
 
 - Only parents who know the teacher's team; ask them to **save the number** (a saved contact is the strongest trust signal).
-- Low volume: start at 20 a day, never above about 60; the 25-75 s gap and sending hours are enforced by the server.
+- Low volume: start at 20 a day, never above about 60; the shortest gap (25 s) and sending hours are enforced by the server.
 - Messages are personal (name, lesson, deadline), so no two are identical. Avoid links in the first weeks.
 - If WhatsApp ever shows a warning or the number gets a temporary ban: `fu2_wa_modeOff`, wait a week, and go back to manual sending.
   The spare SIM means the number parents already know is never at risk.
