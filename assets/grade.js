@@ -89,7 +89,7 @@
       var openedCount = grid.querySelectorAll('a.lesson.is-opened').length;
       stats.textContent = '';
       var s1 = make('span', 'gs-item'); s1.appendChild(make('b', null, String(cards.length))); s1.appendChild(document.createTextNode(' درس'));
-      var real = chapters.filter(function (c) { return c.id !== 'intro'; }).length;
+      var real = chapters.filter(function (c) { return /^chapter-/.test(c.id); }).length;
       var s2 = make('span', 'gs-item'); s2.appendChild(make('b', null, String(real))); s2.appendChild(document.createTextNode(' فصول'));
       stats.appendChild(s1); stats.appendChild(s2);
       if (seenCount) {

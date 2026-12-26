@@ -53,7 +53,26 @@
             }
           ]
         }
-      ]
+      ],
+      "sections": {
+        "practice-exams": [
+          {
+            "slug": "practice-exams-part-1",
+            "title": "Practice Exams Part 1 | النماذج الاسترشادية - الجزء الأول",
+            "desc": "مجاني لكل الطلاب"
+          },
+          {
+            "slug": "practice-exams-part-2",
+            "title": "Practice Exams Part 2 | النماذج الاسترشادية - الجزء الثاني",
+            "desc": "مجاني لكل الطلاب"
+          },
+          {
+            "slug": "practice-exams-14",
+            "title": "All 14 Practice Exams | كل النماذج الاسترشادية",
+            "desc": "كل النماذج في مكان واحد، تفتح بالاشتراك"
+          }
+        ]
+      }
     }
   ]
 }

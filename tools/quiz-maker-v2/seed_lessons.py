@@ -19,7 +19,8 @@ The seed file:
                  "title_format": "Unit {chapter} | {title}",      (optional)
                  "quiz": true, "assignment": false,                (optional defaults for the grade)
                  "chapters": [{"lessons": ["Title 1", {"title": "Title 2", "quiz": false}]}, ...]}]}
-A lesson is a title, or {title, quiz, assignment, slug} (slug: a folder outside the chapter numbering). quiz: false = no Quiz link on the lesson page (quiz.html is still
+A group may also have "sections": {"practice-exams": [lessons]} (ids: common.GRID_SECTIONS); each lesson there needs a slug.
+A lesson is a title, or {title, quiz, assignment, slug, desc} (slug: a folder outside the chapter numbering). quiz: false = no Quiz link on the lesson page (quiz.html is still
 written: it marks the folder as a lesson). assignment: false = no assignment page. Default title format:
 "Chapter {chapter} Lesson {lesson} | {title}"; an empty title drops the " | {title}" part.
 """
@@ -58,6 +59,11 @@ def planned(seed):
                 out.append({"group": g["group"], "slug": e.get("slug") or lesson_slug(c, l), "title": lesson_title(c, l, e.get("title"), fmt),
                             "quiz": bool(e.get("quiz", g.get("quiz", True))),
                             "assignment": bool(e.get("assignment", g.get("assignment", True)))})
+        for section, lessons in g.get("sections", {}).items():
+            for e in lessons:
+                out.append({"group": g["group"], "slug": e["slug"], "title": e["title"], "section": section, "desc": e.get("desc", ""),
+                            "quiz": bool(e.get("quiz", g.get("quiz", True))),
+                            "assignment": bool(e.get("assignment", g.get("assignment", True)))})
     return out
 
 
@@ -80,7 +86,7 @@ def seed(site_root, seed_data, log=print, rewrite=()):
                 "site_root": site_root, "lesson_name": title, "subject_slug": subject, "subject_title": subject_title,
                 "group_relpath": group, "lesson_slug": slug, "lesson_dir": lesson_dir,
                 "location_label": common.lesson_url_path(subject, group, slug), "include_assignment": p["assignment"],
-                "include_quiz": p["quiz"], "questions": [], "lesson_desc": "", "assign_prompt": "", "video_url": "", "rev": 0})
+                "include_quiz": p["quiz"], "questions": [], "lesson_desc": p.get("desc", ""), "section": p.get("section"), "assign_prompt": "", "video_url": "", "rev": 0})
             if res.get("card_error") or res.get("sync_error") or res.get("video_warning"):
                 raise RuntimeError("{}: {}".format(slug, res))
             old_assignment = os.path.join(lesson_dir, "assignment.html")

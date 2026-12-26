@@ -25,7 +25,7 @@ def pos_of(slug): return C.lesson_position(slug, TITLES.get(slug, ""))   # same 
 def parse(html):
     """-> list of ('head', chapter-id) / ('card', slug, number) in page order"""
     out = []
-    for m in re.finditer(r'<div class="chapter-head"[^>]*id="([^"]+)"|<a class="lesson" href="\./([^/"]+)/">\s*<span class="number">(\d+)</span>(?:\s*<h3>([^<]*)</h3>)?', html):
+    for m in re.finditer(r'<div class="chapter-head"[^>]*id="([^"]+)"|<a class="lesson" href="\./([^/"]+)/"(?: data-section="[a-z-]+")?>\s*<span class="number">(\d+)</span>(?:\s*<h3>([^<]*)</h3>)?', html):
         out.append(("head", m.group(1)) if m.group(1) else ("card", m.group(2), m.group(3)))
         if not m.group(1): TITLES[m.group(2)] = m.group(4) or ""   # the card title: the builder falls back to it ("Chapter 1 | general Exam")
     return out
@@ -64,6 +64,21 @@ try:
     html = open(p, encoding="utf-8").read()
     ok(html.count("chapter-1-lesson-2-y") == 1 and "Renamed" in html, "re-saving an existing lesson updates it in place (no duplicate)")
 
+    # ── the Section box: a lesson under Revisions, whatever chapter its name mentions ──
+    C.upsert_grid_lesson_card(p, "chapter-1-and-2-general-revision", "Chapter 1 and 2 General Revision", "", "revisions")
+    C.upsert_grid_lesson_card(p, "chapter-3-revision", "Chapter 3 Revision", "", "revisions")
+    seq = parse(open(p, encoding="utf-8").read())
+    ok([x[1] for x in seq][:6] == ["intro", "intro-session", "revisions", "chapter-1-and-2-general-revision", "chapter-3-revision", "chapter-1"],
+       "Revisions has its own heading after the introduction and before chapter 1")
+    ok(C.lesson_section(p, "chapter-3-revision") == "revisions" and C.lesson_section(p, "intro-session") == "", "the card remembers its section")
+    C.upsert_grid_lesson_card(p, "chapter-3-revision", "Chapter 3 Revision (new)", "")
+    ok(C.lesson_section(p, "chapter-3-revision") == "revisions" and C.normalize_grid_index(p) is False, "saving again without a section keeps it; the page is stable")
+    C.upsert_grid_lesson_card(p, "chapter-3-revision", "Chapter 3 Revision", "", "")
+    seq = parse(open(p, encoding="utf-8").read())
+    ok([x[1] for x in seq].index("chapter-3") < [x[1] for x in seq].index("chapter-3-revision"), "'By chapter' puts it back under its chapter")
+    try: C.upsert_grid_lesson_card(p, "x", "X", "", "nope"); ok(False, "unknown section")
+    except ValueError: ok(True, "an unknown section is refused")
+
     # ── a page with no chapters (programming/other) is untouched: new lessons are appended with the next number ──
     q = os.path.join(tmp, "other.html")
     open(q, "w", encoding="utf-8").write(page([("functions", "01", "Functions"), ("if-conditional", "03", "If"), ("demi", "02", "Demi")]))
@@ -79,17 +94,21 @@ try:
         folders = sorted(x for x in os.listdir(d) if os.path.isfile(os.path.join(d, x, "index.html")))   # an empty leftover folder is not a lesson
         ok(sorted(c[1] for c in cards) == folders, g + ": every lesson folder is listed exactly once")
         ok([int(c[2]) for c in cards] == list(range(1, len(cards) + 1)), g + ": numbers run 1..%d with no gap or repeat, in page order" % len(cards))
-        pos = [pos_of(c[1]) for c in cards]
+        named = {c[1]: C.lesson_section(os.path.join(d, "index.html"), c[1]) for c in cards}
+        pos = [(-1, 0) if named[c[1]] else pos_of(c[1]) for c in cards]
+        if g == "grade-2-secondary": ok(named["chapter-1-and-2-general-revision"] == "revisions", g + ": the Chapter 1 and 2 revision is in Revisions")
         keyed = [(p[0] if p[0] is not None else -1, p[1] or 0) for p in pos]
         ok(keyed == sorted(keyed), g + ": page order is by chapter, then lesson number")
         heads = [x[1] for x in seq if x[0] == "head"]
-        ok(len(heads) == len(set(heads)) and all(("chapter-%d" % p[0]) in heads for p in pos if p[0] is not None), g + ": a heading for every chapter, each once")
+        ok(len(heads) == len(set(heads)) and all(("chapter-%d" % p[0]) in heads for p in pos if p[0] not in (None, -1)), g + ": a heading for every chapter, each once")
         # each card sits under the heading of ITS chapter
         cur = None; good = True
         for x in seq:
             if x[0] == "head": cur = x[1]
             else:
-                ch = pos_of(x[1])[0]; good &= (cur == ("chapter-%d" % ch)) if ch is not None else (cur == "intro")
+                ch = pos_of(x[1])[0]
+                if named[x[1]]: good &= cur == named[x[1]]; continue
+                good &= (cur == ("chapter-%d" % ch)) if ch is not None else (cur == "intro")
         ok(good, g + ": every lesson is under its own chapter's heading")
         ok(not re.search(r"Chaper|\bchapter 2 lesson 2\b", html), g + ": no typo'd lesson titles left in the list")
 finally:

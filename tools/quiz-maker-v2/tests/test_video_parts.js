@@ -25,7 +25,7 @@ t('an empty list is refused', setParts([]).ok === false);
 t('a part without a link is refused', /Part 2 has no video link/.test(setParts([{ video_url: URL(1) }, { title: 'x' }]).error));
 t('a link that is not YouTube / Vimeo is refused', setParts([{ video_url: 'https://evil.example/x' }]).ok === false);
 t('the same video twice is refused', /Part 2 is the same video as part 1/.test(setParts([{ video_url: URL(1) }, { video_url: EMB(1) }]).error));
-t('more than 12 parts is refused', /at most 12/.test(setParts(Array.from({ length: 13 }, (_, i) => ({ video_url: URL(i + 10) }))).error));
+t('more than 20 parts is refused', /at most 20/.test(setParts(Array.from({ length: 21 }, (_, i) => ({ video_url: URL(i + 10) }))).error));
 t('refused calls write nothing', objs('Videos').length === 0, objs('Videos'));
 t('a part slot cannot be set or read on its own', post(Object.assign({ action: 'admin_set_video', lesson: L, slot: 'lesson-2', video_url: URL(1) }, TOK)).ok === false && post({ action: 'get_video', lesson: L, slot: 'lesson-2' }).ok === false);
 

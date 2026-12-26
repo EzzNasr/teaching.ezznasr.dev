@@ -737,6 +737,7 @@ def recover_lesson(site_root, trash_dir_name):
                     new_content = content[:m.start()] + open_tag + "\n" + rebuilt + close_tag + content[m.end():]
                     with open(index_path, "w", encoding="utf-8") as f:
                         f.write(new_content)
+                    normalize_grid_index(index_path)      # back under its own section and number
             else:
                 start_marker = "<!-- LESSON_CARDS_START -->"
                 end_marker = "<!-- LESSON_CARDS_END -->"
@@ -1141,7 +1142,7 @@ def sync_group_stylesheets(site_root):
 
 _GRID_CONTAINER_RE = re.compile(r'(<div class="lessons">)(.*?)(</div>\s*</div>\s*</section>)', re.DOTALL)
 _GRID_CARD_RE = re.compile(
-    r'<a class="lesson" href="\./([^/"]+)/">\s*'
+    r'<a class="lesson" href="\./([^/"]+)/"(?: data-section="([a-z-]+)")?>\s*'
     r'<span class="number">(\d+)</span>\s*'
     r'<h3>(.*?)</h3>\s*'
     r'<p>(.*?)</p>\s*'
@@ -1158,8 +1159,8 @@ def is_grid_style_index(content):
 
 def _parse_grid_cards(cards_block):
     return [
-        {"slug": m.group(1), "number": m.group(2), "title": m.group(3),
-         "desc": m.group(4), "open_label": m.group(5), "raw": m.group(0)}
+        {"slug": m.group(1), "section": m.group(2) or "", "number": m.group(3), "title": m.group(4),
+         "desc": m.group(5), "open_label": m.group(6), "raw": m.group(0)}
         for m in _GRID_CARD_RE.finditer(cards_block)
     ]
 
@@ -1172,6 +1173,12 @@ def _parse_grid_cards(cards_block):
 _CHAPTER_SLUG_RE = re.compile(r'^chapter-(\d+)-lesson-(\d+)(?:-|$)')
 _CHAPTER_TITLE_RE = re.compile(r'chap\w*\s*(\d+)', re.I)
 _LESSON_TITLE_RE = re.compile(r'lesson\s*(\d+)', re.I)
+# Sections that are not a chapter (Dec 2026): the owner picks one in the Quiz Maker's "Section" box and the lesson's card keeps
+# it as data-section="...". They sit after the introduction and before chapter 1, in this order. id -> (English, Arabic).
+GRID_SECTIONS = {
+    "revisions": ("Revisions", "\u0627\u0644\u0645\u0631\u0627\u062c\u0639\u0627\u062a"),
+    "practice-exams": ("Practice exams", "\u0627\u0644\u0646\u0645\u0627\u0630\u062c \u0627\u0644\u0627\u0633\u062a\u0631\u0634\u0627\u062f\u064a\u0629"),
+}
 _AR_ORDINALS = {1: "الأول", 2: "الثاني", 3: "الثالث", 4: "الرابع", 5: "الخامس", 6: "السادس", 7: "السابع", 8: "الثامن", 9: "التاسع", 10: "العاشر"}
 
 
@@ -1202,13 +1209,16 @@ def _chapter_heading(chapter, quiz_href=None):
     if chapter is None:
         return ('<div class="chapter-head" role="heading" aria-level="3" id="intro">'
                 '<span>Introduction</span><i lang="ar">\u0645\u0642\u062f\u0645\u0629</i></div>')
+    if chapter in GRID_SECTIONS:
+        return ('<div class="chapter-head" role="heading" aria-level="3" id="{}"><span>{}</span><i lang="ar">{}</i></div>'
+                .format(chapter, *GRID_SECTIONS[chapter]))
     ar = "\u0627\u0644\u0641\u0635\u0644 " + _AR_ORDINALS.get(chapter, str(chapter))
     quiz = _unit_quiz_link(chapter, quiz_href) if quiz_href else ""
     return ('<div class="chapter-head" role="heading" aria-level="3" id="chapter-{n}">'
             '<span>Chapter {n}</span><i lang="ar">{ar}</i>{quiz}</div>').format(n=chapter, ar=ar, quiz=quiz)
 
 
-_QUIZ_LINK_RE = re.compile(r'class="lesson-link[^"]*"\s+href="[^"]*/quiz\.html"')
+_QUIZ_LINK_RE = re.compile(r'class="lesson-link[^"]*"\s+href="[^"]*/quiz(?:\.html)?"')
 
 
 def unit_quizzes(index_path, cards):
@@ -1219,7 +1229,7 @@ def unit_quizzes(index_path, cards):
     base = os.path.dirname(index_path)
     for c in cards:
         chap, _ = lesson_position(c["slug"], c["title"])
-        if chap is None:
+        if chap is None or c.get("section") in GRID_SECTIONS:
             continue
         size[chap] = size.get(chap, 0) + 1
         try:
@@ -1234,24 +1244,27 @@ def unit_quizzes(index_path, cards):
 
 def layout_grid_cards(cards, quizzes=None):
     """cards: dicts with slug/number/title/desc/open_label. Returns the inner HTML of <div class="lessons"> (cards sorted by chapter
-    and lesson, renumbered, with a heading row per chapter). With no chaptered lesson the cards are left in the given order."""
-    pos = [lesson_position(c["slug"], c["title"]) for c in cards]
+    and lesson, renumbered, with a heading row per chapter). With no chaptered lesson the cards are left in the given order.
+    A card with a section (GRID_SECTIONS) goes under that section's heading, whatever chapter its name mentions."""
+    pos = [(c["section"], 0) if c.get("section") in GRID_SECTIONS else lesson_position(c["slug"], c["title"]) for c in cards]
     chaptered = any(p[0] is not None for p in pos)
     items = list(zip(cards, pos))
     if chaptered:
         num = lambda c: int(c["number"]) if str(c["number"]).isdigit() else 0
         intro = sorted([cp for cp in items if cp[1][0] is None], key=lambda cp: (num(cp[0]), cp[0]["slug"]))   # keep their current order
-        chap = sorted([cp for cp in items if cp[1][0] is not None], key=lambda cp: (cp[1][0], cp[1][1] or 0, cp[0]["slug"]))
-        items = intro + chap
+        named = sorted([cp for cp in items if cp[1][0] in GRID_SECTIONS],
+                       key=lambda cp: (list(GRID_SECTIONS).index(cp[1][0]), num(cp[0]), cp[0]["slug"]))
+        chap = sorted([cp for cp in items if isinstance(cp[1][0], int)], key=lambda cp: (cp[1][0], cp[1][1] or 0, cp[0]["slug"]))
+        items = intro + named + chap
         width = max([len(str(c["number"])) for c in cards] + [len(str(len(cards)))])
     out, last = [], object()
     for n, (c, (chap, _les)) in enumerate(items, 1):
         if chaptered and chap != last:
             out.append(_chapter_heading(chap, (quizzes or {}).get(chap))); last = chap
         num = str(n).zfill(width) if chaptered else str(c["number"])
-        out.append('<a class="lesson" href="./{slug}/"><span class="number">{num}</span>'
+        out.append('<a class="lesson" href="./{slug}/"{section}><span class="number">{num}</span>'
                    '<h3>{title}</h3><p>{desc}</p><span class="open">{open_label}</span></a>'.format(
-                       slug=c["slug"], num=num, title=c["title"], desc=c["desc"], open_label=c["open_label"]))
+                       slug=c["slug"], section=' data-section="{}"'.format(c["section"]) if c.get("section") else "", num=num, title=c["title"], desc=c["desc"], open_label=c["open_label"]))
     return "\n".join(out) + "\n"
 
 
@@ -1260,9 +1273,22 @@ def _write_grid_index(content, m, cards, index_path=None):
     return content[:m.start()] + m.group(1) + "\n" + layout_grid_cards(cards, quizzes) + m.group(3) + content[m.end():]
 
 
-def upsert_grid_lesson_card(index_path, lesson_slug, lesson_title, lesson_desc):
+def lesson_section(index_path, lesson_slug):
+    """The section id ("revisions"...) on a lesson's card, "" when it has none (it goes by its chapter)."""
+    try:
+        with open(index_path, "r", encoding="utf-8") as f:
+            m = _GRID_CONTAINER_RE.search(f.read())
+    except OSError:
+        return ""
+    return next((c["section"] for c in _parse_grid_cards(m.group(2)) if c["slug"] == lesson_slug), "") if m else ""
+
+
+def upsert_grid_lesson_card(index_path, lesson_slug, lesson_title, lesson_desc, section=None):
     """Insert or update a lesson's card in a grid-style group index.html, then lay the whole list out again (chapter sections,
-    order, numbers; see layout_grid_cards). Raises ValueError if the file isn't grid-style / the container can't be found."""
+    order, numbers; see layout_grid_cards). section: an id of GRID_SECTIONS, "" = by chapter, None = leave it as it is.
+    Raises ValueError if the file isn't grid-style / the container can't be found."""
+    if section and section not in GRID_SECTIONS:
+        raise ValueError("Unknown section: " + section)
     with open(index_path, "r", encoding="utf-8") as f:
         content = f.read()
     m = _GRID_CONTAINER_RE.search(content)
@@ -1273,10 +1299,12 @@ def upsert_grid_lesson_card(index_path, lesson_slug, lesson_title, lesson_desc):
     existing = next((c for c in cards if c["slug"] == lesson_slug), None)
     if existing:
         existing["title"], existing["desc"] = lesson_title, lesson_desc
+        if section is not None:
+            existing["section"] = section
     else:
         width = max((len(c["number"]) for c in cards), default=2)
         next_n = max((int(c["number"]) for c in cards), default=0) + 1
-        cards.append({"slug": lesson_slug, "number": str(next_n).zfill(width), "title": lesson_title, "desc": lesson_desc, "open_label": open_label})
+        cards.append({"slug": lesson_slug, "section": section or "", "number": str(next_n).zfill(width), "title": lesson_title, "desc": lesson_desc, "open_label": open_label})
     with open(index_path, "w", encoding="utf-8") as f:
         f.write(_write_grid_index(content, m, cards, index_path))
 
@@ -1320,7 +1348,7 @@ def remove_grid_lesson_card(index_path, lesson_slug):
 
 
 def upsert_lesson_card(site_root, subject_slug, group_relpath, lesson_slug, lesson_title, lesson_desc,
-                        question_count=None):
+                        question_count=None, section=None):
     """Single entry point quiz_tab._generate() calls after writing a
     lesson's files: figures out whether the target group index.html is
     grid-style or legacy-style and inserts/updates the card accordingly.
@@ -1334,7 +1362,7 @@ def upsert_lesson_card(site_root, subject_slug, group_relpath, lesson_slug, less
         with open(index_path, "r", encoding="utf-8") as f:
             content = f.read()
         if is_grid_style_index(content):
-            upsert_grid_lesson_card(index_path, lesson_slug, lesson_title, lesson_desc)
+            upsert_grid_lesson_card(index_path, lesson_slug, lesson_title, lesson_desc, section)
             return "grid"
 
     # legacy style (flat subject root like english/math, or a nested group

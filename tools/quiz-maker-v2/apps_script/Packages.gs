@@ -92,6 +92,7 @@ function pkg_builtinKeys_(ss, grade) {
     var packs = _sciencePackages(ss, grade, "");
     return ["ch*"].concat(Object.keys(packs));
   }
+  if (/^math\//.test(grade)) return [];      // Math has no built-in chapter or term card, only packages
   return ["ch*"].concat(_gradeChapters(ss, grade).map(function (c) { return "ch" + c.chapter; }),
     ["t" + _gradeCurrentTerm(GRADE_SCOPE_FOLDERS[grade])]);
 }

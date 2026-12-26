@@ -90,10 +90,10 @@ d = opened()
 check("a lesson in parts opens with its parts", d.parts() == [("A", "u1"), ("B", "u2")], d.parts())
 d.remove(0)
 check("remove", d.parts() == [("B", "u2")])
-for _ in range(20):
+for _ in range(30):
     if str(d.add_btn["state"]) == "normal":
         d.add()
-check("at most 12 parts", len(d.rows) == 12)
+check("at most 20 parts", len(d.rows) == 20)
 d.destroy()
 
 state["fail"] = True

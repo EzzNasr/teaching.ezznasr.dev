@@ -8,7 +8,7 @@ from tkinter import messagebox
 
 from modules import background, common, drive_bridge, theme
 
-MAX_PARTS = 12
+MAX_PARTS = 20
 
 
 class PartsDialog(tk.Toplevel):

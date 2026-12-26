@@ -175,6 +175,9 @@ if root is not None:
     messagebox.showinfo = lambda *a, **k: shown.append(a)
     site_var, status = tk.StringVar(master=root, value=SITE), tk.StringVar(master=root)
     q, a = QuizTab(root, site_var, status), AssignmentTab(root, site_var, status)
+    # the Section box (Dec 2026): Revisions / Practice exams, or by chapter
+    q._set_section("revisions"); check("Section box: Revisions", q.section_var.get() == "Revisions" and q._section_id() == "revisions" and q._current_state()["section"] == "revisions")
+    q._set_section(""); check("Section box: by chapter, and the two sections", q._section_id() == "" and list(q.section_combo["values"])[1:] == ["Revisions", "Practice exams"])
     att = AttachmentTab(root, site_var, status)
     for w in (q, a, att):
         w.pack()

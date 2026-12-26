@@ -56,7 +56,7 @@ session or token, decided by `p4_gate` and the handler's own check; **own** = ow
 | `admin_group_grant_access`, `admin_group_revoke_access`, `admin_group_grant_quiz_access`, `admin_group_revoke_quiz_access` | adm | Group grants (members who join later get them too) |
 | `p3_admin_bulk_preview`, `p3_admin_bulk_grant`, `p3_admin_bulk_revoke` | adm | Bulk access with a preview |
 | `admin_set_video`, `admin_list_videos` | adm | Video URLs per lesson and slot |
-| `admin_set_video_parts` | adm | A lesson video in several parts: the whole ordered list `[{video_url, title}]` (max 12). One lock and one access for all; readers get them as `parts` on the `lesson` slot |
+| `admin_set_video_parts` | adm | A lesson video in several parts: the whole ordered list `[{video_url, title}]` (max 20). One lock and one access for all; readers get them as `parts` on the `lesson` slot |
 | `admin_set_lesson_lock`, `admin_set_quiz_lock` | adm | Locks |
 | `admin_set_quiz_content`, `admin_get_quiz_content` | adm / tok | Quiz questions and answers (from the Quiz Maker) |
 | `admin_set_written_models`, `admin_get_written_models` | adm / tok | Model answers for written questions |

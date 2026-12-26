@@ -2317,10 +2317,10 @@ var VIDEO_HEADERS = ["lesson", "slot", "embed_url", "locked", "updated_at", "tit
 var VIDEO_CACHE_SECONDS = 60;
 
 // ---- a lesson in several parts ----------------------------------------------------------------
-// Part 1 is the ordinary "lesson" row; parts 2..12 are rows with slot "lesson-2".."lesson-12", written only by
+// Part 1 is the ordinary "lesson" row; parts 2..12 are rows with slot "lesson-2".."lesson-20", written only by
 // admin_set_video_parts. The parts share one lock and the lesson's one access: every reader gets them folded
 // into the lesson's single row as parts:[{title, embed_url}], never as separate slots.
-var VIDEO_MAX_PARTS = 12;
+var VIDEO_MAX_PARTS = 20;
 function _videoPartNo(slot) {          // "lesson" -> 1, "lesson-3" -> 3, anything else -> 0
   var s = String(slot == null ? "" : slot).trim().toLowerCase();
   if (s === "lesson") return 1;
@@ -2874,6 +2874,7 @@ var GRADE_SCOPE_FOLDERS = {
   "programming/baccalaureate/grade-2-secondary": "G2",
   "science/preparatory/grade-3-preparatory": "SCP3",
   "science/secondary/grade-1-secondary": "SCS1",
+  "math/preparatory/grade-3-preparatory": "MTP3",      // sold only as packages the owner or the teacher makes (Packages.gs)
 };
 var SUB_SCOPE_TAG_RE = /^(ch|t|y|p)([1-9][0-9]*)$/;   // "#y1" (full year) exists for Science only; "#p<id>" = a package the owner made (Packages.gs)
 // The subject and grade, as written in every payment note.
@@ -2882,6 +2883,7 @@ var GRADE_COURSES = {
   "programming/baccalaureate/grade-2-secondary": "Senior 2 Programming",
   "science/preparatory/grade-3-preparatory": "Prep 3 Science",
   "science/secondary/grade-1-secondary": "Senior 1 Science",
+  "math/preparatory/grade-3-preparatory": "Prep 3 Math",
 };
 var _packagesCache = null;   // reset at the top of every doPost; filled by pkg_rows_ (Packages.gs)
 var _subCardsCache = null;   // same, for the built-in cards' overrides (pkg_cardRows_)
@@ -3055,7 +3057,7 @@ function _normalizeScope(raw) {
   if (hashAt !== -1) {
     var base = s.slice(0, hashAt), tag = s.slice(hashAt + 1);
     if (!GRADE_SCOPE_FOLDERS.hasOwnProperty(base)) {
-      throw new Error("Subscription scopes are only valid for the grade 1 or grade 2 baccalaureate folders and the science grades.");
+      throw new Error("Subscription scopes are only valid for the grade 1 or grade 2 baccalaureate folders, the science grades and Prep 3 Math.");
     }
     var m = SUB_SCOPE_TAG_RE.exec(tag);
     if (!m || (m[1] === "y" && !SCIENCE_PACKAGES.hasOwnProperty(base))) throw new Error('Subscription scope must end in "#ch<N>" or "#t<N>".');
@@ -3316,7 +3318,7 @@ var MAX_PENDING_SUBSCRIPTIONS = 20;   // its own cap; MAX_PENDING_REQUESTS only 
 // "grade-1-secondary" / "1" / "g1" / the full folder -> the full grade folder, else an error.
 function _gradeFolder(raw) {
   var s = String(raw == null ? "" : raw).trim().toLowerCase().replace(/^\/+|\/+$/g, "");
-  if (SCIENCE_PACKAGES.hasOwnProperty(s)) return s;
+  if (GRADE_SCOPE_FOLDERS.hasOwnProperty(s)) return s;
   s = s
     .replace(/^programming\/baccalaureate\//, "").replace(/^\/+|\/+$/g, "");
   var m = /^(?:g|grade-)?([12])(?:-secondary)?$/.exec(s);

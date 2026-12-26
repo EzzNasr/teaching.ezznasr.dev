@@ -34,6 +34,7 @@ from modules.common import (
 )
 
 UNDO_LIMIT = 50
+SECTION_AUTO = "By chapter (from the lesson name)"
 
 
 class DeleteConfirmDialog(tk.Toplevel):
@@ -189,7 +190,7 @@ class QuizTab(ttk.Frame):
         self.dirty = False
         self._dirty_rev = 0
         self.on_dirty_changed = None          # app_main shows the marker in the header
-        for var in (self.lesson_name_var, self.lesson_desc_var, self.video_url_var, self.include_assignment_var,
+        for var in (self.section_var, self.lesson_name_var, self.lesson_desc_var, self.video_url_var, self.include_assignment_var,
                     self.assign_prompt_var):
             var.trace_add("write", lambda *_a: self._mark_dirty())
 
@@ -226,6 +227,14 @@ class QuizTab(ttk.Frame):
                  text="Where the lesson lives inside the subject — e.g. \u201c(subject root)\u201d for flat "
                       "subjects, or a nested folder like \u201cBaccalaureate / Grade 1 Secondary\u201d.",
                  fg="gray30", font=("TkDefaultFont", 8)).pack(anchor="w", padx=8, pady=(0, 6))
+
+        row1c = tk.Frame(info_frame)
+        row1c.pack(fill="x", padx=8, pady=4)
+        tk.Label(row1c, text="Section:", width=14, anchor="w").pack(side="left")
+        self.section_var = tk.StringVar(value=SECTION_AUTO)
+        self.section_combo = ttk.Combobox(row1c, textvariable=self.section_var, state="readonly",
+                                          values=[SECTION_AUTO] + [en for en, _ar in common.GRID_SECTIONS.values()])
+        self.section_combo.pack(side="left", fill="x", expand=True)
 
         row2 = tk.Frame(info_frame)
         row2.pack(fill="x", padx=8, pady=4)
@@ -705,6 +714,8 @@ class QuizTab(ttk.Frame):
         self._snapshot()
         self.lesson_name_var.set(quiz_json.get("title") or lesson_slug.replace("-", " ").title())
         self.lesson_desc_var.set(lesson_desc)
+        self._set_section(common.lesson_section(
+            common.group_index_path(self.site_root_var.get().strip(), subject_slug, group_relpath), lesson_slug))
         self.video_url_var.set(video_url)
         self.quiz_solution_video_var.set(quiz_solution_video_url)
         self.include_assignment_var.set(include_assignment)
@@ -876,6 +887,7 @@ class QuizTab(ttk.Frame):
                 return
         self._snapshot()
         self.lesson_name_var.set("")
+        self._set_section("")
         self.lesson_desc_var.set("")
         self.video_url_var.set("")
         self.quiz_solution_video_var.set("")
@@ -1123,6 +1135,7 @@ class QuizTab(ttk.Frame):
         return {
             "subject": self.subject_var.get(),
             "lesson_name": self.lesson_name_var.get(),
+            "section": self._section_id(),
             "lesson_desc": self.lesson_desc_var.get(),
             "video_url": self.video_url_var.get(),
             "include_assignment": self.include_assignment_var.get(),
@@ -1147,6 +1160,7 @@ class QuizTab(ttk.Frame):
             state = json.load(f)
         self.subject_var.set(state.get("subject", common.SUBJECTS[0][1]))
         self.lesson_name_var.set(state.get("lesson_name", ""))
+        self._set_section(state.get("section", ""))
         self.lesson_desc_var.set(state.get("lesson_desc", ""))
         self.video_url_var.set(state.get("video_url", ""))
         self.include_assignment_var.set(state.get("include_assignment", True))
@@ -1157,6 +1171,14 @@ class QuizTab(ttk.Frame):
         self.status_var.set("Draft loaded from " + path)
 
     # -- generation ---------------------------------------------------------
+
+    def _section_id(self):
+        """The Section box as common.GRID_SECTIONS knows it; "" = by chapter."""
+        label = self.section_var.get()
+        return next((k for k, (en, _ar) in common.GRID_SECTIONS.items() if en == label), "")
+
+    def _set_section(self, section):
+        self.section_var.set(common.GRID_SECTIONS[section][0] if section in common.GRID_SECTIONS else SECTION_AUTO)
 
     def _subject_slug(self):
         label = self.subject_var.get()
@@ -1214,6 +1236,7 @@ class QuizTab(ttk.Frame):
             "include_assignment": self.include_assignment_var.get(),
             "questions": copy.deepcopy(self.questions),
             "lesson_desc": self.lesson_desc_var.get().strip(),
+            "section": self._section_id(),
             "assign_prompt": self.assign_prompt_var.get().strip(),
             "video_url": self.video_url_var.get(),
             "rev": self._dirty_rev,            # edits made while it generates stay "unsaved"
@@ -1450,7 +1473,7 @@ class QuizTab(ttk.Frame):
         try:
             style_used = common.upsert_lesson_card(
                 site_root, subject_slug, group_relpath, lesson_slug,
-                lesson_name, inp["lesson_desc"], len(questions))
+                lesson_name, inp["lesson_desc"], len(questions), inp.get("section"))
         except ValueError as e:
             res["card_error"] = str(e)
             return res

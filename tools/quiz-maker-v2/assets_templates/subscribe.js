@@ -660,6 +660,8 @@
       head(
         owned
           ? owned + " مفعّل حتى " + data.year_end + "."
+          : !chapters.length && !data.term && !science
+            ? "اختر الباقة المناسبة لك."
           : !science
             ? "افتح دروس الفيديو باشتراك في فصل أو في الترم كاملاً."
             : data.year && data.year.state === "soon"

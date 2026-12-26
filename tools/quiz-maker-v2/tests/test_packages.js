@@ -32,7 +32,7 @@ for (const [name, who] of [['teacher token', { token: W.token }], ['scoped assis
   }
 }
 const none = as(W.T, { action: 'admin_package_list' });
-t('a math teacher has no grade, card or package here', none.ok && !none.grades.length && !none.builtin.length && !none.packages.length, none);
+t('a math teacher sees Prep 3 Math only, with no built-in card', none.ok && none.grades.map(g => g.grade).join() === 'math/preparatory/grade-3-preparatory' && !none.builtin.length && !none.packages.length, none);
 for (const action of ACTS.slice(1)) {
   t(`a math teacher cannot ${action} on Science`, as(W.T, { action, id: 1, name: 'x', grade: SCI, key: 'y1', state: 'off', price: 1, lessons: [SCI + '/*'] }).ok === false);
 }
@@ -87,7 +87,7 @@ t('the grade of a package cannot change', save({ id: id3, grade: PROG, lessons: 
 
 // --- off, removed
 let list = own({ action: 'admin_package_list' });
-t('the list shows one row with its buyers (all versions)', list.packages.length === 1 && list.packages[0].sold === 2 && list.packages[0].waiting === 0 && list.grades.length === 4, list.packages);
+t('the list shows one row with its buyers (all versions)', list.packages.length === 1 && list.packages[0].sold === 2 && list.packages[0].waiting === 0 && list.grades.length === 5, list.packages);
 save({ id: id3, lessons: [L('3-lesson-1')], on: false });
 t('switched off: no card, no sale, access stays', cards(W.S2).length === 0 && ask(W.S2, id3).ok === false && watch(W.S1, L('1-lesson-1')) && watch(W.S2, L('1-lesson-2')));
 t('removed: gone from the list, access stays', own({ action: 'admin_package_remove', id: id3 }).ok && own({ action: 'admin_package_list' }).packages.length === 0 && watch(W.S1, L('1-lesson-1')) && watch(W.S2, L('1-lesson-2')));
@@ -183,6 +183,23 @@ t('the owner can remove what a teacher made', own3({ action: 'admin_package_remo
 r = tsave({ name: 'Year, changed', replaces: 'y1', section: 'featured', lessons: [L('2-lesson-1')] });
 o = opts(W3.S2);
 t('a card that replaces a built-in one hides it and keeps its payment text', r.ok && o.year === null && o.packages.some(p => p.name === 'Year, changed' && p.pay_info === 'Year pay' && p.section === 'featured'), o);
+// --- Prep 3 Math: two free practice-exam lessons and the 14 exams behind a 150 EGP package
+const WM = makeWorld(), MATH = 'math/preparatory/grade-3-preparatory', M = n => MATH + '/practice-exams-' + n;
+['Revenue.gs', 'Packages.gs'].forEach(f => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'apps_script', f), 'utf8'), WM.api.env.ctx, { filename: f }));
+WM.api.env.setNow('2026-12-26T10:00:00Z');
+const wm = (who, p) => WM.post(Object.assign({}, p, who)), seeM = l => !!wm(WM.S1, { action: 'get_video', lesson: l, slot: 'lesson' }).embed_url;
+['part-1', 'part-2', '14'].forEach((n, i) => wm(WM.owner, { action: 'admin_set_video', lesson: M(n), slot: 'lesson', video_url: 'https://www.youtube.com/embed/BBBBBBBBB' + (10 + i) }));
+wm(WM.owner, { action: 'admin_set_lesson_lock', lesson: M('14'), locked: true });
+['part-1', 'part-2'].forEach(n => { wm(WM.owner, { action: 'admin_set_lesson_lock', lesson: M(n), locked: false }); wm(WM.owner, { action: 'admin_set_video', lesson: M(n), slot: 'lesson', locked: false }); });
+t('math: the two parts are free, the 14 exams are not', seeM(M('part-1')) && seeM(M('part-2')) && !seeM(M('14')));
+r = wm(WM.owner, { action: 'admin_package_save', name: '14 exams', grade: MATH, price: 150, lessons: [M('14')], pay_info: 'Pay' });
+o = wm(WM.S1, { action: 'get_subscription_options', grade: MATH });
+t('math: the page sells one card, 150, and no chapter or term', r.ok && o.packages.length === 1 && o.packages[0].price === 150 && !o.chapters.length && !o.term, o);
+r = wm(WM.S1, { action: 'request_subscription', grade: MATH, item_type: 'package', package: o.packages[0].id, reference: 'TX', seen_price: 150 });
+t('math: the request says Prep 3 Math and 150', r.ok && r.note === 'Prep 3 Math \u00b7 14 exams \u00b7 150 EGP', r);
+d = wm(WM.owner, { action: 'admin_decide_payment', payment_id: r.payment_id, decision: 'approve' });
+t('math: approved, it opens the 14 exams', d.ok && seeM(M('14')), d);
+
 // --- without Packages.gs
 const W2 = makeWorld();
 t('without Packages.gs: no packages and no crash', W2.post(Object.assign({ action: 'get_subscription_options', grade: SCI }, W2.S1)).packages.length === 0 && W2.post(Object.assign({ action: 'admin_package_list' }, W2.owner)).ok === false);
