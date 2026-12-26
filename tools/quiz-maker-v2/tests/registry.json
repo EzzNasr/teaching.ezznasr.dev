@@ -1916,6 +1916,17 @@
       ]
     },
     {
+      "id": "R-SENIORMATH-1",
+      "title": "a signed-in Senior student sees no sign that the Math teacher also teaches Prep (Math page and direct links); Prep students, staff and visitors see it as before",
+      "status": "active",
+      "owner": "integration",
+      "needs": "playwright",
+      "cmd": [
+        "python",
+        "tests/e2e_senior_math.py"
+      ]
+    },
+    {
       "id": "R-WRONGQ-1",
       "title": "dashboard/wrong-questions.html in a browser: most-missed questions counted once per student by the latest answer, grades apart, filters, 390 and 1280 px, and not a copy of the access page",
       "status": "active",

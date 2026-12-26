@@ -1912,4 +1912,16 @@
     },
     plainServerError: plainServerError,
   };
+
+  // Owner, 2026-12-26: a signed-in Senior student must not see that the Math teacher also teaches Prep.
+  // Math only: /math/ gets a class its style.css uses to hide the Prep parts, and the Prep Math pages
+  // send them back to /math/. Display only; staff, Prep students and signed-out visitors see everything.
+  (function hidePrepMathFromSeniors() {
+    var path = String(location.pathname || "");
+    if (!/^\/math(\/|$)/.test(path)) return;
+    var s = getSession();
+    if (!s || s.role !== "student" || !/^Senior\b/.test(s.year)) return;
+    document.documentElement.classList.add("senior-student");
+    if (/^\/math\/preparatory(\/|$)/.test(path)) location.replace("/math/");
+  })();
 })();

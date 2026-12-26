@@ -362,3 +362,9 @@ section.block {
         grid-template-columns: 1fr
     }
 }
+
+/* A signed-in Senior student does not see the Prep parts (class set by assets/auth.js). */
+.senior-empty,
+.senior-student .prep-only,
+.senior-student .lesson-card[href*="preparatory"] { display: none }
+.senior-student .lessons:not(:has(.lesson-card:not([href*="preparatory"]))) .senior-empty { display: block; grid-column: 1 / -1; margin: 0 }
