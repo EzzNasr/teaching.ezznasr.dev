@@ -104,6 +104,28 @@ describe('a lesson video in several parts', () => {
     ok(!('parts' in be.send('get_video', { lesson: L.prog, slot: 'lesson' })));
   });
 
+  it('going from four parts to one takes away exactly the other three, and no other lesson\'s video', () => {
+    const be = start(); const other = (lesson, video_url) => has(be.send('admin_set_video', { lesson, slot: 'lesson', video_url }, be.owner), { ok: true });
+    save(be, [{ video_url: VIDEO }, { video_url: B }]); other(L.math, B); save(be, [{ video_url: VIDEO }, { video_url: B }, { video_url: C }, { video_url: 'https://youtu.be/DDDDDDDDDDD' }]);
+    [L.prog2, L.sciPrep, L.sciSec].forEach(l => other(l, C)); eq(be.rows('Videos').length, 8);
+    save(be, [{ video_url: VIDEO }]);
+    eq(be.rows('Videos').map(r => [r.lesson, r.slot, r.embed_url]), [[L.prog, 'lesson', EMBED], [L.math, 'lesson', B], [L.prog2, 'lesson', C], [L.sciPrep, 'lesson', C], [L.sciSec, 'lesson', C]]);
+  });
+
+  it('saving the parts again never opens a video that was closed by locking one part in the sheet', () => {
+    ['lesson', 'lesson-2', 'lesson-3'].forEach(slot => {
+      const be = start(), three = [{ video_url: VIDEO }, { video_url: B }, { video_url: C }]; save(be, three); set(be, { locked: false }); be.edit('Videos', { slot }, { locked: true });
+      has(save(be, three), { ok: true, locked: true }, slot); eq(shape(be).map(r => r[3]), [true, true, true], slot);
+      const r = be.send('get_video', { lesson: L.prog, slot: 'lesson' }); has(r, { locked: true }, slot); ok(!/embed_url/.test(JSON.stringify(r)), 'the link was given away: ' + JSON.stringify(r));
+    });
+  });
+
+  it('a part copied twice in the sheet by hand is shown once', () => {
+    const be = start(); save(be, [{ video_url: VIDEO, title: 'a' }, { video_url: B, title: 'b' }]); set(be, { locked: false }); be.seed('Videos', [], [be.rows('Videos')[1]]); eq(be.rows('Videos').length, 3); be.wait({ seconds: 61 });
+    const seen = be.send('get_video', { lesson: L.prog, slot: 'lesson' }); eq(seen.parts.map(p => p.title), ['a', 'b']);
+    eq(be.send('admin_list_videos', {}, be.owner).videos.map(v => v.parts.map(p => p.title)), [['a', 'b']]);
+  });
+
   it('refuses an empty list, a part without a link, the same video twice and more than 20 parts, changing nothing', () => {
     const be = start(); save(be, [{ video_url: VIDEO }, { video_url: B }]);
     const many = n => Array.from({ length: n }, (_, i) => ({ video_url: 'https://youtu.be/' + String(i).padStart(11, 'x') }));

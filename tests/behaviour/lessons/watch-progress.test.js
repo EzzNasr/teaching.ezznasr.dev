@@ -30,6 +30,15 @@ describe('watching a video', () => {
     eq(be.rows('WatchProgress').map(r => [r.phone, r.lesson, r.pct]), [[sara.phone, L.prog, 35], [mona.phone, L.prog, 60], [sara.phone, L.prog2, 90]]);
   });
 
+  it('after rows are deleted from the sheet, progress still goes to the right student and the right lesson', () => {
+    const be = withVideo(), [ali, sara, mona] = ['Ali', 'Sara', 'Mona'].map(n => be.student(n)), list = () => be.rows('WatchProgress').map(r => [r.phone, r.lesson, r.pct]);
+    [L.prog2, L.math].forEach(lesson => be.send('admin_set_video', { lesson, slot: 'lesson', video_url: VIDEO, locked: false }, be.owner));
+    const first = () => { report(be, ali, 10); report(be, sara, 20); report(be, mona, 30); report(be, mona, 40, { lesson: L.prog2 }); report(be, ali, 50, { lesson: L.math }); };
+    first(); eq(be.deleteRows('WatchProgress', { phone: ali.phone, lesson: L.prog }), 1);
+    has(report(be, sara, 90), { ok: true, pct: 90 }); eq(list(), [[sara.phone, L.prog, 90], [mona.phone, L.prog, 30], [mona.phone, L.prog2, 40], [ali.phone, L.math, 50]], 'Mona has moved into the row that was Sara\'s');
+    has(report(be, mona, 80), { ok: true, pct: 80 }); eq(list(), [[sara.phone, L.prog, 90], [mona.phone, L.prog, 80], [mona.phone, L.prog2, 40], [ali.phone, L.math, 50]], 'Mona\'s other lesson has moved into the row of this one');
+  });
+
   it('a number above 100 counts as 100, below 0 as 0, and nonsense is ignored', () => {
     const be = withVideo(), sara = be.student('Sara'), mona = be.student('Mona');
     has(report(be, sara, 250), { pct: 100 }); has(report(be, mona, -5), { pct: 0 });
