@@ -19,7 +19,7 @@ function makeWorld(startIso) {
     now: new Date(startIso).getTime(),
     books: {},                    // spreadsheet id -> Book
     props: {}, cache: {},
-    files: [], folders: {}, n: 0, // Drive
+    files: [], folders: {}, n: 1000000, // Drive (real ids are long, and some actions refuse a short one)
     lock: { held: 0, busy: false, taken: 0 },
     triggers: [], mails: [], http: [], httpHandlers: [], logs: [],
     writes: 0,                    // cells written, to prove "nothing was saved"
