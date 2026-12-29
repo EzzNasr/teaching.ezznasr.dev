@@ -36,12 +36,11 @@
                                                     Assistants and students: never.
 
    FILE RULES: defines only rev_* / REV_* names plus the four handlers; reads the Payments and Groups tabs (and, for
-   teacher_revenue_report, Videos, Lessons and QuizContent), writes only the Payments "amount" column (created on the
+   teacher_revenue_report, Videos, Lessons and QuizContent), writes only the Payments "amount" column (added on the
    first write) and one Script Property.
    ========================================================================== */
 
 var REV_PRICE_PROP = "REV_LESSON_PRICE_EGP";
-var REV_AMOUNT_COL = "amount";
 var REV_MAX_PRICE = 100000;
 
 function rev_denied_() { return { ok: false, error: "Not authorized." }; }
@@ -97,35 +96,30 @@ function rev_phoneKey_(p) {
 }
 
 // phone key -> the student's group name (the first group they are in, as the Groups tab is today).
-function rev_groupsByPhone_(ss) {
+function rev_groupsByPhone_() {
   var out = {};
-  var sh = ss.getSheetByName("Groups");
-  if (!sh || sh.getLastRow() < 2) return out;
-  var v = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues();
-  var gi = v[0].indexOf("group"), pi = v[0].indexOf("phone");
-  if (gi === -1 || pi === -1) return out;
-  for (var i = 1; i < v.length; i++) {
-    var k = rev_phoneKey_(v[i][pi]), g = String(v[i][gi] || "").trim();
+  db_("Groups").rows({ columns: ["group", "phone"] }).forEach(function (r) {
+    var k = rev_phoneKey_(r.phone), g = String(r.group || "").trim();
     if (k && g && !out[k]) out[k] = g;
-  }
+  });
   return out;
 }
 
-// The Payments tab as {sheet, values, col: name -> 0-based index}, or null when there is none.
-function rev_payments_(ss) {
-  var sh = ss.getSheetByName("Payments");
-  if (!sh || sh.getLastRow() < 1) return null;
-  var values = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues();
-  var col = {};
-  values[0].forEach(function (h, i) { h = String(h || "").trim(); if (h && !(h in col)) col[h] = i; });
-  return { sheet: sh, values: values, col: col };
+// Every payment as {values, col}: values[1], values[2]... are the rows (values[0] is empty), col says which columns exist.
+// null when there is no Payments table.
+function rev_payments_() {
+  var payments = db_("Payments");
+  if (!payments.exists()) return null;
+  var rows = payments.rows(), col = {};
+  Object.keys(rows[0] || {}).forEach(function (name) { col[name] = true; });
+  return { values: [null].concat(rows), col: col };
 }
 
-function rev_cell_(P, r, name) { return name in P.col ? P.values[r][P.col[name]] : ""; }
+function rev_cell_(P, r, name) { return name in P.col ? P.values[r][name] : ""; }
 
 // The amount of one Payments row, or null.
 function rev_amountOf_(P, r) {
-  var a = rev_num_(rev_cell_(P, r, REV_AMOUNT_COL));
+  var a = rev_num_(rev_cell_(P, r, "amount"));
   if (a !== null) return a;
   var m = _subscriptionNotePrice(rev_cell_(P, r, "scope"), rev_cell_(P, r, "note"));
   return m && m.currency === "EGP" ? m.amount : null;
@@ -143,21 +137,10 @@ function rev_stampLessonPrice_(row) {
   return false;
 }
 
-// 1-based column of "amount", added at the end of the header row when missing.
-function rev_ensureAmountCol_(sheet) {
-  var head = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
-  var i = head.indexOf(REV_AMOUNT_COL);
-  if (i !== -1) return i + 1;
-  var c = sheet.getLastColumn() + 1;
-  sheet.getRange(1, c).setValue(REV_AMOUNT_COL);
-  return c;
-}
-
 /* ---------------------------------------------------------------- actions */
 
 function admin_revenue_report(payload) {
   if (!rev_isOwner_(payload)) return rev_denied_();
-  var ss = _ss();
   var today = _todayCairo(), thisMonth = today.slice(0, 7);
   var lastMonth = (function () { var y = +thisMonth.slice(0, 4), m = +thisMonth.slice(5, 7) - 1; if (m < 1) { m = 12; y--; } return y + "-" + (m < 10 ? "0" : "") + m; })();
   var price = rev_lessonPrice_();
@@ -169,9 +152,9 @@ function admin_revenue_report(payload) {
     unpriced: { approved: 0, pending: 0, fillable: 0 },
     rows: []
   };
-  var P = rev_payments_(ss);
+  var P = rev_payments_();
   if (!P || !("status" in P.col)) return out;
-  var groups = rev_groupsByPhone_(ss);
+  var groups = rev_groupsByPhone_();
   var agg = {};
   for (var r = 1; r < P.values.length; r++) {
     var st = String(rev_cell_(P, r, "status") || "").trim().toLowerCase();
@@ -234,7 +217,7 @@ function admin_revenue_set_fee(payload) {
 
 function admin_revenue_by_teacher(payload) {
   if (!rev_isOwner_(payload)) return rev_denied_();
-  var ss = _ss(), fee = rev_fee_(), SUBJ = ["programming", "english", "math", "science"];
+  var fee = rev_fee_(), SUBJ = ["programming", "english", "math", "science"];
   var subjOf = function (key) {
     try { if (typeof p4_subjectOf === "function") { var x = String(p4_subjectOf(key) || ""); if (x) return x; } } catch (e) { /* fall through */ }
     var f = String(key || "").split("#")[0].split("/")[0].toLowerCase();
@@ -243,16 +226,13 @@ function admin_revenue_by_teacher(payload) {
   // teachers (never the owner's own admin row) and who covers which subject
   var teachers = [], coverage = {};
   try {
-    var v = _students().getDataRange().getValues(), c = _studentCols(v[0]);
-    for (var i = 1; i < v.length; i++) {
-      var role = c.role ? String(v[i][c.role - 1]).trim().toLowerCase() : "";
-      if (role !== "teacher" || (c.is_admin && rev_flag_(v[i][c.is_admin - 1])) || !c.teacher_scope) continue;
-      var scope = String(v[i][c.teacher_scope - 1]).toLowerCase().split(",").map(function (x) { return x.trim(); }).filter(function (x) { return SUBJ.indexOf(x) !== -1; });
-      if (!scope.length) continue;
-      var name = c.display_name ? String(v[i][c.display_name - 1] || "").trim() : "";
-      teachers.push({ id: "t:" + i, name: name || "Teacher", scope: scope });
+    _studentRows().filter(rev_isTeacher_).forEach(function (s) {
+      var scope = String(s.teacher_scope).toLowerCase().split(",").map(function (x) { return x.trim(); }).filter(function (x) { return SUBJ.indexOf(x) !== -1; });
+      if (!scope.length) return;
+      var name = String(s.display_name || "").trim();
+      teachers.push({ id: "t:" + (s._row - 1), name: name || "Teacher", scope: scope });
       scope.forEach(function (x) { coverage[x] = (coverage[x] || []).concat([teachers.length - 1]); });
-    }
+    });
   } catch (e) { /* unreadable: everything counts as the owner's, said so in the report */ }
   var buckets = {}, order = [];
   var bucket = function (id, name, kind, scope, feeApplies, extra) {
@@ -268,7 +248,7 @@ function admin_revenue_by_teacher(payload) {
     if (cov.length === 1) return buckets[teachers[cov[0]].id];
     return bucket("shared:" + sub, "Shared subject: " + sub, "shared", [sub], true, cov.map(function (k) { return teachers[k].name; }));
   };
-  var P = rev_payments_(ss);
+  var P = rev_payments_();
   var totals = { gross: 0, fee: 0, net: 0, count: 0, unpriced: 0, pending: { count: 0, amount: 0 } };
   if (P && "status" in P.col && "scope" in P.col) for (var r = 1; r < P.values.length; r++) {
     var st = String(rev_cell_(P, r, "status") || "").trim().toLowerCase();
@@ -314,7 +294,7 @@ function admin_revenue_fill_old(payload) {
   if (price === null) return { ok: false, error: "Set the lesson price first." };
   var dry = !!(payload && payload.dry_run);
   var work = function () {
-    var ss = _ss(), P = rev_payments_(ss);
+    var P = rev_payments_();
     if (!P || !("status" in P.col) || !("scope" in P.col)) return { ok: true, price: price, fillable: 0, filled: 0 };
     var rows = [];
     for (var r = 1; r < P.values.length; r++) {
@@ -322,11 +302,10 @@ function admin_revenue_fill_old(payload) {
       if (st !== "approved" && st !== "pending") continue;
       if (rev_item_(rev_cell_(P, r, "scope")).kind !== "lesson") continue;
       if (rev_amountOf_(P, r) !== null) continue;
-      rows.push(r + 1);                                       // 1-based sheet row
+      rows.push({ _row: P.values[r]._row, amount: price });
     }
     if (dry || !rows.length) return { ok: true, price: price, fillable: rows.length, filled: 0 };
-    var c = rev_ensureAmountCol_(P.sheet);
-    rows.forEach(function (sr) { P.sheet.getRange(sr, c).setValue(price); });
+    db_("Payments").prepare(["amount"]).updateAll(rows);
     return { ok: true, price: price, fillable: rows.length, filled: rows.length };
   };
   return dry ? work() : _withLock(work);
@@ -344,15 +323,6 @@ function rev_teacherCtx_(payload) {
     if (ctx.kind === "teacher" && ctx.via === "session" && ctx.subjects && ctx.subjects.length) return ctx;
   } catch (e) { /* denied */ }
   return null;
-}
-
-// A tab as {values, col: name -> 0-based index}, or null.
-function rev_tab_(ss, name) {
-  var sh = ss.getSheetByName(name);
-  if (!sh || sh.getLastRow() < 2) return null;
-  var values = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues(), col = {};
-  values[0].forEach(function (h, i) { h = String(h || "").trim(); if (h && !(h in col)) col[h] = i; });
-  return { values: values, col: col };
 }
 
 function rev_key_(v) {
@@ -378,17 +348,19 @@ function rev_day_(v) {
 
 function rev_flag_(v) { return typeof _isTruthyFlag === "function" ? _isTruthyFlag(v) : v === true || String(v).toLowerCase() === "true"; }
 
+// A teacher's account. The owner's own row never counts as one.
+function rev_isTeacher_(s) {
+  return String(s.role).trim().toLowerCase() === "teacher" && !rev_flag_(s.is_admin) && s.teacher_scope !== undefined;
+}
+
 // The owner's OWN subjects for «إيراداتي»: every subject that no teacher is assigned to (teacher_scope of a
 // non-admin teacher). The whole site is the revenue page (admin_revenue_report), not this one.
 function rev_ownerSubjects_() {
   var all = { programming: 1, english: 1, math: 1, science: 1 }, taken = {};
   try {
-    var v = _students().getDataRange().getValues(), c = _studentCols(v[0]);
-    for (var i = 1; i < v.length; i++) {
-      var role = c.role ? String(v[i][c.role - 1]).trim().toLowerCase() : "";
-      if (role !== "teacher" || (c.is_admin && rev_flag_(v[i][c.is_admin - 1])) || !c.teacher_scope) continue;
-      String(v[i][c.teacher_scope - 1]).toLowerCase().split(",").forEach(function (x) { x = x.trim(); if (x) taken[x] = 1; });
-    }
+    _studentRows().filter(rev_isTeacher_).forEach(function (s) {
+      String(s.teacher_scope).toLowerCase().split(",").forEach(function (x) { x = x.trim(); if (x) taken[x] = 1; });
+    });
   } catch (e) { /* unreadable: the owner keeps every subject */ }
   return Object.keys(all).filter(function (x) { return !taken[x]; });
 }
@@ -403,7 +375,7 @@ function teacher_revenue_report(payload) {
     var sub = typeof p4_subjectOf === "function" ? String(p4_subjectOf(key) || "") : "";
     return ownSubs.indexOf(sub) !== -1;
   };
-  var ss = _ss(), price = rev_lessonPrice_();
+  var price = rev_lessonPrice_();
   var lessons = {}, courses = {};
   var lessonOf = function (key) {
     var k = rev_key_(key);
@@ -414,25 +386,23 @@ function teacher_revenue_report(payload) {
   var courseOf = function (key) {
     return courses[key] || (courses[key] = { key: key, lessons: 0, videos: 0, sales: { count: 0, amount: 0 }, subscriptions: { count: 0, amount: 0 } });
   };
-  var V = rev_tab_(ss, "Videos");
-  if (V && "lesson" in V.col) for (var i = 1; i < V.values.length; i++) {
-    var L = lessonOf(V.values[i][V.col.lesson]);
-    if (!L || ("embed_url" in V.col && !String(V.values[i][V.col.embed_url] || "").trim())) continue;
+  db_("Videos").rows().forEach(function (v) {
+    var L = lessonOf(v.lesson);
+    if (!L || (v.embed_url !== undefined && !String(v.embed_url || "").trim())) return;
     L.videos++;
-    if ("locked" in V.col && rev_flag_(V.values[i][V.col.locked])) L.paid_videos++;
-  }
-  var Q = rev_tab_(ss, "QuizContent");
-  if (Q && "lesson" in Q.col) for (var q = 1; q < Q.values.length; q++) { var LQ = lessonOf(Q.values[q][Q.col.lesson]); if (LQ) LQ.quiz = true; }
-  var LS = rev_tab_(ss, "Lessons");
-  if (LS && "lesson" in LS.col && "locked" in LS.col) for (var l = 1; l < LS.values.length; l++) {
-    var LL = lessonOf(LS.values[l][LS.col.lesson]);
-    if (LL && rev_flag_(LS.values[l][LS.col.locked])) LL.visible = false;
-  }
+    if (rev_flag_(v.locked)) L.paid_videos++;
+  });
+  db_("QuizContent").rows({ columns: ["lesson"] }).forEach(function (q) { var L = lessonOf(q.lesson); if (L) L.quiz = true; });
+  var locks = db_("Lessons");
+  if (locks.has("locked")) locks.rows().forEach(function (r) {
+    var L = lessonOf(r.lesson);
+    if (L && rev_flag_(r.locked)) L.visible = false;
+  });
   var out = { ok: true, generated_at: typeof _cairoIso === "function" ? _cairoIso(new Date()) : String(new Date()),
               subjects: ownSubs ? ownSubs : ctx.subjects.slice(), currency: "EGP", lesson_price: price,
               cards: { students: 0, courses: 0, lessons: 0, purchases: 0, total_sales: 0, pending: 0, unpriced: 0 },
               courses: [], lessons: [], purchases: [] };
-  var P = rev_payments_(ss);
+  var P = rev_payments_();
   if (P && "status" in P.col && "scope" in P.col) for (var r = 1; r < P.values.length; r++) {
     var st = String(rev_cell_(P, r, "status") || "").trim().toLowerCase();
     if (st !== "approved" && st !== "pending") continue;
@@ -465,7 +435,7 @@ function teacher_revenue_report(payload) {
   out.cards.lessons = out.lessons.length;
   try {
     if (ctx.kind === "owner") {
-      out.cards.students = _sheetValuesAsObjects(_students()).filter(function (s) { return !rev_flag_(s.is_admin) && !String(s.role || "").trim(); }).length;
+      out.cards.students = db_("Students").objects().filter(function (s) { return !rev_flag_(s.is_admin) && !String(s.role || "").trim(); }).length;
     } else {
       out.cards.students = typeof p4_linked_ === "function" ? p4_linked_(ctx).length : 0;
     }
