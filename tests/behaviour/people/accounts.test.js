@@ -1,7 +1,7 @@
 // Registering, the profile, the older password reset, and a student's own results.
 'use strict';
 const { start, describe, it, eq, ok, has, refused, finish } = require('../_backend');
-const { studentRow, refusesAndSavesNothing, row, cast, notTheOwner, TELEGRAM } = require('./_people');
+const { studentRow, refusesAndSavesNothing, row, cast, notTheOwner, lockedVideos, canWatch, getsInFirst, S1, TELEGRAM } = require('./_people');
 const register = (be, o) => be.send('register_student', Object.assign({ phone: '01012345678', password_hash: be.password('secret-one'), display_name: 'منة الله', year: 'Senior 1', parent_phone: '01112345678' }, o));
 const reset = (be, o) => be.send('reset_password', Object.assign({ phone: '01012345678', parent_phone: '01112345678', new_password_hash: be.password('new-one') }, o));
 
@@ -30,6 +30,27 @@ describe('registering', () => {
       eq(studentRow(be, phone).display_name, display_name);
       has(be.send('login_student', { phone, password_hash: be.password('secret-one') }), { student_name: display_name });
     });
+  });
+
+  it('two people whose numbers end the same are two accounts', () => {
+    const be = start(), lesson = S1 + '/loops', sara = be.student('Sara', { phone: '01000001234' }), omar = be.student('Omar', { phone: '01200001234' }); lockedVideos(be, lesson);
+    eq([sara, omar].map(p => be.signIn(p).login.student_name), ['Sara', 'Omar']);
+    refused(be.send('login_student', { phone: omar.phone, password_hash: be.password(sara.password) }), /incorrect/i);
+    eq(be.send('check_student', { phone: '01100001234' }).known, false);
+    const s = be.signIn(sara), o = be.signIn(omar); has(be.send('admin_grant_access', { phone: sara.phone, scope: lesson }, be.owner), { ok: true, name: 'Sara' });
+    eq([canWatch(be, s, lesson), canWatch(be, o, lesson)], [true, false]);
+  });
+
+  it('two registrations of one number at the same moment make one account', () => {
+    const be = start({ owner: false }), first = getsInFirst(be, () => register(be, { display_name: 'First tap' })), second = register(be, { display_name: 'Second tap' });
+    has(first.answer, { ok: true }, 'the first'); refused(second, /already exists/i, 'the second');
+    eq(be.rows('Students').map(r => [r.phone, r.display_name]), [['01012345678', 'First tap']]);
+    has(be.send('check_session', { student_id: first.answer.student_id, session_token: first.answer.session_token }), { valid: true });
+  });
+
+  it('two different students registering at the same moment both get their account', () => {
+    const be = start({ owner: false }), first = getsInFirst(be, () => register(be, { phone: '01012345670', display_name: 'Ali' })), second = register(be, { display_name: 'Mona' });
+    has(first.answer, { ok: true }); has(second, { ok: true }); eq(be.rows('Students').map(r => [r.phone, r.display_name]), [['01012345670', 'Ali'], ['01012345678', 'Mona']]);
   });
 
   it('nobody can register himself as staff', () => {
@@ -115,11 +136,16 @@ describe('signing in', () => {
     refused(be.send('login_student', { phone: be.owner.phone, password_hash: be.password('wrong') }), /incorrect/i);
   });
 
-  it("a student's password stays as it was, and staff still sign in before the secret is set", () => {
-    const be = start({ props: { PASSWORD_PEPPER: null } }), sara = be.signIn(be.student('Sara', { password: 'pw' }));
-    eq(studentRow(be, sara.phone).password_hash, be.password('pw'));
-    has(be.signIn(be.owner).login, { ok: true });
-    eq(studentRow(be, be.owner.phone).password_hash, be.password('owner-password'));
+  it('students and staff sign in with the same password before the secret is set, after it is set, and every time after that', () => {
+    const be = start({ props: { PASSWORD_PEPPER: null } }), sara = be.student('Sara');
+    const both = when => [sara, be.owner].forEach(p => { has(be.signIn(p).login, { ok: true, student_name: p.name }, p.name + ' ' + when); refused(be.send('login_student', { phone: p.phone, password_hash: be.password('wrong') }), /incorrect/i, p.name + ' ' + when); });
+    both('before'); be.world.props.PASSWORD_PEPPER = 'set-later'; both('the first time after'); both('the second time after');
+  });
+
+  it('when the sheet holds two rows for one number, the first one stays the account', () => {
+    const be = start(), sara = be.student('Sara', { phone: '01000000002' }); be.seed('Students', be.columns('Students'), [{ phone: '+201000000002', password_hash: be.password('other'), display_name: 'Second row' }]);
+    has(be.signIn(sara).login, { ok: true, student_name: 'Sara' }); refused(be.send('login_student', { phone: sara.phone, password_hash: be.password('other') }), /incorrect/i);
+    eq(be.send('check_student', { phone: sara.phone }).display_name, 'Sara');
   });
 
   it('a session is checked without ever failing', () => {
@@ -136,6 +162,12 @@ describe('the profile', () => {
     eq(be.send('update_profile', { year: 'Senior 1', parent_phone: '+20 111 222 3334', display_name: 'Hacker', is_admin: true }, sara), { ok: true, year: 'Senior 1', parent_phone: '01112223334' });
     eq(studentRow(be, sara.phone), Object.assign({}, before, { year: 'Senior 1', parent_phone: '01112223334' }));
     eq(studentRow(be, omar.phone), other);
+  });
+
+  it('the parent number of an older account, which had none, keeps its first 0', () => {
+    const be = start(); be.seed('Students', be.columns('Students'), [{ phone: '01000000002', password_hash: be.password('old'), display_name: 'Older account' }]);
+    const old = be.signIn({ phone: '01000000002', password: 'old' }); has(be.send('update_profile', { year: 'Senior 1', parent_phone: '01112223334' }, old), { ok: true });
+    has(studentRow(be, '01000000002'), { year: 'Senior 1', parent_phone: '01112223334' });
   });
 
   it('needs both fields and a live session', () => {
@@ -228,6 +260,14 @@ describe('my results', () => {
     eq([r.quiz_results.map(q => q.student_id), r.submissions.map(s => s.student_id)], [[sara.phone], [omar.phone]]);
     const all = JSON.stringify(r);
     [sara, omar, be.owner].forEach(p => ok(!all.includes(p.creds.session_token) && !all.includes(be.password(p.password)), 'a session or a password was sent'));
+  });
+
+  it('a phone the sheet turned into a number is shown to the owner with its first 0', () => {
+    const be = start(), omar = be.student('Omar'); quiz(be, omar, 'chapter-1-lesson-1', 7); homework(be, omar, 'chapter-1-lesson-1', 'mine');
+    const again = (tab, change) => { be.seed(tab, be.columns(tab), [Object.assign({}, be.rows(tab).pop(), change)]); eq(typeof be.rows(tab).pop()[Object.keys(change)[0]], 'number', tab); };
+    again('Students', { phone: 1000000002, parent_phone: 1100000009, display_name: 'Sara' }); ['QuizResults', 'Submissions'].forEach(t => again(t, { student_id: 1000000002 }));
+    const r = be.send('admin_get_all', {}, be.owner), s = r.students.find(x => x.display_name === 'Sara');
+    eq([s.phone, s.parent_phone, r.quiz_results[1].student_id, r.submissions[1].student_id], ['01000000002', '01100000009', '01000000002', '01000000002']);
   });
 
   it('the list of everybody is not for students, assistants or strangers', () => {

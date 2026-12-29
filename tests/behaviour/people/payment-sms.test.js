@@ -55,6 +55,9 @@ describe('writing the SMS down', () => {
     const be = shop('off'), chain = (t, o) => forward(be, t, o).chain;
     eq([chain(vf(100, '01012345678', '700000001', 1100)), chain(vf(50, '01012345678', '700000002', 1150)), chain('تم تحويل مبلغ 100 جنيه الى رقم 01112345678 رقم العملية 700000003 رصيدك الحالي 1049 جنيه فودافون كاش'), chain(vf(50, '01012345678', '700000004', 1099)), chain(vf(50, '01012345678', '700000005', 5000)), chain(vf(50, '01012345678', '700000006', 5050)), chain(vf(50, '01012345678', '700000007', 60), { source_key: KEY2 })],
       ['start', 'ok', 'ok', 'ok', 'break', 'ok', 'start']);
+    const orange = (txn, balance) => 'تم استلام مبلغ 50.00 جنيه من SOMEONE-01212345678، رصيدك الحالي ' + balance + ' جنية، رقم المعاملة ' + txn + ' اورنچ كاش';
+    eq([chain(orange('800000001', 400)), chain(vf(50, '01012345678', '700000008', 5100)), chain(orange('800000002', 450)), chain(orange('800000003', 5150)), chain(vf(50, '01012345678', '700000009', 5150)), chain(vf(50, '01012345678', '700000010', 110), { source_key: KEY2 })],
+      ['start', 'ok', 'ok', 'break', 'ok', 'ok'], 'the Orange wallet has its own balance');
   });
 });
 
@@ -89,6 +92,19 @@ describe('approving by itself', () => {
     wait('too little', first, be => arrives(be, 249, '01012345678', '025512345678')); wait('too much', first, be => arrives(be, 251, '01012345678', '025512345678')); wait('first SMS', () => 0, be => arrives(be, 250, '01012345678', '025512345678'));
     wait('balance does not fit', first, be => forward(be, vf(250, '01012345678', '025512345678', 9999))); wait('no balance', first, be => forward(be, 'تم استلام مبلغ 250 جنيه من رقم 01012345678 رقم العملية 025512345678 فودافون كاش'));
     wait('no transaction number', first, be => { be.balance += 250; return forward(be, 'تم استلام مبلغ 250 جنيه من رقم 01012345678 رصيدك الحالي ' + be.balance + ' جنيه فودافون كاش'); });
+  });
+
+  it('money on another wallet in between does not hold a payment up', () => {
+    const be = shop('on'), sara = be.student('Sara'); first(be); has(forward(be, 'تم استلام مبلغ 300.00 جنيه من SOMEONE-01212345678، رصيدك الحالي 465.92 جنية، رقم المعاملة 250011112222 اورنچ كاش'), { ok: true, chain: 'start' });
+    const id = chapter(be, sara, 1, { reference: '01012345678', txn_id: '025512345678' }); has(arrives(be, 250, '01012345678', '025512345678'), { match: 'approved', payment_id: id }); eq(paymentRow(be, id).status, 'approved');
+  });
+
+  it('a father who pays for two children: each payment uses up its own SMS only', () => {
+    const be = shop('on', { PAY_INSTRUCTIONS_SCIENCE: 'x' }), sara = be.student('Sara'), omar = be.student('Omar'), father = '01012345678'; first(be);
+    const hers = chapter(be, sara, 1, { reference: father, txn_id: '025512345678' }); eq(arrives(be, 100, father, '025500000100').match, 'manual_check', "Omar's 100 is not Sara's 250");
+    has(arrives(be, 250, father, '025512345678'), { match: 'approved', payment_id: hers }); has(sms(be, '025512345678'), { status: 'used', payment_id: hers }); has(sms(be, '025500000100'), { status: 'unused', payment_id: '' });
+    const his = be.send('request_subscription', { grade: SCI1, item_type: 'chapter', chapter: 1, reference: father, txn_id: '025500000100' }, omar); has(his, { ok: true, auto_approved: true }); has(sms(be, '025500000100'), { status: 'used', payment_id: his.payment_id });
+    eq(Object.keys(holds(be, omar.phone)), [SCI1 + '#ch1']);
   });
 
   it('two requests or two SMS that fit are left to the owner; the exact transaction number decides between them', () => {

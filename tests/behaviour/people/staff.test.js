@@ -51,13 +51,21 @@ describe('making a teacher', () => {
       [[{ role: '', scope: '' }, { role: 'teacher', scope: 'science,math' }], [{ role: 'teacher', scope: 'science,math' }, { role: 'student', scope: '' }]]);
   });
 
-  it('removing a teacher also removes his assistants, and only his', () => {
-    const be = start(), c = cast(be), other = be.student('Helper of Mona');
+  it('removing a teacher also removes all his assistants, and only his', () => {
+    const be = start(), c = cast(be), other = be.student('Helper of Mona'), more = ['Second helper', 'Third helper'].map(n => be.student(n));
+    more.forEach(p => be.send('p4_teacher_set_assistant', { phone: p.phone }, c.science)); eq(more.map(p => roleOf(be, p.phone)[0]), ['assistant', 'assistant']);
     be.send('p4_teacher_set_assistant', { phone: other.phone }, c.math);
     be.send('p4_admin_set_teacher', { phone: c.science.phone, scope: '' }, be.owner);
     eq([roleOf(be, c.helper.phone), roleOf(be, other.phone), roleOf(be, c.assistant.phone)], [['', '', ''], ['assistant', '', c.math.phone], ['assistant', '', '']]);
+    eq(more.map(p => roleOf(be, p.phone)), [['', '', ''], ['', '', '']]); more.forEach(p => refused(be.send('admin_followup_overview', {}, be.signIn(p)), null, p.name));
     eq(scopeOf(be, c.science).kind, 'student');
     refused(be.send('admin_get_all', {}, c.science)); refused(be.send('admin_followup_overview', {}, c.helper));
+  });
+
+  it('an assistant who becomes a teacher leaves his old teacher, and can be an assistant again later', () => {
+    const be = start(), c = cast(be), set = scope => ok(be.send('p4_admin_set_teacher', { phone: c.helper.phone, scope }, be.owner).ok), team = () => be.send('p4_teacher_list_assistants', {}, c.science).assistants.map(a => a.phone);
+    eq(team(), [c.helper.phone]); set('math'); eq(roleOf(be, c.helper.phone), ['teacher', 'math', '']); eq(team(), []); has(scopeOf(be, be.signIn(c.helper)), { kind: 'teacher', scope: ['math'] });
+    set(''); eq(roleOf(be, c.helper.phone), ['', '', '']); be.send('p4_teacher_set_assistant', { phone: c.helper.phone }, c.science); eq(team(), [c.helper.phone]);
   });
 
   it('removing somebody who is not a teacher changes nothing', () => {
