@@ -76,8 +76,4 @@ module.exports.unchanged = (be, fn, note) => {
 /** The student has bought this lesson, which also makes her a student of the lesson's teacher. */
 module.exports.buys = (be, who, lesson) => eq(be.send('admin_grant_access', { phone: who.phone, scope: lesson, never: true }, be.owner).ok, true, 'giving access');
 /** Someone deletes this person's rows from the sheet by mistake. */
-module.exports.loseRows = (be, tab, phone) => {
-  const s = Object.values(be.world.books).map(b => b.getSheetByName(tab)).find(Boolean), col = be.columns(tab).indexOf('student_id') + 1; let n = 0;
-  for (let r = s.getLastRow(); r > 1; r--) if (String(s.getRange(r, col).getValue()) === phone) { s.deleteRows(r, 1); n++; }
-  ok(n > 0, 'no row to lose in ' + tab);
-};
+module.exports.loseRows = (be, tab, phone) => ok(be.deleteRows(tab, { student_id: phone }) > 0, 'no row to lose in ' + tab);
