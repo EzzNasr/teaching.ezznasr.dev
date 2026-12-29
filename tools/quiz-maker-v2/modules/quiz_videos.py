@@ -94,12 +94,18 @@ class QuizVideos:
                 messagebox.showerror("Lesson video not updated", "{}: {}".format(e.__class__.__name__, e))
 
         def done(result):
-            embed_url, _used_backend = result
+            embed_url, used_backend = result
             if embed_url != self.video_url_var.get().strip():
                 self.video_url_var.set(embed_url)
             self.status_var.set("Updated the lesson video for {}".format(lesson_key))
-            theme.notify(self, "Done", "Lesson video cleared." if not embed_url else
-                         "Lesson video saved (starts locked if new \u2014 unlock it from the dashboard when ready).")
+            if not embed_url:
+                theme.notify(self, "Done", "Lesson video cleared.")
+            elif used_backend:
+                theme.notify(self, "Done", "Lesson video saved (starts locked if new \u2014 unlock it from the dashboard when "
+                                           "ready).")
+            else:
+                theme.notify(self, "Done", "Lesson video updated.\n\nNote: the Drive bridge Web App URL/admin token aren't set "
+                                           "(Settings \u2192 Drive bridge), so anyone can watch this video: it can't be locked.")
 
         background.run_in_background(
             self, lambda job: video_slots.set_lesson_video(drive_cfg["web_app_url"], drive_cfg["admin_token"], lesson_key,
