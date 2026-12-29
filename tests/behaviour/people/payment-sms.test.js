@@ -1,7 +1,7 @@
 // The payment SMS that the owner's phone forwards: reading it, matching it to one request, and never counting it twice.
 'use strict';
 const { start, describe, it, eq, ok, has, refused, finish } = require('../_backend');
-const { S1, SCI1, holds, paymentRow, row, refusesAndSavesNothing, tag, lockedVideos, canWatch, payLesson, paySub, decide, TELEGRAM } = require('./_people');
+const { S1, SCI1, holds, paymentRow, row, refusesAndSavesNothing, tag, lockedVideos, canWatch, payLesson, paySub, decide, getsInAtTurn, TELEGRAM } = require('./_people');
 const KEY = 'invented-key-0123456789', KEY2 = 'another-phone-9876543210';
 const shop = (mode, props) => {
   const be = start({ props: Object.assign({ PAYMENT_SOURCE_KEYS: 'iphone:' + KEY + ', android:' + KEY2, AUTO_APPROVE: mode, TELEGRAM_WEBHOOK_SECRET: 'hook-secret' }, TELEGRAM, props) });
@@ -160,6 +160,15 @@ describe('with a person deciding', () => {
 
   it('off: written down and nothing else', () => {
     const be = shop('off'), sara = be.student('Sara'); first(be); const id = chapter(be, sara, 1, { reference: '01012345678', txn_id: '025512345678' }), n = be.telegram().length; const r = arrives(be, 250, '01012345678', '025512345678'); eq([r.match, paymentRow(be, id).status, sms(be, '025512345678').status, be.telegram().length], [undefined, 'pending', 'unused', n]);
+  });
+});
+
+describe('one SMS, one payment', () => {
+  it('an SMS the owner marks as counted while it is being matched approves nothing', () => {
+    const be = shop('on'), sara = be.student('Sara'); first(be); const id = chapter(be, sara, 1, { reference: '01012345678', txn_id: '025512345678' });
+    const owner = getsInAtTurn(be, 2, () => tap(be, 'sx:25512345678')); arrives(be, 250, '01012345678', '025512345678');
+    has(owner.answer, { ok: true }); eq(paymentRow(be, id).status, 'pending'); eq(holds(be, sara.phone), {});
+    has(sms(be, '025512345678'), { status: 'used', payment_id: '' });
   });
 });
 
