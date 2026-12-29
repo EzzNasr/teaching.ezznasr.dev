@@ -21,7 +21,7 @@
 // book: which spreadsheet. columns: in the order a new tab gets them. text: Plain Text columns besides PLAIN_TEXT_HEADERS.
 var DB_TABLES = {
   Students: { book: "students", columns: ["phone", "password_hash", "display_name", "created_at", "session_token", "is_admin", "year", "parent_phone"],
-    later: ["role", "teacher_scope", "assistant_of", "status"] },          // added by the first use of teachers, assistants, blocking
+    later: ["role", "teacher_scope", "assistant_of", "status", "wa_session"] },   // added by the first use of teachers, assistants, blocking, WhatsApp numbers
   Entitlements: { book: "students", columns: ["phone", "scope", "expires_at", "granted_at", "source"] },
   Payments: { book: "students", columns: ["payment_id", "phone", "name", "scope", "reference", "note", "status", "created_at", "decided_at"],
     later: ["pay_txn_id", "pay_method", "amount"] },
