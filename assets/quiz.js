@@ -449,9 +449,10 @@
     function checkGateThenStart(session) {
       root.innerHTML = "";
       root.appendChild(el("p", { class: "qz-lede" }, ["Checking\u2026"]));
-      postToDrive({ action: "get_quiz", lesson: fullLessonPath(), student_id: session.student_id })
+      postToDrive({ action: "get_quiz", lesson: fullLessonPath(), student_id: session.student_id, session_token: freshToken(session) })
         .then(
           function (data) {
+            if (data && data.locked && data.session_replaced) { signedOut(); return; }
             if (data && data.locked) { renderLocked(session); return; }
             var loaded = (data && data.quiz && data.quiz.questions) || legacyQuestions || null;
             if (!loaded || !loaded.length) { renderLoadError(session); return; }
