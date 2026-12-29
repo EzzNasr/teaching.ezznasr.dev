@@ -4864,7 +4864,7 @@
   "handleGetQuiz": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
-   "hash": "da31d4f890992417"
+   "hash": "78f8aa089ae09319"
   },
   "handleGetQuizState": {
    "kind": "function",

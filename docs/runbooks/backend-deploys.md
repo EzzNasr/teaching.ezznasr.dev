@@ -49,3 +49,4 @@ Older, hand-pasted deploys are recorded in `docs/attendance/decisions.md`.*
 | 2026-12-25 06:26 | 109 | `2575eeb` | 108 | Code, FollowupTeacher, Followuprouter | smoke green |
 | 2026-12-25 06:51 | 110 | `3199735` | 109 | Code, SupportReset | smoke green |
 | 2026-12-26 14:55 | 111 | `10c6429` | 110 | Code, Packages | smoke green |
+| 2026-12-29 14:17 | 112 | `d56d5ee` | 111 | Code | smoke green |
