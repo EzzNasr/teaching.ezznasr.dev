@@ -61,10 +61,8 @@ function _readColumns(sheet, required, optional, tabName) {
 
 // Some columns of a table. A missing `required` column stops the request when there are rows; a missing `optional` one reads "".
 function _followupRows(name, required, optional) {
-  var table = db_(name), rows = table.rows({ columns: required.concat(optional || []) });
-  // A missing column reads "" in every row: only then is the header row read a second time, to tell it from an empty column.
-  if (rows.length && required.some(function (c) { return rows.every(function (r) { return r[c] === ""; }); })) table.need(required);
-  return rows;
+  var table = db_(name);
+  return table.count() ? table.need(required).rows({ columns: required.concat(optional || []) }) : [];
 }
 
 function _lastSegment(path) {
