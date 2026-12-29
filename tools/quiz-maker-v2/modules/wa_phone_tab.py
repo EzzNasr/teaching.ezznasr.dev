@@ -14,6 +14,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox, simpledialog
 
 from modules import common, teacher_mode, wa_phone as W
+from modules import widgets
 
 COLS = (("name", "Name", 90), ("phone", "WhatsApp number", 120), ("teacher", "Teacher (account phone)", 150),
         ("mode", "Mode", 70), ("cap", "Daily cap", 70), ("hours", "Hours", 60), ("chats", "Inbox chats", 160), ("state", "State", 110))
@@ -28,7 +29,7 @@ class WaPhoneTab(ttk.Frame):
         self._state = {}          # number -> "linked" / "not linked" / "connected"
         cfg = common.load_config()
         self.w = W.phone_settings(cfg)
-        common.enable_clipboard_shortcuts(self)
+        widgets.enable_clipboard_shortcuts(self)
         self._build()
         self._fill()
         self.after(150, self._drain)
