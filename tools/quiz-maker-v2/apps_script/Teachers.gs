@@ -115,16 +115,6 @@ function p4t_lookup_(ctx) {
 
 // ---------------------------------------------------------------- accounts
 
-// Used only by FollowupWhatsApp.gs. Delete it when that file no longer calls it.
-function p4t_ensureCol_(sheet, name) {
-  var headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
-  for (var i = 0; i < headers.length; i++) if (String(headers[i]).trim() === name) return i + 1;
-  var last = sheet.getLastColumn();
-  if (typeof sheet.getMaxColumns === "function" && last >= sheet.getMaxColumns()) sheet.insertColumnAfter(last);
-  sheet.getRange(1, last + 1).setValue(name);
-  return last + 1;
-}
-
 // The Students table for writing: role, teacher_scope and assistant_of are added when missing.
 function p4t_studentsForWrite_() { return db_("Students").prepare(P4T_STU_COLS); }
 
