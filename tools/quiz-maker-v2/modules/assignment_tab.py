@@ -6,8 +6,6 @@ File uploads go through the Drive bridge set in Settings; students only ever see
 The server side is in apps_script/.
 """
 
-import copy
-import re
 import tkinter as tk
 from tkinter import ttk
 

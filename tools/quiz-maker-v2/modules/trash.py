@@ -3,7 +3,6 @@ Deleting a lesson without losing it: its folder moves to _deleted-lessons/ next 
 """
 
 import os
-import re
 import shutil
 import time
 

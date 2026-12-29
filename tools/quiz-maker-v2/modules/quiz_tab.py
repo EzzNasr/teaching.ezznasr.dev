@@ -9,7 +9,6 @@ import re
 from tkinter import ttk
 
 from modules import common, drive_bridge, background, lesson_paths, listing_pages, question_data, site_assets, video_slots, widgets
-from modules.question_dialogs import MCQItemDialog
 from modules.page_patterns import SUBMIT_MODE_RE, ASSIGN_QUESTIONS_RE
 from modules.lesson_picker import LessonPicker
 from modules.question_actions import QuestionActions

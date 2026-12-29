@@ -3,7 +3,6 @@ The video buttons of the Lesson and Quiz pages: the lesson video, its parts, and
 """
 
 import os
-import re
 from tkinter import messagebox
 
 from modules import common, drive_bridge, background, theme, video_parts, lesson_paths, video_slots

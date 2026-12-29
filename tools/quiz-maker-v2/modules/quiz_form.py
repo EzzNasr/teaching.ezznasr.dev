@@ -3,11 +3,10 @@ The screen of the Lesson and Quiz pages: the fields and buttons, the two-page sp
 teacher account is not shown.
 """
 
-import re
 import tkinter as tk
 from tkinter import ttk, messagebox
 
-from modules import common, grade_page, question_data, trash, widgets
+from modules import common, grade_page, question_data
 from modules.question_panel import QuestionPanel
 
 
