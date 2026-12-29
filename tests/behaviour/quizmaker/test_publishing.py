@@ -174,6 +174,7 @@ def video_without_bridge():
         d.press(d.quiz, "Update")
         check("the lesson page embeds it", '<iframe src="%s"' % EMBED in d.text(KEY + "/index.html"))
         check("nothing is sent", d.backend.calls == [], d.backend.calls)
+        check("it says anyone can watch it, not that it is locked", d.heard("anyone can watch") and not d.heard("starts locked"))
         d.fill(d.quiz, video_url="")
         d.press(d.quiz, "Update")
         check("blank puts the placeholder back", "Video coming soon" in d.text(KEY + "/index.html")
