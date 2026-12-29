@@ -1,0 +1,2 @@
+# the saved pages are compared byte for byte; keep them LF in every checkout
+* text eol=lf
