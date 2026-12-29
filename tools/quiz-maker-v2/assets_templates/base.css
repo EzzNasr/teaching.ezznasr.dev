@@ -134,7 +134,7 @@ html[data-theme="dark"] .theme-label::after{ content:'Light mode'; }
 
 /* ---- footer ---- */
 footer{ border-top:1px solid var(--line); padding:42px 0 34px; background:var(--footer); transition:background .35s ease, border-color .35s ease; }
-.footer-note{ font-family:var(--mono); font-size:11px; color:var(--ink-dim); letter-spacing:.04em; text-align:center; }
+.footer-note{ font-family:var(--mono); font-size:11px; color:var(--ink-dim); letter-spacing:.04em; text-align:center; overflow-wrap:anywhere; }
 .footer-grid{ display:grid; grid-template-columns:1fr auto; gap:26px; align-items:end; }
 .footer-intro strong{ display:block; font-size:17px; letter-spacing:-.03em; margin-bottom:5px; }
 .footer-intro p{ margin:0; color:var(--ink-dim); font-size:13px; }

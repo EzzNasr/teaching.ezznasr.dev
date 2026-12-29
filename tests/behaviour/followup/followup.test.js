@@ -258,4 +258,31 @@ describe('who sees and changes what', () => {
     acts.forEach(([x, d]) => { allRefused(be, { nobody: null, student: a, himself: c }, x, d); has(be.send(x, d, helper), { ok: true }, x); });
   });
 });
+
+describe('rows the owner has in the sheet in an unusual way', () => {
+  it('clearing one student and changing another at once changes exactly those two', () => {
+    const be = open(), P = lesson(be, G2 + 'loops'), [a, b, c] = ['A', 'B', 'C'].map(n => be.student(n));
+    attend(be, P, [[a, 'online'], [b, 'online'], [c, 'online']]);
+    has(attend(be, P, [[a, ''], [b, 'center']]), { ok: true });
+    eq(be.rows('Attendance').map(r => [key(r.phone), r.mode]), [[key(b), 'center'], [key(c), 'online']]);
+  });
+
+  it('a lesson listed twice in what lessons require goes by the first row', () => {
+    const be = open(), a = be.student('A'), P = lesson(be, G2 + 'loops'); addTo(be, 'G', [a]); saveGroup(be, { review_lessons: [P] });
+    const set = o => be.send('admin_set_requirement', Object.assign({ lesson: P }, o), be.owner);
+    set({ quiz_required: false }); be.seed('LessonRequirements', [], [{ lesson: P, quiz_required: true, homework_required: false }]);
+    has(overview(be).lessons[P], { quiz_required: false, homework_required: true });
+    has(set({ due_override: '2026-12-10' }).requirement, { quiz_required: false, homework_required: true });
+    has(overview(be).lessons[P], { quiz_required: false, homework_required: true, due_override: '2026-12-10' });
+  });
+
+  it('marking a student at the center again does not shorten an end date that was made later', () => {
+    const be = open(), a = be.student('A'), P = lesson(be, G2 + 'loops', { locked: true });
+    attend(be, P, [[a, 'center']]); const ends = () => ['Entitlements', 'QuizAccess'].map(tab => be.rows(tab).map(r => r.expires_at));
+    eq(ends(), [['2026-12-04'], ['2026-12-04']]);
+    ['Entitlements', 'QuizAccess'].forEach(tab => eq(be.edit(tab, { phone: a.phone }, { expires_at: '2027-01-31' }), 1));
+    be.wait({ hours: 1 }); has(attend(be, P, [[a, 'center']]), { ok: true });
+    eq(ends(), [['2027-01-31'], ['2027-01-31']]);
+  });
+});
 finish();
