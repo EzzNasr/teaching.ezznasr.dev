@@ -21,9 +21,6 @@
 //   total = base_total + sum(max     of graded written answers)
 // so grading the same answer twice, or regrading, always lands on the same number.
 
-// Only read by test_integration_s1_s4.js; the real list is in Tables.gs.
-var WA_HEADERS = ["submission_id", "student_id", "lesson", "question_id", "drive_file_id",
-                  "awarded", "max", "note", "graded_at"];
 var GRADING_QUEUE_LIMIT = 500;
 var GRADING_MAX_MODEL_CHARS = 5000;
 
@@ -251,9 +248,6 @@ function _gRecomputeTotals(answers, sid, kind) {
   table.update(row._row, change);
   return { score: baseS + sumA, total: baseT + sumM, graded_written: n };
 }
-
-// Only for test_centre_results.js: the old form with a sheet and its columns.
-function _gRecomputeAttempt(sheet, cols, sid, kind) { return _gRecomputeTotals(db_("WrittenAnswers").rows(), sid, kind); }
 
 // ---- get_written_image ----------------------------------------------------------------
 // payload: {submission_id, question_id} plus EITHER admin credentials (token, or an admin's

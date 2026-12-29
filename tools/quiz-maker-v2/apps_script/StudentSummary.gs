@@ -29,8 +29,6 @@ function _p2fuCanon(raw) {
   return P2_FU_ALIAS_FALLBACK.hasOwnProperty(s) ? P2_FU_ALIAS_FALLBACK[s] : s;
 }
 function _p2fuSlug(raw) { var s = _p2fuCanon(raw); return s.indexOf("/") < 0 ? s : s.slice(s.lastIndexOf("/") + 1); }
-// Only for test_month_lessons.js, which passes a sheet.
-function _p2fuRows(sheet) { return sheet ? db_(sheet.getName()).rows() : []; }
 function _p2fuFlag(name) { return p2_flag(name); }
 function _p2fuNeedFlag(name) { p2_requireFlag(name); }
 function _p2fuWho(payload) { return payload.token ? "token" : String(payload.student_id || ""); }

@@ -172,10 +172,10 @@ t('recalculating: a question that became a bonus leaves the total', got && got.b
 C._appendByHeader(C._quizResultsSheet(), { student_id: S1PHONE, subject: 'math', lesson: 'lesson-1', date: '2026-12-02', score: 1, total: 1, dedupe_key: 'c:wb-attempt',
   questions_json: J([{ qid: 'wb', type: 'written', is_bonus: true, pending: true }, { qid: 'w5', type: 'written', pending: true }]) });
 {
-  const wa = C._gAnswersSheet();
-  C._appendByHeader(wa, { submission_id: 'c:wb-attempt', student_id: S1PHONE, lesson: M1, question_id: 'wb', awarded: 2, max: 3, graded_at: '2026-12-03', kind: 'quiz' });
-  C._appendByHeader(wa, { submission_id: 'c:wb-attempt', student_id: S1PHONE, lesson: M1, question_id: 'w5', awarded: 3, max: 4, graded_at: '2026-12-03', kind: 'quiz' });
-  C._gRecomputeAttempt(wa, C._headerIndex(wa), 'c:wb-attempt', 'quiz');
+  const wa = C.db_('WrittenAnswers');
+  wa.add({ submission_id: 'c:wb-attempt', student_id: S1PHONE, lesson: M1, question_id: 'wb', awarded: 2, max: 3, graded_at: '2026-12-03', kind: 'quiz' });
+  wa.add({ submission_id: 'c:wb-attempt', student_id: S1PHONE, lesson: M1, question_id: 'w5', awarded: 3, max: 4, graded_at: '2026-12-03', kind: 'quiz' });
+  C._gRecomputeTotals(wa.rows(), 'c:wb-attempt', 'quiz');
   const g2 = C._sheetValuesAsObjects(C._quizResultsSheet()).filter(x => x.dedupe_key === 'c:wb-attempt')[0] || {};
   t('graded online: the bonus written marks add to the score, its max stays out of the total', Number(g2.score) === 6 && Number(g2.total) === 5, J(g2));
 }
