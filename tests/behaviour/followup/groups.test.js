@@ -148,4 +148,31 @@ describe('who may manage groups', () => {
     allRefused(be, { teacher: t }, 'admin_fu2_group_duplicates', {}); has(be.send('admin_list_groups', {}, be.app), { ok: true });
   });
 });
+
+describe('a group that somebody leaves or is listed in twice', () => {
+  const setup = () => { const be = start(), path = lesson(be, G2 + 'loops', { locked: true }), [a, b, c] = ['A', 'B', 'C'].map(n => be.student(n)); addTo(be, 'G', [a, b]);
+    eq(be.send('admin_group_grant_access', { group: 'G', scope: path, never: true }, be.owner).ok, true); return { be, path, a, b, c }; };
+
+  it('moving one student away leaves what the group gives to those who join later', () => {
+    const { be, path, a, c } = setup(); has(add(be, 'H', a, { move: true }), { ok: true });
+    eq(add(be, 'G', c).inherited.map(g => g.target), [path]); ok(be.send('get_video', { lesson: path, slot: 'lesson' }, c).embed_url);
+  });
+
+  it('a student listed twice in the sheet counts as one when the access is taken back', () => {
+    const { be, path, a } = setup(); be.seed('Groups', [], [{ group: 'G', phone: a.phone, name: 'A', added_at: '2026-01-01 10:00:00' }]);
+    has(be.send('admin_group_revoke_access', { group: 'G', scope: path }, be.owner), { ok: true, removed_students: 2 });
+  });
+});
+
+describe('taking a group\'s access back when the sheet holds a row twice', () => {
+  it('leaves nothing behind, for the members or for those who join later', () => {
+    const be = start(), path = lesson(be, G2 + 'loops', { locked: true }), a = be.student('A'), c = be.student('C'); addTo(be, 'G', [a]);
+    ['access', 'quiz_access'].forEach(x => eq(be.send('admin_group_grant_' + x, { group: 'G', scope: path, lesson: path, never: true }, be.owner).ok, true));
+    ['Entitlements', 'QuizAccess', 'GroupGrants'].forEach(tab => be.seed(tab, [], be.rows(tab).slice()));
+    eq(['Entitlements', 'QuizAccess', 'GroupGrants'].map(tab => be.rows(tab).length), [2, 2, 4]);
+    ['access', 'quiz_access'].forEach(x => has(be.send('admin_group_revoke_' + x, { group: 'G', scope: path, lesson: path }, be.owner), { ok: true, removed_students: 1 }));
+    eq(['Entitlements', 'QuizAccess', 'GroupGrants'].map(tab => be.rows(tab)), [[], [], []]);
+    eq(add(be, 'G', c).inherited, []); ok(!be.send('get_video', { lesson: path, slot: 'lesson' }, a).embed_url);
+  });
+});
 finish();
