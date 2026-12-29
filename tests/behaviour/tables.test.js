@@ -20,6 +20,35 @@ describe('the data layer', () => {
     eq([r.phone, r.note, r.reference, r.created_at, r.name], ['01000000002', '=1+1', '0045', '2026-12-01 10:00:00', '']);
   });
 
+  it('many rows changed at once: only those rows change, and text stays text', () => {
+    const be = start(), t = table(be, 'Payments');
+    const n = t.addAll([1, 2, 3, 4, 5].map(i => ({ payment_id: 'P' + i, status: 'pending', reference: '00' + i, amount: i })));
+    t.updateAll([{ _row: n[3], reference: '0070', amount: 70 }, { _row: n[0], reference: '0080', amount: 80 }, { _row: n[1], amount: 90 }]);
+    eq(be.rows('Payments').map(r => [r.payment_id, r.reference, r.amount, r.status]),
+      [['P1', '0080', 80, 'pending'], ['P2', '002', 90, 'pending'], ['P3', '003', 3, 'pending'], ['P4', '0070', 70, 'pending'], ['P5', '005', 5, 'pending']]);
+    t.updateAll([]);
+  });
+
+  it('many rows changed at once: a date between them stays a date', () => {
+    const be = start(), t = table(be, 'Payments');
+    t.addAll([{ payment_id: 'P1', decided_at: 'a' }, { payment_id: 'P2' }, { payment_id: 'P3', decided_at: 'c' }]);
+    be.edit('Payments', { payment_id: 'P2' }, { created_at: new Date('2026-12-01T10:00:00Z') });
+    const before = t.row(3).created_at;
+    t.updateAll([{ _row: 2, created_at: '2026-12-02 09:00:00' }, { _row: 4, created_at: '2026-12-03 09:00:00' }]);
+    eq([t.row(2).created_at, String(t.row(3).created_at), t.row(4).created_at], ['2026-12-02 09:00:00', String(before), '2026-12-03 09:00:00']);
+  });
+
+  it('many rows changed at once: a wrong column or row stops it before anything is written', () => {
+    const be = start(), t = table(be, 'Payments');
+    t.addAll([{ payment_id: 'P1', status: 'pending' }, { payment_id: 'P2', status: 'pending' }]);
+    for (const wrong of [{ _row: 3, nonsense: 'x' }, { _row: 9, status: 'x' }, { status: 'x' }]) {
+      let stopped = false;
+      try { t.updateAll([{ _row: 2, status: 'approved' }, wrong]); } catch (e) { stopped = true; }
+      ok(stopped, 'refused ' + JSON.stringify(wrong));
+    }
+    eq(be.rows('Payments').map(r => r.status), ['pending', 'pending']);
+  });
+
   it('a changed column keeps the rest of the row, and text stays text', () => {
     const be = start(), t = table(be, 'Payments');
     const a = t.add({ payment_id: 'P1', status: 'pending', reference: '7' }), b = t.add({ payment_id: 'P2', status: 'pending' });

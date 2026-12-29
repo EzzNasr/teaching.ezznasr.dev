@@ -81,10 +81,17 @@ function _phoneKey(s) {
 // Submissions directly — Code.gs never needs to open individual Drive
 // JSON files to answer a dashboard query.
 
+// Opening a spreadsheet is slow, and one request asks for it many times: each one is opened once per request.
+var OPEN_BOOKS_ = {};
+function _openBook(id) {
+  if (!OPEN_BOOKS_[id]) OPEN_BOOKS_[id] = SpreadsheetApp.openById(id);
+  return OPEN_BOOKS_[id];
+}
+
 function _ss() {
   var id = _props().getProperty("STUDENTS_SHEET_ID");
   if (!id) throw new Error("STUDENTS_SHEET_ID isn't set in Script Properties.");
-  return SpreadsheetApp.openById(id);
+  return _openBook(id);
 }
 
 // QuizResults/Submissions grow every time a student takes a quiz or
@@ -102,7 +109,7 @@ function _ss() {
 // don't migrate. See DEPLOY.md for the one-time migration steps.
 function _dataSs() {
   var id = _props().getProperty("DATA_SHEET_ID");
-  return id ? SpreadsheetApp.openById(id) : _ss();
+  return id ? _openBook(id) : _ss();
 }
 
 // Creates the tab (with header row) on first use if it doesn't exist yet.

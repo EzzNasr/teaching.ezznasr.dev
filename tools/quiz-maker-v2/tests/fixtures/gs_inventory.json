@@ -51,7 +51,7 @@
   "tools/quiz-maker-v2/apps_script/WatchProgress.gs",
   "tools/quiz-maker-v2/apps_script/WrittenAnswers.gs"
  ],
- "count": 1404,
+ "count": 1406,
  "items": {
   "ATTACH_LIST_HEADERS": {
    "kind": "var",
@@ -692,6 +692,11 @@
    "kind": "var",
    "file": "tools/quiz-maker-v2/apps_script/LessonKeys.gs",
    "hash": "e44b680422d97397"
+  },
+  "OPEN_BOOKS_": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/SheetTools.gs",
+   "hash": "5372bb6a52f6b61f"
   },
   "P2_C_MAX_IMAGES": {
    "kind": "var",
@@ -1491,7 +1496,7 @@
   "_dataSs": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/SheetTools.gs",
-   "hash": "f23f5b03a334e0c3"
+   "hash": "b7c76ce9f469a019"
   },
   "_daysBetween": {
    "kind": "function",
@@ -1937,6 +1942,11 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/TelegramNotify.gs",
    "hash": "667987c14af7a090"
+  },
+  "_openBook": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/SheetTools.gs",
+   "hash": "e19c1bcdd3003a56"
   },
   "_p2cFindWrittenRow": {
    "kind": "function",
@@ -2591,7 +2601,7 @@
   "_ss": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/SheetTools.gs",
-   "hash": "bed9af800ab61f0b"
+   "hash": "095f548cc24b387b"
   },
   "_studentCols": {
    "kind": "function",
@@ -3821,7 +3831,7 @@
   "dbSheetTable_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Tables.gs",
-   "hash": "e8c7032b73b7ee4d"
+   "hash": "bbdcbf0f695e4bd6"
   },
   "db_": {
    "kind": "function",

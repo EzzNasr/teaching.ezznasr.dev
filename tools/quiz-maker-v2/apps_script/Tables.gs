@@ -9,6 +9,8 @@
 //   db_("Payments").objects()                   every row cleaned for a page: dates as Cairo text, phones with their leading 0
 //   db_("Payments").add({ phone: "010..." })    a new row; returns its _row number. Creates the tab or a new column if missing
 //   db_("Payments").update(7, { status: "approved" })
+//   db_("Payments").updateAll([{ _row: 7, status: "approved" }, ...])     many rows, few writes
+//   db_("Payments").timeZone()                  the zone of dates typed by hand (Date values from rows()); a database returns TZ
 //   db_("Payments").remove([7, 9])              deletes rows, whatever the order of the list
 //   db_("Payments").exists() / .has("column") / .need(["phone", "scope"]) / .prepare()
 //
@@ -181,6 +183,47 @@ function dbSheetTable_(name, def, book) {
       s.getRange(first, 1, recs.length, width).setValues(grid);
       return recs.map(function (_, i) { return first + i; });
     },
+
+    /** Changes many rows. Every row and column is checked before the first write; untouched cells keep their value. */
+    updateAll: function (recs) {
+      if (!recs.length) return;
+      var s = tab(), idx = columns(), last = count() + 1, byCol = {};
+      recs.forEach(function (rec) {
+        if (!(rec._row >= 2 && rec._row <= last)) throw new Error("The " + name + " sheet has no row " + rec._row + ".");
+        Object.keys(rec).forEach(function (col) {
+          if (col === "_row") return;
+          if (!idx[col]) throw new Error("The " + name + ' sheet is missing the "' + col + '" column (renamed or deleted?).');
+          var v = rec[col] === null || rec[col] === undefined ? "" : rec[col];
+          (byCol[col] = byCol[col] || {})[rec._row] = def.text === "all" ? String(v) : v;
+        });
+      });
+      Object.keys(byCol).forEach(function (col) {
+        var changed = byCol[col], nums = Object.keys(changed).map(Number).sort(function (a, b) { return a - b; });
+        var first = nums[0], size = nums[nums.length - 1] - first + 1, runs = [];
+        if (isText(col)) {
+          // One write for the whole stretch, when everything between the changed rows is text already.
+          var range = s.getRange(first, idx[col], size, 1), values = range.getValues();
+          var safe = values.every(function (v, i) { return typeof v[0] === "string" || changed.hasOwnProperty(first + i); });
+          if (safe) {
+            range.setNumberFormat("@");
+            range.setValues(values.map(function (v, i) { return [changed.hasOwnProperty(first + i) ? changed[first + i] : v[0]]; }));
+            return;
+          }
+        }
+        nums.forEach(function (r) {
+          var run = runs[runs.length - 1];
+          if (run && run.first + run.values.length === r) run.values.push([changed[r]]);
+          else runs.push({ first: r, values: [[changed[r]]] });
+        });
+        runs.forEach(function (run) {
+          var cells = s.getRange(run.first, idx[col], run.values.length, 1);
+          if (isText(col)) cells.setNumberFormat("@");
+          cells.setValues(run.values);
+        });
+      });
+    },
+
+    timeZone: function () { return book.getSpreadsheetTimeZone() || TZ; },
 
     /** Changes some columns of one row. A column the sheet does not have is an error, never a silent loss. */
     update: function (r, changes) {
