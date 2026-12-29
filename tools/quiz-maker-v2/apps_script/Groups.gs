@@ -41,7 +41,8 @@ function _liveGroupGrants(rules) {
 function _rememberGroupGrant(key, spelling, kind, target, explicitYmd, days) {
   var today = _todayCairo();
   var now = _fmt(new Date(), TZ, true);
-  var found = _groupGrantRows(key).filter(function (r) { return r.kind === kind && r.target === target; })[0], table = db_("GroupGrants");
+  var table = db_("GroupGrants").prepare();   // a missing column is added back before the rows are read
+  var found = _groupGrantRows(key).filter(function (r) { return r.kind === kind && r.target === target; })[0];
   var t = explicitYmd ? explicitYmd : (days ? _addDays(today, days) : "");
   if (found) {
     if (found.ymd === "") t = "";

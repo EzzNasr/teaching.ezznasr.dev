@@ -80,6 +80,16 @@ describe('who earned it', () => {
   });
 });
 
+describe('the owner marked as a teacher too', () => {
+  it('keeps his subjects in the revenue pages', () => {
+    const { be } = shop(); be.edit('Students', { phone: be.owner.phone }, { role: 'teacher', teacher_scope: 'programming' });
+    const split = be.send('admin_revenue_by_teacher', {}, be.owner);
+    eq(split.buckets.map(b => [b.name, b.gross]), [['You (owner)', 300], ['Adam Science', 300], ['Mona Math', 0]]);
+    const mine = be.send('teacher_revenue_report', {}, be.owner);
+    eq([mine.subjects.slice().sort(), mine.cards.total_sales], [['english', 'programming'], 300]);
+  });
+});
+
 describe('a teacher\'s own page', () => {
   const mine = (be, who) => { const r = be.send('teacher_revenue_report', {}, who); ok(r.ok, JSON.stringify(r)); return r; };
   it('holds his subject only: sales, students, lessons; no phone and no payment proof', () => {

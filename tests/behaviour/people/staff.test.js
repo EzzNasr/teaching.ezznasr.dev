@@ -212,6 +212,15 @@ describe('who a group belongs to', () => {
   });
 });
 
+describe('a row that was only half filled in', () => {
+  it('a teacher cannot take over the assistant of another teacher whose role cell was cleared', () => {
+    const be = start(), c = cast(be); be.edit('Students', { phone: c.helper.phone }, { role: '' });
+    be.send('p4_teacher_set_assistant', { phone: c.helper.phone }, c.math);
+    has(studentRow(be, c.helper.phone), { role: '', assistant_of: c.science.phone });
+    eq(be.send('p4_teacher_list_assistants', {}, c.math).assistants, []);
+  });
+});
+
 describe('the numbers about teachers', () => {
   it('counts each teacher\'s sales, people, groups and lessons, and never names a student', () => {
     const be = start({ props: { REV_LESSON_PRICE_EGP: '50', PAY_INSTRUCTIONS_SCIENCE: 'Pay here' } }), c = cast(be), { paySub, payLesson, approve, decide } = require('./_people');
