@@ -78,6 +78,25 @@ def run(browser):
     check("a network error checking the gate fails OPEN (doesn't trap the student)", "begin quiz" in s2.page.inner_text("body").lower())
     s2.ctx.close(); s.ctx.close()
 
+    # ---- a quiz opened for one student only: the page proves who is asking ---------------------------
+    api(dict(TOK, action="admin_set_quiz_lock", lesson=L1, locked=True))
+    api(dict(TOK, action="admin_grant_quiz_access", phone="01000000030", lesson=L1))
+    s = E.Site(browser, session=stu, pages={QPATH: quiz_page_html()})
+    pg = s.open(QPATH)
+    pg.wait_for_selector(".qz-card")
+    check("a student given early access still gets in", "begin quiz" in pg.inner_text("body").lower(), pg.inner_text("body"))
+    s.ctx.close()
+    s = E.Site(browser, session=stu, pages={QPATH: quiz_page_html()})
+    # check_session is answered as if it failed, so the quiz request itself meets the replaced sign-in
+    s.ctx.route("https://script.google.com/**", lambda r: r.fulfill(status=200, content_type="application/json", body='{"ok":true}')
+                if "check_session" in (r.request.post_data or "") else r.fallback())
+    api({"action": "login_student", "phone": "01000000030", "password_hash": sha("pw")})   # signed in on another device
+    pg = s.open(QPATH)
+    pg.wait_for_selector(".qz-error")
+    check("a replaced sign-in asks the student to sign in again", "another device" in pg.inner_text(".qz-error") and pg.locator("#quiz-root input").count() > 0, pg.inner_text("body"))
+    s.ctx.close()
+    api(dict(TOK, action="admin_revoke_quiz_access", phone="01000000030", lesson=L1))
+
     # ---- dashboard: Quiz gate tab -------------------------------------------------------------------
     D.seed()
     api(dict(TOK, action="admin_set_quiz_lock", lesson=L1, locked=True))
