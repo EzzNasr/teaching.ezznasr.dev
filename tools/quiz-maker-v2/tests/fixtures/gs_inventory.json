@@ -51,7 +51,7 @@
   "tools/quiz-maker-v2/apps_script/WatchProgress.gs",
   "tools/quiz-maker-v2/apps_script/WrittenAnswers.gs"
  ],
- "count": 1337,
+ "count": 1335,
  "items": {
   "ATTACH_LIST_MAX": {
    "kind": "var",
@@ -266,7 +266,7 @@
   "FU2_LOGIC_VERSION": {
    "kind": "var",
    "file": "tools/quiz-maker-v2/apps_script/FollowupLogic.gs",
-   "hash": "5df1bfab77e35c04"
+   "hash": "9ee029f7182e037f"
   },
   "FU2_NOTIFY_CALLBACK_MAX": {
    "kind": "var",
@@ -1672,11 +1672,6 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Groups.gs",
    "hash": "e58cb0ea3319374a"
-  },
-  "_needCols": {
-   "kind": "function",
-   "file": "tools/quiz-maker-v2/apps_script/SheetTools.gs",
-   "hash": "5f8a1d2ad58f1fa2"
   },
   "_normalizeEmbedUrl": {
    "kind": "function",
@@ -3192,11 +3187,6 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/AttendanceAll.gs",
    "hash": "370ed1eda8c31df4"
-  },
-  "att_requireAdmin_": {
-   "kind": "function",
-   "file": "tools/quiz-maker-v2/apps_script/AttendanceAll.gs",
-   "hash": "b01de9bf844f1002"
   },
   "att_reviewBulk_": {
    "kind": "function",

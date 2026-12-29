@@ -63,10 +63,6 @@ function att_adminToken_() {
   var t = (typeof ADMIN_TOKEN !== "undefined") ? ADMIN_TOKEN : PropertiesService.getScriptProperties().getProperty("ADMIN_TOKEN");
   return t ? String(t) : "";
 }
-function att_requireAdmin_(p) {
-  var t = att_adminToken_();
-  return !!t && att_eq_(String(p.token || ""), t);
-}
 function att_iso_(d) { return (d || new Date()).toISOString(); }
 function att_num_(v) { return (v === "" || v == null || isNaN(Number(v))) ? null : Number(v); }
 function att_safeNotify_(event, data) { try { if (att_isDemoEvent_(data)) return; att_notify_(event, data); } catch (e) { console.error("notify " + event + ": " + e); } }   // demo lectures never notify (att_seedDemo)

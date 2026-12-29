@@ -179,12 +179,6 @@
 
   var PHONE_HELP = "Phone numbers are 11 digits starting with 01.";
 
-  // Lenient: an existing account may have been created with an older,
-  // odder number format, so the first screen only asks for "some digits".
-  function looksLikePhone(value) {
-    return normalizeDigits(value).length >= 6;
-  }
-
   // Password reset compares the parent number on its last 10 digits
   // (Code.gs handleResetPassword), so it needs the full number.
   function looksLikeFullPhone(value) {

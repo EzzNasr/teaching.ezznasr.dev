@@ -53,7 +53,6 @@
   var MAX_KEYS = 200;
   // Priority, top first (also the order of events[]).
   var EVENT_KEYS = ['attendance', 'parents_watch', 'parents_hw', 'remind_watch', 'remind_hw', 'advance_lessons', 'setup_missing'];
-  var MANUAL_DONE = { remind_watch: 'watch', remind_hw: 'hw', advance_lessons: 'advance' };
   var KIND_HW = 'homework', KIND_QUIZ = 'quiz', KIND_WATCH = 'custom', REF_WATCH = 'watch:';
 
   /* ------------------------------------------------------------ calendar helpers

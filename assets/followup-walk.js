@@ -46,12 +46,6 @@
   };
 
   /* ================================================================ pure flow core (no DOM) */
-  function pkOf(v) {
-    var L = root && root.FollowupLogic;
-    if (L && L.phoneKey) return L.phoneKey(v);
-    var d = String(v == null ? '' : v).replace(/\D/g, '');
-    return d.length > 10 ? d.slice(-10) : d;
-  }
 
   /** The state machine behind the sheet. rows: [{key,...}] (rows without a key and repeated keys are dropped). */
   function createFlow(rows) {

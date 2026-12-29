@@ -159,16 +159,6 @@ function _headerIndex(sheet) {
   return idx;
 }
 
-// Header name -> column, or a readable error if a needed header is gone. Never
-// guesses a column: a damaged tab means "no access", not a write/read in the wrong place.
-function _needCols(sheet, tab, names) {
-  var idx = _headerIndex(sheet);
-  names.forEach(function (n) {
-    if (!idx[n]) throw new Error('The ' + tab + ' sheet is missing the "' + n + '" column (renamed or deleted?).');
-  });
-  return idx;
-}
-
 // Writes one row by header NAME (so column order never matters), with every
 // PLAIN_TEXT_HEADERS cell forced to Plain Text first (one API call, whatever
 // the column count). Returns the 1-based row number it wrote.

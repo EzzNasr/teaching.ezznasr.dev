@@ -1216,18 +1216,6 @@
       }
     },
     {
-      "id": "R-P4-S4-02",
-      "title": "merge_registry_fragments.py: eight fragments, duplicates, activate, check",
-      "status": "retired",
-      "needs": "node",
-      "owner": "p4-s4",
-      "cmd": [
-        "node",
-        "tests/test_p4_s4_registry.js"
-      ],
-      "note": "pre-assembly tooling test (needs an unmerged tree); passed 46/0 and 22/0 before assembly. Retired after p4_wire --merge --wire."
-    },
-    {
       "id": "R-P4-S4-03",
       "title": "p4_matrix.json fixture matches the real router (every admin action classified, field names exist)",
       "status": "active",
