@@ -1,16 +1,8 @@
 // TeacherStats: the owner's numbers per teacher and subject. Counts and sums only, never a student's details.
 
-// ============================================================================
-// Phase4_Stats.gs  (P4 / S8)  Owner-only, read-only view of every teacher and subject.
-//
-// Contract: 00-MASTER-CONTRACT.md v2 section 6e. One router action: p4_admin_teacher_stats.
-// Counts and sums only. No student name, phone, payment reference, note text or file id is ever
+// Owner only, read only. One action: p4_admin_teacher_stats. No student name, phone, payment reference, note text or file id is ever
 // copied into the response: phone / student_id columns are read only to count distinct people.
-// Sheets are read in bulk (one column read per needed column), never one read per row.
-// Depends on Code.gs helpers; S2 / S3 helpers are used only through typeof guards:
-//   p4_ctx(payload), p4_subjectOf(x), p4_linked_(ctx)   (a missing one gives null, never a guess)
-// Nothing runs at load time.
-// ============================================================================
+// Each table is read once, and only the columns that are needed. A table that cannot be read gives null, never a guess.
 
 var P4S_SUBJECTS = ["programming", "english", "math", "science"];
 var P4S_CACHE_KEY = "p4stats:v2";
@@ -75,14 +67,14 @@ function p4s_prevMonth_(ym) {
   return y + "-" + ("0" + m).slice(-2);
 }
 
-// {n, col:{name:[...]}} for a tab. A missing tab is "no rows" (zeros); a tab with a required column
-// missing, or any read error, is null (the metrics that need it become null).
-function p4s_read_(book, tab, required, optional) {
+// The rows of a table, with these columns only. A missing table is "no rows" (zeros); a table without a required column,
+// or any read error, is null (the metrics that need it become null).
+function p4s_read_(name, required, optional) {
   try {
-    var sh = book.getSheetByName(tab);
-    return _readColumns(sh, required, optional || [], tab);
+    var table = db_(name);
+    return table.count() ? table.need(required).rows({ columns: required.concat(optional || []) }) : [];
   } catch (e) {
-    Logger.log("p4_admin_teacher_stats: could not read " + tab + ": " + (e && e.message));
+    Logger.log("p4_admin_teacher_stats: could not read " + name + ": " + (e && e.message));
     return null;
   }
 }
@@ -135,26 +127,25 @@ function p4_admin_teacher_stats(payload) {
 }
 
 function p4s_compute_() {
-  var ss = _ss(), dataSs = _dataSs();
   var today = _todayCairo(), thisMonth = today.slice(0, 7), lastMonth = p4s_prevMonth_(thisMonth), since30 = _addDays(today, -30);
 
-  // ---- one bulk read per sheet (null = unreadable)
+  // ---- one bulk read per table (null = unreadable)
   var S = {
-    payments: p4s_read_(ss, "Payments", ["status", "scope"], ["note", "created_at", "decided_at", "phone", "amount"]),
-    videos: p4s_read_(ss, "Videos", ["lesson", "embed_url"]),
-    lessons: p4s_read_(ss, "Lessons", ["lesson", "locked"]),
-    quizzes: p4s_read_(ss, "Quizzes", ["lesson", "locked"]),
-    results: p4s_read_(dataSs, "QuizResults", ["student_id", "lesson"], ["date"]),
-    subs: p4s_read_(dataSs, "Submissions", ["student_id", "lesson"], ["date"]),
-    written: p4s_read_(dataSs, "WrittenAnswers", ["lesson", "awarded"], ["uploaded_at"]),
-    ent: p4s_read_(ss, "Entitlements", ["phone", "scope"]),
-    qa: p4s_read_(ss, "QuizAccess", ["phone", "lesson"]),
-    groups: p4s_read_(ss, "Groups", ["group"]),
-    owners: p4s_read_(ss, "GroupOwners", ["group", "owner_id"]),
-    tg: p4s_read_(ss, "TeacherTelegram", ["teacher_id"])
+    payments: p4s_read_("Payments", ["status", "scope"], ["note", "created_at", "decided_at", "phone", "amount"]),
+    videos: p4s_read_("Videos", ["lesson", "embed_url"]),
+    lessons: p4s_read_("Lessons", ["lesson", "locked"]),
+    quizzes: p4s_read_("Quizzes", ["lesson", "locked"]),
+    results: p4s_read_("QuizResults", ["student_id", "lesson"], ["date"]),
+    subs: p4s_read_("Submissions", ["student_id", "lesson"], ["date"]),
+    written: p4s_read_("WrittenAnswers", ["lesson", "awarded"], ["uploaded_at"]),
+    ent: p4s_read_("Entitlements", ["phone", "scope"]),
+    qa: p4s_read_("QuizAccess", ["phone", "lesson"]),
+    groups: p4s_read_("Groups", ["group"]),
+    owners: p4s_read_("GroupOwners", ["group", "owner_id"]),
+    tg: p4s_read_("TeacherTelegram", ["teacher_id"])
   };
   var students = null;
-  try { var sv = _students().getDataRange().getValues(); students = { values: sv, c: _studentCols(sv[0]) }; } catch (e) { students = null; }
+  try { students = _studentRows(); } catch (e) { students = null; }
   var lessonList = null;
   try { if (typeof _allLessonsFromGithub === "function") lessonList = _allLessonsFromGithub().lessons || []; } catch (e3) { lessonList = null; }
 
@@ -166,65 +157,60 @@ function p4s_compute_() {
   subjects.forEach(function (s) { people[s] = {}; active[s] = {}; });
 
   // ---- payments (subject = the payment row's own scope; amount = the system price label only)
-  if (S.payments) {
-    var P = S.payments.col;
-    for (var i = 0; i < S.payments.n; i++) {
-      var subj = p4s_subject_(P.scope[i]), b = acc[subj], st = String(P.status[i]).trim().toLowerCase();
-      var m = _subscriptionNotePrice(P.scope[i], P.note[i]);
-      var amount = m ? m.amount : null, cur = m ? m.currency : "";
-      // A per-lesson payment keeps its price in the Payments "amount" column (Revenue.gs stamps it); same rule as the revenue page.
-      var typed = P.amount ? Number(String(P.amount[i] == null ? "" : P.amount[i]).replace(/[^0-9.]/g, "")) : NaN;
-      if (isFinite(typed) && typed > 0) { amount = typed; cur = "EGP"; }
-      if (st === "approved") {
-        b.payments.approved++;
-        if (amount === null) b.payments.unpriced++;
-        else {
-          p4s_add_(b.revenue.all_time, cur, amount);
-          var ym = (p4s_date_(P.decided_at[i]) || p4s_date_(P.created_at[i])).slice(0, 7);
-          if (ym === thisMonth) p4s_add_(b.revenue.this_month, cur, amount);
-          else if (ym === lastMonth) p4s_add_(b.revenue.last_month, cur, amount);
-        }
-        var pk = p4s_pk_(P.phone[i]); if (pk) people[subj][pk] = true;
-        var iname = p4s_itemName_(P.scope[i]), it = items[subj][iname] || (items[subj][iname] = { count: 0, amount: 0 });
-        it.count++; if (amount !== null) it.amount = Math.round((it.amount + amount) * 100) / 100;
-      } else if (st === "pending") {
-        b.payments.pending++;
-        if (amount !== null) p4s_add_(b.revenue.pending, cur, amount);
-        var pk2 = p4s_pk_(P.phone[i]); if (pk2) people[subj][pk2] = true;
-      } else if (st === "rejected") b.payments.rejected++;
-      else if (st === "free") b.payments.free++;   // access given for free from Telegram: never revenue
-    }
-  }
+  (S.payments || []).forEach(function (p) {
+    var subj = p4s_subject_(p.scope), b = acc[subj], st = String(p.status).trim().toLowerCase();
+    var m = _subscriptionNotePrice(p.scope, p.note);
+    var amount = m ? m.amount : null, cur = m ? m.currency : "";
+    // A per-lesson payment keeps its price in the Payments "amount" column (Revenue.gs stamps it); same rule as the revenue page.
+    var typed = Number(String(p.amount == null ? "" : p.amount).replace(/[^0-9.]/g, ""));
+    if (isFinite(typed) && typed > 0) { amount = typed; cur = "EGP"; }
+    if (st === "approved") {
+      b.payments.approved++;
+      if (amount === null) b.payments.unpriced++;
+      else {
+        p4s_add_(b.revenue.all_time, cur, amount);
+        var ym = (p4s_date_(p.decided_at) || p4s_date_(p.created_at)).slice(0, 7);
+        if (ym === thisMonth) p4s_add_(b.revenue.this_month, cur, amount);
+        else if (ym === lastMonth) p4s_add_(b.revenue.last_month, cur, amount);
+      }
+      var pk = p4s_pk_(p.phone); if (pk) people[subj][pk] = true;
+      var iname = p4s_itemName_(p.scope), it = items[subj][iname] || (items[subj][iname] = { count: 0, amount: 0 });
+      it.count++; if (amount !== null) it.amount = Math.round((it.amount + amount) * 100) / 100;
+    } else if (st === "pending") {
+      b.payments.pending++;
+      if (amount !== null) p4s_add_(b.revenue.pending, cur, amount);
+      var pk2 = p4s_pk_(p.phone); if (pk2) people[subj][pk2] = true;
+    } else if (st === "rejected") b.payments.rejected++;
+    else if (st === "free") b.payments.free++;   // access given for free from Telegram: never revenue
+  });
   // ---- videos, locks
-  if (S.videos) for (var v = 0; v < S.videos.n; v++) if (String(S.videos.col.embed_url[v]).trim() !== "") acc[p4s_subject_(S.videos.col.lesson[v])].videos++;
-  if (S.lessons) for (var l = 0; l < S.lessons.n; l++) if (_isLockedCell(S.lessons.col.locked[l]) && String(S.lessons.col.lesson[l]).trim() !== "") acc[p4s_subject_(S.lessons.col.lesson[l])].lessons.locked++;
-  if (S.quizzes) for (var q = 0; q < S.quizzes.n; q++) if (_isLockedCell(S.quizzes.col.locked[q]) && String(S.quizzes.col.lesson[q]).trim() !== "") acc[p4s_subject_(S.quizzes.col.lesson[q])].quizzes.locked++;
+  (S.videos || []).forEach(function (r) { if (String(r.embed_url).trim() !== "") acc[p4s_subject_(r.lesson)].videos++; });
+  [["lessons", S.lessons], ["quizzes", S.quizzes]].forEach(function (pair) {
+    (pair[1] || []).forEach(function (r) { if (_isLockedCell(r.locked) && String(r.lesson).trim() !== "") acc[p4s_subject_(r.lesson)][pair[0]].locked++; });
+  });
   if (lessonList) lessonList.forEach(function (x) { acc[p4s_subject_(x.lesson)].lessons.total++; });
 
   // ---- quiz results / submissions: activity and linkage
   [["results", true], ["subs", false]].forEach(function (pair) {
-    var src = S[pair[0]]; if (!src) return;
-    for (var r = 0; r < src.n; r++) {
-      var sj = p4s_subject_(src.col.lesson[r]), k = p4s_pk_(src.col.student_id[r]);
+    (S[pair[0]] || []).forEach(function (r) {
+      var sj = p4s_subject_(r.lesson), k = p4s_pk_(r.student_id);
       if (k) people[sj][k] = true;
-      var d = p4s_date_(src.col.date[r]), recent = d !== "" && d >= since30;
+      var d = p4s_date_(r.date), recent = d !== "" && d >= since30;
       if (recent && k) active[sj][k] = true;
       if (recent && pair[1]) acc[sj].quiz_results_30d++;
-    }
+    });
   });
-  if (S.ent) for (var e1 = 0; e1 < S.ent.n; e1++) { var k1 = p4s_pk_(S.ent.col.phone[e1]); if (k1) people[p4s_subject_(S.ent.col.scope[e1])][k1] = true; }
-  if (S.qa) for (var e2 = 0; e2 < S.qa.n; e2++) { var k2 = p4s_pk_(S.qa.col.phone[e2]); if (k2) people[p4s_subject_(S.qa.col.lesson[e2])][k2] = true; }
+  (S.ent || []).forEach(function (r) { var k = p4s_pk_(r.phone); if (k) people[p4s_subject_(r.scope)][k] = true; });
+  (S.qa || []).forEach(function (r) { var k = p4s_pk_(r.phone); if (k) people[p4s_subject_(r.lesson)][k] = true; });
 
   // ---- written answers waiting for a grade
-  if (S.written) {
-    for (var w = 0; w < S.written.n; w++) {
-      if (String(S.written.col.awarded[w]).trim() !== "") continue;
-      var wb = acc[p4s_subject_(S.written.col.lesson[w])];
-      wb.written.awaiting++;
-      var age = p4s_dayDiff_(today, p4s_date_(S.written.col.uploaded_at[w]));
-      if (age !== null && age >= 0 && (wb.written.oldest_days === null || age > wb.written.oldest_days)) wb.written.oldest_days = age;
-    }
-  }
+  (S.written || []).forEach(function (r) {
+    if (String(r.awarded).trim() !== "") return;
+    var wb = acc[p4s_subject_(r.lesson)];
+    wb.written.awaiting++;
+    var age = p4s_dayDiff_(today, p4s_date_(r.uploaded_at));
+    if (age !== null && age >= 0 && (wb.written.oldest_days === null || age > wb.written.oldest_days)) wb.written.oldest_days = age;
+  });
 
   // ---- null out what could not be read
   function nullIf(src, fn) { if (!src) subjects.forEach(function (s) { fn(acc[s]); }); }
@@ -244,41 +230,32 @@ function p4s_compute_() {
   }
 
   // ---- teachers
-  var teachers = [], assistantsOf = {}, ownerRows = 0;
-  var sc = students ? students.c : null;
-  if (students && sc) {
-    var V = students.values;
-    var get = function (i, n) { return sc[n] ? V[i][sc[n] - 1] : ""; };
-    var lc = function (x) { return String(x == null ? "" : x).trim().toLowerCase(); };
-    for (var t = 1; t < V.length; t++) {
-      var role = lc(get(t, "role"));
-      if (role === "assistant" && String(get(t, "assistant_of")).trim() !== "") {
-        var key = p4s_pk_(get(t, "assistant_of")); assistantsOf[key] = (assistantsOf[key] || 0) + 1;
-      }
+  var teachers = [], assistantsOf = {};
+  var lc = function (x) { return String(x == null ? "" : x).trim().toLowerCase(); };
+  (students || []).forEach(function (s) {
+    if (lc(s.role) === "assistant" && lc(s.assistant_of) !== "") {
+      var key = p4s_pk_(s.assistant_of); assistantsOf[key] = (assistantsOf[key] || 0) + 1;
     }
-    for (var t2 = 1; t2 < V.length; t2++) {
-      if (lc(get(t2, "role")) !== "teacher" || (sc.is_admin && _isTruthyFlag(V[t2][sc.is_admin - 1]))) continue;
-      var scope = lc(get(t2, "teacher_scope")).split(",").map(function (x) { return x.trim(); }).filter(function (x) { return P4S_SUBJECTS.indexOf(x) !== -1; });
-      if (!scope.length) continue;
-      teachers.push({ phone: _restoreLeadingZero(String(V[t2][sc.phone - 1])), name: String(get(t2, "display_name")), scope: scope });
-    }
-  }
+    if (lc(s.role) !== "teacher" || _isTruthyFlag(s.is_admin)) return;
+    var scope = lc(s.teacher_scope).split(",").map(function (x) { return x.trim(); }).filter(function (x) { return P4S_SUBJECTS.indexOf(x) !== -1; });
+    if (scope.length) teachers.push({ phone: _restoreLeadingZero(String(s.phone)), name: String(s.display_name), scope: scope });
+  });
   var coverage = {}; teachers.forEach(function (tc) { tc.scope.forEach(function (s) { coverage[s] = (coverage[s] || 0) + 1; }); });
 
   var ownerGroupsByTeacher = {};
-  if (S.owners) for (var g = 0; g < S.owners.n; g++) {
-    var ok = p4s_pk_(S.owners.col.owner_id[g]), gk = String(S.owners.col.group[g]).trim().toLowerCase();
+  (S.owners || []).forEach(function (r) {
+    var ok = p4s_pk_(r.owner_id), gk = String(r.group).trim().toLowerCase();
     if (ok && gk) { (ownerGroupsByTeacher[ok] = ownerGroupsByTeacher[ok] || {})[gk] = true; }
-  }
+  });
   var tgKeys = {};
-  if (S.tg) for (var h = 0; h < S.tg.n; h++) { var tk = p4s_pk_(S.tg.col.teacher_id[h]); if (tk) tgKeys[tk] = true; }
+  (S.tg || []).forEach(function (r) { var tk = p4s_pk_(r.teacher_id); if (tk) tgKeys[tk] = true; });
 
   var tBlocks = teachers.map(function (tc) {
     var merged = null;
     tc.scope.forEach(function (s) { var c = p4s_clone_(acc[s]); merged = merged === null ? c : p4s_merge_(merged, c); });
     var tkey = p4s_pk_(tc.phone), block = { phone: tc.phone, name: tc.name, scope: tc.scope };
     Object.keys(merged).forEach(function (k) { block[k] = merged[k]; });
-    // people-based metrics come from S3's linkage; without it they are null
+    // people-based metrics come from TeacherScope.gs (p4_linked_)
     block.students = null;
     try {
       if (typeof p4_linked_ === "function") {
@@ -318,7 +295,7 @@ function p4s_compute_() {
   subjects.forEach(function (s) { Object.keys(people[s]).forEach(function (k) { allPeople[k] = true; }); Object.keys(active[s]).forEach(function (k) { allActive[k] = true; }); });
   owner.students = (S.results && S.subs && S.ent && S.qa && S.payments) ? { linked: Object.keys(allPeople).length, active_30d: Object.keys(allActive).length } : null;
   var allGroups = {};
-  if (S.groups) { for (var gi = 0; gi < S.groups.n; gi++) { var gg = String(S.groups.col.group[gi]).trim().toLowerCase(); if (gg) allGroups[gg] = true; } owner.groups = Object.keys(allGroups).length; } else owner.groups = null;
+  if (S.groups) { S.groups.forEach(function (r) { var gg = String(r.group).trim().toLowerCase(); if (gg) allGroups[gg] = true; }); owner.groups = Object.keys(allGroups).length; } else owner.groups = null;
   owner.assistants = students ? Object.keys(assistantsOf).reduce(function (n, k) { return n + assistantsOf[k]; }, 0) : null;
   totals.groups = null;
   owner.top_item = S.payments ? p4s_top_(items, subjects) : null;
