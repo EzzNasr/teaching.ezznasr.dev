@@ -59,6 +59,14 @@ def results(t):
         t.see(page, "A plug")
         t.see(page, "A URL")
 
+    with t.step("Most missed lists the wrong answer, not the written one still waiting for a mark"):
+        page = results_page(t)
+        button(page, "Everyone").click()
+        button(page, re.compile("^Most missed")).click()
+        missed = page.locator("#sec-missed")
+        t.wait_until(page, lambda: "Which one is a web address?" in missed.inner_text(), "the missed question is listed")
+        assert "Explain" not in missed.inner_text(), missed.inner_text()
+
     with t.step("submissions, students and the assignment table list what was handed in"):
         page = results_page(t)
         button(page, "Everyone").click()

@@ -7,7 +7,7 @@
 
   Results.parseJsonList = parseJsonList; Results.trail = trail; Results.attemptChapter = attemptChapter;
   Results.lessonTrail = lessonTrail; Results.attemptRow = attemptRow; Results.appendByYear = appendByYear;
-  Results.rowYear = rowYear; Results.newestFirst = newestFirst; Results.parseQuestions = parseQuestions;
+  Results.rowYear = rowYear; Results.newestFirst = newestFirst; Results.parseQuestions = parseQuestions; Results.normQ = normQ;
   Results.maskPhone = maskPhone;
 
   // -- Per-question detail ---------------------------------------------------
