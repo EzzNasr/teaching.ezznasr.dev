@@ -54,6 +54,7 @@ def _no_network(self, address, *a, **k):
 socket.socket.connect = _no_network
 
 PROCESSES = []        # every argv the app tried to start
+STARTED_IN = []       # (argv, folder) of each program it tried to run alongside itself
 GIT = {}              # "rev-parse HEAD" -> (code, stdout): the stand-in git
 
 
@@ -68,6 +69,7 @@ def _fake_run(argv, *a, **k):
 class _NoPopen:
     def __init__(self, argv, *a, **k):
         PROCESSES.append(list(argv))
+        STARTED_IN.append((list(argv), k.get("cwd")))
         raise OSError("blocked by the test")
 
 
@@ -226,7 +228,7 @@ class Desk:
         make_site(self.site)
         self.backend = Backend()
         urllib.request.urlopen = self.backend.urlopen
-        del MESSAGES[:], ANSWERS[:], FILES[:], PROCESSES[:], OPENED[:]
+        del MESSAGES[:], ANSWERS[:], FILES[:], PROCESSES[:], STARTED_IN[:], OPENED[:]
         GIT.clear()
         freeze_ids()
         common.SUBJECTS[:] = ALL_SUBJECTS

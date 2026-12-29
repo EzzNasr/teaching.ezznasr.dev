@@ -466,5 +466,46 @@ def deploy_window():
         check("cancelling runs nothing but git questions", all(os.path.basename(p[0]).startswith("git") for p in qm.PROCESSES), qm.PROCESSES)
 
 
+def deploy_button():
+    """Settings has the Deploy buttons; one press and one confirmation start the deploy script in the chosen folder"""
+    with qm.Desk(tabs=False) as d:
+        other = os.path.join(d.tmp, "chosen-site")
+        qm.make_site(other)
+        qm.put(other, "scripts/deploy_backend.js", "//\n")
+        qm.put(other, "tools/quiz-maker-v2/apps_script/deploy.json",
+               json.dumps({"scriptId": "s", "deploymentId": "dep", "files": [{"repo": "Code.gs", "live": "Code"}]}))
+        os.makedirs(os.path.join(other, "node_modules", "@google", "clasp"))
+        sha = "a" * 40
+        qm.GIT.update({"rev-parse HEAD": (0, sha), "rev-parse --abbrev-ref HEAD": (0, "main"),
+                       "status --porcelain --untracked-files=no": (0, ""), "rev-parse origin/main": (0, sha),
+                       "branch -r --contains " + sha: (0, "  origin/main")})
+        app = d.start_app()
+        app.site_root_var.set(other)          # the site folder the user chose
+        app.show_page("settings")
+        real_which, qm.deploy_flow.shutil.which = qm.deploy_flow.shutil.which, lambda name: "node"
+        try:
+            for button, go, flags in (("Check only (dry run)", "Run the check", []),
+                                      ("Deploy to live…", "Deploy to live", ["--yes"])):
+                check("Settings shows %r" % button, qm.button_shown(app.settings_page, button))
+                for confirm in (False, True):
+                    del qm.STARTED_IN[:]
+                    seen = []
+
+                    def answer(dlg):
+                        seen.extend(str(w.cget("text")) for w in qm.find(dlg, tk.Label))
+                        d.button_in(dlg, go if confirm else "Cancel")
+                    d.press_with_dialog(app.settings_page, button, answer)
+                    check("%s asks first, naming the chosen folder" % button,
+                          any(os.path.join(other, "tools") in t for t in seen), seen)
+                    if not confirm:
+                        check("%s cancelled: nothing is started" % button, qm.STARTED_IN == [], qm.STARTED_IN)
+                    else:
+                        check("%s confirmed: the deploy script, once, in the chosen folder" % button,
+                              qm.STARTED_IN == [(["node", "scripts/deploy_backend.js"] + flags, other)], qm.STARTED_IN)
+        finally:
+            qm.deploy_flow.shutil.which = real_which
+
+
 run([on_generate, quiz_content_refused, offline, odd_answers, video_buttons, video_without_bridge, address_forms,
-     video_parts, attachments, assignment_update, lesson_tags, site_assets, git_and_deploy, deploy_window])
+     video_parts, attachments, assignment_update, lesson_tags, site_assets, git_and_deploy, deploy_window,
+     deploy_button])
