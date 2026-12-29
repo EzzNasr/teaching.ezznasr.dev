@@ -90,7 +90,7 @@ t('the owner\'s own report still works and keeps its shape', own.ok && own.total
 
 // ---------------------------------------------------------------- static
 const code = require('./harness').coreText();
-t('Code.gs routes teacher_revenue_report', code.includes('case "teacher_revenue_report":'));
+t('Code.gs routes teacher_revenue_report', !!require('./harness').routes().teacher_revenue_report);
 t('P4_ACTIONS: teacher only, session only', (row => row && row.rule === 'T' && row.ses && !row.tok)(api.env.ctx.P4_ACTIONS.teacher_revenue_report));
 
 console.log(`\n${passes} passed, ${fails} failed`);

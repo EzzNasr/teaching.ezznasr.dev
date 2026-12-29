@@ -11,7 +11,7 @@ const CODE = require('./harness').coreText().replace(/\r\n/g, '\n');
 let fails = 0;
 const t = (n, ok, d) => { console.log((ok ? 'PASS ' : 'FAIL ') + n + (ok ? '' : '  ' + String(d === undefined ? '' : d).slice(0, 600))); if (!ok) fails++; };
 
-if (!/function p4_gate\(/.test(CODE) || !/var __g = \(typeof p4_gate/.test(CODE)) {
+if (!/function p4_gate\(/.test(CODE) || !/var gate = p4_gate\(payload\);/.test(CODE)) {
   t('Phase 4 is merged and wired into Code.gs (run scripts/p4_wire.py --merge --wire first)', false, 'p4_gate or hook H3 not found in Code.gs');
   process.exit(1);
 }
