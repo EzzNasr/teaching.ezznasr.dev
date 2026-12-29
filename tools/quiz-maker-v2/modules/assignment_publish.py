@@ -149,7 +149,7 @@ class AssignmentPublish:
             return
         with open(index_path, "r", encoding="utf-8") as f:
             content = f.read()
-        if "assignment.html" in content:
+        if re.search(r'href="[^"]*assignment(\.html)?"', content):   # the link itself: a style comment names the file too
             return
         link_block = (
             '      <a class="lesson-link frame" href="/{}/assignment.html">\n'

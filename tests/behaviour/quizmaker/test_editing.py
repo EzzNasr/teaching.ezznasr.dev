@@ -330,6 +330,29 @@ def assignment_settings():
               d.text(lesson + "/index.html").count("/assignment.html") == 1)
 
 
+def assignment_added_later():
+    """a lesson made without an assignment gets its link when the assignment page is made"""
+    with qm.Desk() as d:
+        new_lesson(d, "Chapter 1 Lesson 1", include_assignment=False)
+        lesson = qm.GRADE1 + "/chapter-1-lesson-1"
+        before = d.text(lesson + "/index.html")
+        check("no assignment, no link", 'href="/{}/assignment.html"'.format(lesson) not in before)
+        d.choose(d.assign, subject=G1[0], group=G1[1], lesson="chapter-1-lesson-1")
+        d.press(d.assign, "Refresh")
+        d.paste(d.assign, QUESTIONS)
+        d.fill(d.assign, prompt="Solve these")
+        d.press(d.assign, "Update assignment page")
+        check("the assignment page is made", d.exists(lesson + "/assignment.html"))
+        after, link = d.text(lesson + "/index.html"), 'href="/{}/assignment.html"'.format(lesson)
+        links = after[after.find('<div class="lesson-links">'):after.find('<div class="attachments"')]
+        check("the lesson page links to the new assignment, among its other links", link in links, links)
+        check("nothing else on the page changed",
+              "".join(re.sub(r'<a class="lesson-link frame" href="[^"]*assignment\.html">.*?</a>', "", after, flags=re.S).split())
+              == "".join(before.split()))
+        d.press(d.assign, "Update assignment page")
+        check("updating again does not add a second link", d.text(lesson + "/index.html").count(link) == 1)
+
+
 def with_search_stamping():
     """with the real SEO step: the new lesson is stamped, listed in the sitemap, and can still be reopened"""
     with qm.Desk(bridge=False) as d:
@@ -417,5 +440,5 @@ def subject_list_page():
 
 
 run([grade_list, rename_and_move, overwrite_is_asked, missing_things, question_dialogs_keep_everything,
-     reopen_and_save_again, reopen_without_bridge, older_quiz, drafts, assignment_settings,
+     reopen_and_save_again, reopen_without_bridge, older_quiz, drafts, assignment_settings, assignment_added_later,
      with_search_stamping, delete_and_recover, subject_list_page])
