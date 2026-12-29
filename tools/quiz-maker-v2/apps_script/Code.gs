@@ -17,6 +17,8 @@ function doPost(e) {
   } catch (err) {
     return _json({ ok: false, error: "Invalid JSON body." });
   }
+  // A session is always text. Anything else is refused here, before any function compares it with the saved one.
+  if (payload && payload.session_token != null && typeof payload.session_token !== "string") return _json({ ok: false, error: "Missing session." });
 
   // Read once per request, then remembered until it ends.
   _lessonTagsCache = null;
