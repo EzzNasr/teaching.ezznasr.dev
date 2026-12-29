@@ -131,25 +131,14 @@ function rev_amountOf_(P, r) {
   return m && m.currency === "EGP" ? m.amount : null;
 }
 
-// Called by handleRequestAccess (Code.gs) right after it appends a lesson payment row: writes today's
-// lesson price into that row's amount column. Best effort: a failure never blocks the student's request.
-function rev_stampLessonPrice_(sheet, paymentId) {
+// Called by handleRequestAccess right after it adds a lesson payment: writes today's lesson price into that row's
+// amount column (added on first use). Best effort: a failure never blocks the student's request.
+function rev_stampLessonPrice_(row) {
   try {
     var price = rev_lessonPrice_();
-    if (price === null || !sheet) return false;
-    var amountCol = rev_ensureAmountCol_(sheet);
-    var head = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
-    var idCol = head.indexOf("payment_id") + 1;
-    if (!idCol) return false;
-    var last = sheet.getLastRow();
-    if (last < 2) return false;
-    var ids = sheet.getRange(2, idCol, last - 1, 1).getValues();   // one read; the new row is near the end
-    for (var i = ids.length - 1; i >= 0; i--) {
-      if (String(ids[i][0]).trim() === String(paymentId)) {
-        sheet.getRange(i + 2, amountCol).setValue(price);
-        return true;
-      }
-    }
+    if (price === null) return false;
+    db_("Payments").prepare(["amount"]).update(row, { amount: price });
+    return true;
   } catch (e) { try { Logger.log("rev_stampLessonPrice_: " + (e && e.message)); } catch (e2) { /* ignore */ } }
   return false;
 }

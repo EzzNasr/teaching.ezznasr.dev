@@ -2,7 +2,7 @@
 // purchase request.
 
 // -- Grade subscriptions: chapter/term scopes for programming/baccalaureate ---------
-// See subscription-plan.md. A subscription scope is one of the two grade folders below
+// A subscription scope is one of the two grade folders below
 // plus a "#chN" or "#tN" tag (e.g. ".../grade-1-secondary#ch3"). Coverage is decided at
 // check time by looking up the lesson's tags in the LessonTags tab (below), so retagging
 // a lesson, or adding a new lesson to a chapter, changes coverage for every existing
@@ -94,25 +94,21 @@ function _wholePositiveInt(v, label) {
 // lock state. Reads never create this tab; it is only ever created inside the lock of
 // admin_set_lesson_tags.
 
-var LESSONTAGS_HEADERS = ["lesson", "chapter", "term", "updated_at"];
 var _lessonTagsCache = null;   // reset at the top of every doPost — see doPost
+
+// The lesson of a saved row, in the form the code compares.
+function _rowLesson(row) { return _canonKey(String(row.lesson).trim().toLowerCase()); }
 
 // {lesson -> {chapter, term}} for every tagged lesson. Cached for the lifetime of one
 // request so a loop over entitlement rows (in _accessState) doesn't re-read the sheet
 // once per row.
-function _lessonTagsMap(ss) {
+function _lessonTagsMap() {
   if (_lessonTagsCache) return _lessonTagsCache;
-  var map = {};
-  var sheet = ss.getSheetByName("LessonTags");
-  if (sheet && sheet.getLastRow() >= 2) {
-    var c = _needCols(sheet, "LessonTags", ["lesson", "chapter", "term"]);
-    sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues().forEach(function (r) {
-      var lesson = _canonKey(String(r[c.lesson - 1]).trim().toLowerCase());
-      var chapter = parseInt(r[c.chapter - 1], 10);
-      var term = parseInt(r[c.term - 1], 10);
-      if (lesson && chapter > 0 && term > 0) map[lesson] = { chapter: chapter, term: term };
-    });
-  }
+  var map = {}, table = db_("LessonTags");
+  if (table.count()) table.need(["lesson", "chapter", "term"]).rows().forEach(function (r) {
+    var lesson = _rowLesson(r), chapter = parseInt(r.chapter, 10), term = parseInt(r.term, 10);
+    if (lesson && chapter > 0 && term > 0) map[lesson] = { chapter: chapter, term: term };
+  });
   _lessonTagsCache = map;
   return map;
 }
@@ -137,39 +133,24 @@ function handleAdminSetLessonTags(payload) {
   }
 
   return _withLock(function () {
-    var ss = _ss();
-    var sheet = _sheetByName(ss, "LessonTags", LESSONTAGS_HEADERS);
-    _ensureColumns(sheet, LESSONTAGS_HEADERS);
-    var c = _needCols(sheet, "LessonTags", LESSONTAGS_HEADERS);
-    var last = sheet.getLastRow();
-    var values = last >= 2 ? sheet.getRange(2, 1, last - 1, sheet.getLastColumn()).getValues() : [];
-    var at = -1;
-    for (var i = 0; i < values.length; i++) {
-      if (_canonKey(String(values[i][c.lesson - 1]).trim().toLowerCase()) === lesson) { at = i; break; }
-    }
+    var table = db_("LessonTags").prepare(), rows = table.rows();
+    var saved = rows.filter(function (r) { return _rowLesson(r) === lesson; })[0];
 
-    if (!clearing) {
-      for (var j = 0; j < values.length; j++) {
-        if (j === at) continue;
-        var otherLesson = _canonKey(String(values[j][c.lesson - 1]).trim().toLowerCase());
-        if (_gradeSuffixForLesson(otherLesson) !== suffix) continue;
-        if (parseInt(values[j][c.chapter - 1], 10) !== chapter) continue;
-        var otherTerm = parseInt(values[j][c.term - 1], 10);
-        if (otherTerm !== term) {
-          throw new Error("Chapter " + chapter + " is already tagged term " + otherTerm + " for this grade \u2014 every lesson in a chapter must share the same term.");
-        }
+    if (!clearing) rows.forEach(function (r) {
+      if (r === saved || _gradeSuffixForLesson(_rowLesson(r)) !== suffix || parseInt(r.chapter, 10) !== chapter) return;
+      var otherTerm = parseInt(r.term, 10);
+      if (otherTerm !== term) {
+        throw new Error("Chapter " + chapter + " is already tagged term " + otherTerm + " for this grade \u2014 every lesson in a chapter must share the same term.");
       }
-    }
+    });
 
     var now = _fmt(new Date(), TZ, true);
     if (clearing) {
-      if (at >= 0) sheet.deleteRows(at + 2, 1);
-    } else if (at >= 0) {
-      sheet.getRange(at + 2, c.chapter).setNumberFormat("@").setValue(chapter);
-      sheet.getRange(at + 2, c.term).setNumberFormat("@").setValue(term);
-      sheet.getRange(at + 2, c.updated_at).setNumberFormat("@").setValue(now);
+      if (saved) table.remove(saved._row);
+    } else if (saved) {
+      table.update(saved._row, { chapter: chapter, term: term, updated_at: now });
     } else {
-      _appendByHeader(sheet, { lesson: lesson, chapter: chapter, term: term, updated_at: now });
+      table.add({ lesson: lesson, chapter: chapter, term: term, updated_at: now });
     }
     _lessonTagsCache = null;   // this request's cache is stale now
     return { ok: true, lesson: lesson, chapter: clearing ? "" : chapter, term: clearing ? "" : term };
@@ -179,7 +160,7 @@ function handleAdminSetLessonTags(payload) {
 // Admin (Tkinter "Lesson Tags" tab): every tagged lesson, so the tab can show its current chapter/term.
 function handleAdminListLessonTags(payload) {
   _requireAdminAny(payload);
-  var map = _lessonTagsMap(_ss());
+  var map = _lessonTagsMap();
   return {
     ok: true,
     tags: Object.keys(map).sort().map(function (l) { return { lesson: l, chapter: map[l].chapter, term: map[l].term }; }),
@@ -190,7 +171,7 @@ function handleAdminListLessonTags(payload) {
 // Students use get_subscription_options (what can I buy, and what is my state for each?)
 // and request_subscription (the "I paid" for one chapter/term). The scope string, the
 // label and the price are all built HERE — nothing but the item and the reference comes
-// from the client. Approval is unchanged from chunk 1 (handleAdminDecidePayment).
+// from the client. Approval: handleAdminDecidePayment.
 
 var CHAPTER_PRICE_EGP = 250;
 var TERM_PRICE_EGP = 1000;
@@ -261,36 +242,33 @@ function _payProofLines(row) {
 }
 
 // A built-in card as it is sold now (Packages.gs keeps the edits); without that file, the default.
-function _builtinCard(ss, base, key, price) {
-  return typeof pkg_builtin_ === "function" ? pkg_builtin_(ss, base, key, price) : { name: "", price: price, pay_info: "", state: "on" };
+function _builtinCard(base, key, price) {
+  return typeof pkg_builtin_ === "function" ? pkg_builtin_(base, key, price) : { name: "", price: price, pay_info: "", state: "on" };
 }
 
 // Every science package of this grade with this student's state, keyed by tag ("ch1", "t1", "y1").
 // A package can be bought whether or not its lessons have videos yet (owner, 2026-12-04).
 // "soon" = no payment text is set (Script Property PAY_INSTRUCTIONS_SCIENCE), so there is nowhere to pay.
-function _sciencePackages(ss, base, phone) {
-  var held = phone ? _heldSubscriptionScopes(ss, phone) : {};
-  var pending = phone ? _pendingSubscriptionScopes(ss, phone) : {};
+function _sciencePackages(base, phone) {
+  var held = phone ? _heldSubscriptionScopes(phone) : {};
+  var pending = phone ? _pendingSubscriptionScopes(phone) : {};
   var payText = _payInfoProp("PAY_INSTRUCTIONS_SCIENCE");
   var tags = {}, chapters = {};
-  var sheet = ss.getSheetByName("Videos");
-  if (sheet && sheet.getLastRow() >= 2) {
-    _sheetValuesAsObjects(sheet).forEach(function (r) {
-      var lesson = _canonKey(String(r.lesson || "").trim().toLowerCase());
-      if (lesson.indexOf(base + "/") !== 0 || String(r.slot).trim().toLowerCase() !== "lesson" || !String(r.embed_url || "").trim()) return;
-      tags[lesson] = _scienceTags(base, lesson);
-      if (tags[lesson].chapter) chapters[tags[lesson].chapter] = true;
-    });
-  }
+  db_("Videos").objects().forEach(function (r) {
+    var lesson = _canonKey(String(r.lesson || "").trim().toLowerCase());
+    if (lesson.indexOf(base + "/") !== 0 || String(r.slot).trim().toLowerCase() !== "lesson" || !String(r.embed_url || "").trim()) return;
+    tags[lesson] = _scienceTags(base, lesson);
+    if (tags[lesson].chapter) chapters[tags[lesson].chapter] = true;
+  });
   Object.keys(SCIENCE_PACKAGES[base].half).forEach(function (n) { chapters[n] = true; });
   var out = {};
   var add = function (kind, n) {
     var tag = kind + n, scope = base + "#" + tag;
-    var inside = Object.keys(tags).filter(function (l) { return _scopeCovers(scope, l, ss); });
+    var inside = Object.keys(tags).filter(function (l) { return _scopeCovers(scope, l); });
     // A chapter counts as covered by the half-year revision only while it has no newer lesson.
     var covered = kind !== "y" && (held[base + "#y1"] || (kind === "ch" && held[base + "#t1"] &&
       SCIENCE_PACKAGES[base].half[n] && inside.every(function (l) { return tags[l].term === 1; })));
-    var sold = _builtinCard(ss, base, tag, SCIENCE_PRICE_EGP[kind]);
+    var sold = _builtinCard(base, tag, SCIENCE_PRICE_EGP[kind]);
     out[tag] = { kind: kind, n: n, lessons: inside.length, price: sold.price, name: sold.name, pay_info: sold.pay_info,
                  on: sold.state === "on",
                  state: held[scope] ? "owned" : covered ? "covered" : pending[scope] ? "pending" :
@@ -303,8 +281,8 @@ function _sciencePackages(ss, base, phone) {
 }
 
 // Chapters that have at least one tagged lesson under this grade: [{chapter, term, lessons}], by chapter.
-function _gradeChapters(ss, base) {
-  var tags = _lessonTagsMap(ss), by = {};
+function _gradeChapters(base) {
+  var tags = _lessonTagsMap(), by = {};
   for (var lesson in tags) {
     if (lesson.indexOf(base + "/") !== 0) continue;
     var tg = tags[lesson];
@@ -324,22 +302,18 @@ function _subscriberPhone(payload, state) {
 
 // {scope: true} for every "#" scope this phone holds RIGHT NOW: not expired, and (if it came
 // from a payment) that payment still approved — the same rules _accessState applies.
-function _heldSubscriptionScopes(ss, phone) {
-  var held = {};
-  var sheet = ss.getSheetByName("Entitlements");
-  if (!sheet || sheet.getLastRow() < 2) return held;
-  var c = _needCols(sheet, "Entitlements", ["phone", "scope", "expires_at"]);
-  var srcCol = _headerIndex(sheet)["source"] || 0;
-  var tz = sheet.getParent().getSpreadsheetTimeZone() || TZ;
-  var today = _todayCairo(), statuses = null;
-  sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues().forEach(function (r) {
-    var scope = _canonKey(String(r[c.scope - 1]).trim().toLowerCase());
-    if (scope.indexOf("#") === -1 || !_phonesMatch(r[c.phone - 1], phone)) return;
-    var ymd = _ymdOf(r[c.expires_at - 1], tz);
+function _heldSubscriptionScopes(phone) {
+  var held = {}, table = db_("Entitlements");
+  if (!table.count()) return held;
+  var tz = table.timeZone(), today = _todayCairo(), statuses = null;
+  table.need(["phone", "scope", "expires_at"]).rows().forEach(function (r) {
+    var scope = _rowScope(r);
+    if (scope.indexOf("#") === -1 || !_phonesMatch(r.phone, phone)) return;
+    var ymd = _ymdOf(r.expires_at, tz);
     if (ymd === null || (ymd !== "" && today > ymd)) return;
-    var pid = srcCol ? _sourcePayment(r[srcCol - 1]) : "";
+    var pid = _sourcePayment(r.source);
     if (pid) {
-      if (statuses === null) statuses = _paymentStatuses(ss);
+      if (statuses === null) statuses = _paymentStatuses();
       if (statuses.hasOwnProperty(pid) && statuses[pid] !== "approved") return;
     }
     held[scope] = true;
@@ -348,21 +322,18 @@ function _heldSubscriptionScopes(ss, phone) {
 }
 
 // {scope: payment_id} for this phone's PENDING "#" requests (the newest wins per scope).
-function _pendingSubscriptionScopes(ss, phone) {
-  var out = {};
-  var sheet = ss.getSheetByName("Payments");
-  if (!sheet || sheet.getLastRow() < 2) return out;
-  var c = _needCols(sheet, "Payments", ["payment_id", "phone", "scope", "status"]);
-  sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues().forEach(function (r) {
-    var scope = _canonKey(String(r[c.scope - 1]).trim().toLowerCase());
-    if (scope.indexOf("#") === -1 || String(r[c.status - 1]).trim().toLowerCase() !== "pending") return;
-    if (_phonesMatch(r[c.phone - 1], phone)) out[scope] = String(r[c.payment_id - 1]);
+function _pendingSubscriptionScopes(phone) {
+  var out = {}, payments = db_("Payments");
+  if (!payments.count()) return out;
+  payments.need(["payment_id", "phone", "scope", "status"]).rows().forEach(function (r) {
+    var scope = _rowScope(r);
+    if (scope.indexOf("#") !== -1 && _rowStatus(r) === "pending" && _phonesMatch(r.phone, phone)) out[scope] = String(r.payment_id);
   });
   return out;
 }
 
 // The packages the owner made for this grade page (Packages.gs), or none.
-function _packageCards(ss, base, phone) { return typeof pkg_cards_ === "function" ? pkg_cards_(ss, base, phone) : []; }
+function _packageCards(base, phone) { return typeof pkg_cards_ === "function" ? pkg_cards_(base, phone) : []; }
 
 // Signed-in read: a missing/stale session just means "not signed in" (no error), and then the
 // reply carries no chapters, term or prices at all. Never creates a tab.
@@ -371,7 +342,6 @@ function _packageCards(ss, base, phone) { return typeof pkg_cards_ === "function
 // !!phone, so a signed-in admin got signed_in:false and the page asked them to sign in.
 function handleGetSubscriptionOptions(payload) {
   var base = _gradeFolder(payload.grade), suffix = GRADE_SCOPE_FOLDERS[base];
-  var ss = _ss();
   var session = _sessionState(payload);
   // Not signed in (or a stale session): no cards, no prices — the page shows the sign-in prompt.
   if (session !== "student" && session !== "admin") {
@@ -379,7 +349,7 @@ function handleGetSubscriptionOptions(payload) {
   }
   var phone = _subscriberPhone(payload, session);
   if (SCIENCE_PACKAGES.hasOwnProperty(base)) {
-    var packs = _sciencePackages(ss, base, phone);
+    var packs = _sciencePackages(base, phone);
     var card = function (k) {         // null = hidden or removed on the packages page
       var p = packs[k];
       return p.on ? { lessons: p.lessons, price: p.price, state: p.state, name: p.name, pay_info: p.pay_info } : null;
@@ -388,13 +358,13 @@ function handleGetSubscriptionOptions(payload) {
              pay_info: _payInfoProp("PAY_INSTRUCTIONS_SCIENCE"),
              chapters: Object.keys(packs).filter(function (k) { return packs[k].kind === "ch" && packs[k].on; })
                .map(function (k) { var c = card(k); c.chapter = packs[k].n; return c; }),
-             half: card("t1"), year: card("y1"), packages: _packageCards(ss, base, phone) };
+             half: card("t1"), year: card("y1"), packages: _packageCards(base, phone) };
   }
-  var held = phone ? _heldSubscriptionScopes(ss, phone) : {};
-  var pending = phone ? _pendingSubscriptionScopes(ss, phone) : {};
+  var held = phone ? _heldSubscriptionScopes(phone) : {};
+  var pending = phone ? _pendingSubscriptionScopes(phone) : {};
   var current = _gradeCurrentTerm(suffix);
 
-  var chapters = _gradeChapters(ss, base);
+  var chapters = _gradeChapters(base);
   var termLessons = 0;
   var list = chapters.map(function (ch) {
     var state = "available";
@@ -402,11 +372,11 @@ function handleGetSubscriptionOptions(payload) {
     else if (held[base + "#t" + ch.term]) state = "covered_by_term";
     else if (pending[base + "#ch" + ch.chapter]) state = "pending";
     if (ch.term === current) termLessons += ch.lessons;
-    var sold = _builtinCard(ss, base, "ch" + ch.chapter, CHAPTER_PRICE_EGP);
+    var sold = _builtinCard(base, "ch" + ch.chapter, CHAPTER_PRICE_EGP);
     return sold.state !== "on" ? null
       : { chapter: ch.chapter, term: ch.term, lessons: ch.lessons, price: sold.price, state: state, name: sold.name, pay_info: sold.pay_info };
   }).filter(Boolean);
-  var term = null, termCard = _builtinCard(ss, base, "t" + current, TERM_PRICE_EGP);
+  var term = null, termCard = _builtinCard(base, "t" + current, TERM_PRICE_EGP);
   if (termLessons > 0 && termCard.state === "on") {
     var tState = held[base + "#t" + current] ? "owned" : (pending[base + "#t" + current] ? "pending" : "available");
     term = { term: current, lessons: termLessons, price: termCard.price, state: tState, name: termCard.name, pay_info: termCard.pay_info };
@@ -417,7 +387,7 @@ function handleGetSubscriptionOptions(payload) {
            pay_info_chapter: _payInfoProp("PAY_INSTRUCTIONS_CHAPTER"),
            pay_info_term: _payInfoProp("PAY_INSTRUCTIONS_TERM"),
            current_term: current, prices: { chapter: CHAPTER_PRICE_EGP, term: TERM_PRICE_EGP },
-           chapters: list, term: term, packages: _packageCards(ss, base, phone) };
+           chapters: list, term: term, packages: _packageCards(base, phone) };
 }
 
 // The student's "I paid" for ONE chapter, term or package. Adds a PENDING row only.
@@ -441,12 +411,11 @@ function handleRequestSubscription(payload) {
   var scope = base + "#" + kind + n;
 
   var res = _withLock(function () {
-    var ss = _ss();
-    var chapters = science ? [] : _gradeChapters(ss, base);
-    var held = science ? {} : _heldSubscriptionScopes(ss, phone);
+    var chapters = science ? [] : _gradeChapters(base);
+    var held = science ? {} : _heldSubscriptionScopes(phone);
     var price = science ? SCIENCE_PRICE_EGP[kind] : kind === "ch" ? CHAPTER_PRICE_EGP : TERM_PRICE_EGP;
     if (kind !== "p") {
-      var sold = _builtinCard(ss, base, kind + n, price);
+      var sold = _builtinCard(base, kind + n, price);
       if (sold.state !== "on") throw new Error("الاشتراك ده اتقفل. حدّث الصفحة، ولو حوّلت بالفعل كلّم المعلم.");
       // `seen_price` (the price on the student's card) is only compared, never used.
       var seen = payload.seen_price;
@@ -457,9 +426,9 @@ function handleRequestSubscription(payload) {
     }
     if (kind === "p") {
       if (typeof pkg_forSale_ !== "function") throw new Error("That package isn't available yet.");
-      price = pkg_forSale_(ss, base, n, phone, payload.seen_price).price;
+      price = pkg_forSale_(base, n, phone, payload.seen_price).price;
     } else if (science) {
-      var pack = _sciencePackages(ss, base, phone)[kind + n];
+      var pack = _sciencePackages(base, phone)[kind + n];
       if (!pack || pack.state === "soon") throw new Error("That package isn't available yet.");
       if (pack.state === "owned" || pack.state === "covered") throw new Error("Your subscription already covers this.");
     } else if (kind === "ch") {
@@ -474,27 +443,20 @@ function handleRequestSubscription(payload) {
       if (held[scope]) throw new Error("You already own this term.");
     }
 
-    var sheet = _sheetByName(ss, "Payments", PAYMENT_HEADERS);
-    _ensureColumns(sheet, PAYMENT_HEADERS);
+    var payments = db_("Payments").prepare(PAY_REQUEST_COLUMNS);
     if (typeof pi_requireTxn_ === "function") pi_requireTxn_(payload);   // PaymentIntake.gs: transaction ID required
-    if (typeof pi_ensurePayCols_ === "function") pi_ensurePayCols_(sheet);   // PaymentIntake.gs: pay_txn_id column
-    var pendingSubs = 0, dup = null;
-    if (sheet.getLastRow() >= 2) {
-      var c = _needCols(sheet, "Payments", PAYMENT_HEADERS);
-      sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues().forEach(function (r) {
-        var rs = _canonKey(String(r[c.scope - 1]).trim().toLowerCase());
-        if (rs.indexOf("#") === -1 || String(r[c.status - 1]).trim().toLowerCase() !== "pending" || !_phonesMatch(r[c.phone - 1], phone)) return;
-        pendingSubs++;
-        if (!dup && rs === scope) dup = String(r[c.payment_id - 1]);
-      });
-    }
+    var waiting = payments.rows().filter(function (r) {
+      return _rowScope(r).indexOf("#") !== -1 && _rowStatus(r) === "pending" && _phonesMatch(r.phone, phone);
+    });
+    var pendingSubs = waiting.length, same = waiting.filter(function (r) { return _rowScope(r) === scope; })[0];
+    var dup = same ? String(same.payment_id) : null;
     if (dup) return { ok: true, status: "pending", duplicate: true, payment_id: dup };   // double-tap / resend
     if (pendingSubs >= MAX_PENDING_SUBSCRIPTIONS) {
       throw new Error("You already have " + pendingSubs + " subscription requests waiting for approval — please wait until they are reviewed.");
     }
     var id = "p" + Utilities.getUuid().replace(/-/g, "").slice(0, 8);
     var note = _subscriptionNote(scope, price);
-    _appendByHeader(sheet, {
+    payments.add({
       payment_id: id, phone: phone, name: String(found.display_name == null ? "" : found.display_name),
       scope: scope, reference: reference, note: note, status: "pending",
       created_at: _fmt(new Date(), TZ, true), decided_at: "",

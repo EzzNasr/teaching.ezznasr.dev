@@ -7,10 +7,8 @@ function handleAdminListPayments(payload) {
   if (["pending", "approved", "rejected", "all"].indexOf(want) === -1) {
     throw new Error('status must be "pending", "approved", "rejected" or "all".');
   }
-  var sheet = _ss().getSheetByName("Payments");
-  var rows = sheet && sheet.getLastRow() >= 2 ? _sheetValuesAsObjects(sheet) : [];
   var wallets = typeof pi_walletByPayment_ === "function" ? pi_walletByPayment_() : {};   // PaymentIntake.gs: SMS wallet per payment
-  var list = rows.map(function (r) {
+  var list = db_("Payments").objects().map(function (r) {
     return { payment_id: String(r.payment_id || ""), phone: String(r.phone || ""), name: String(r.name || ""),
              scope: String(r.scope || ""), reference: String(r.reference || ""), note: String(r.note || ""),
              status: String(r.status || "").trim().toLowerCase(), created_at: String(r.created_at || ""),
@@ -35,21 +33,17 @@ function handleAdminDecidePayment(payload) {
   var days = decision !== "reject" && !explicit && payload.never !== true ? _accessDays(payload) : 0;
 
   var res = _withLock(function () {
-    var ss = _ss();
-    var sheet = ss.getSheetByName("Payments");
-    if (!sheet || sheet.getLastRow() < 2) throw new Error("No such payment.");
-    var c = _needCols(sheet, "Payments", PAYMENT_HEADERS);
-    var values = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
-    var at = -1;
-    for (var i = 0; i < values.length; i++) if (String(values[i][c.payment_id - 1]).trim() === id) { at = i; break; }
-    if (at < 0) throw new Error("No such payment.");
-    var row = at + 2, r = values[at];
-    var status = String(r[c.status - 1]).trim().toLowerCase();
+    var payments = db_("Payments");
+    if (!payments.count()) throw new Error("No such payment.");
+    var row = payments.need(["payment_id", "phone", "name", "scope", "reference", "note", "status", "created_at", "decided_at"]).rows()
+      .filter(function (r) { return String(r.payment_id).trim() === id; })[0];
+    if (!row) throw new Error("No such payment.");
+    var status = _rowStatus(row), phone = _canonicalPhone(row.phone) || String(row.phone);
     if (status !== "pending") throw new Error("This request was already " + status + ".");
 
-    var out = { ok: true, payment_id: id, phone: String(r[c.phone - 1]), name: String(r[c.name - 1]) };
+    var out = { ok: true, payment_id: id, phone: String(row.phone), name: String(row.name) };
     if (decision !== "reject") {
-      var scope = scopeOverride || _normalizeScope(r[c.scope - 1]);
+      var scope = scopeOverride || _normalizeScope(row.scope);
       var g;
       var subSuffix = _subscriptionGradeSuffix(scope);
       if (subSuffix) {
@@ -59,15 +53,14 @@ function handleAdminDecidePayment(payload) {
         if (_todayCairo() > yearEnd) {
           throw new Error("This grade's year has already ended (" + yearEnd + ") \u2014 update YEAR_END_" + subSuffix + " first.");
         }
-        g = _grantRaw(ss, _canonicalPhone(r[c.phone - 1]) || String(r[c.phone - 1]), scope, yearEnd, 0, "payment:" + id);
+        g = _grantRaw(null, phone, scope, yearEnd, 0, "payment:" + id);
       } else {
-        g = _grantRaw(ss, _canonicalPhone(r[c.phone - 1]) || String(r[c.phone - 1]), scope, explicit, days, "payment:" + id);
+        g = _grantRaw(null, phone, scope, explicit, days, "payment:" + id);
       }
       out.scope = g.scope; out.expires_at = g.expires_at; out.extended = g.extended;
     }
     out.status = decision === "approve" ? "approved" : decision === "free" ? "free" : "rejected";
-    sheet.getRange(row, c.status).setNumberFormat("@").setValue(out.status);
-    sheet.getRange(row, c.decided_at).setNumberFormat("@").setValue(_fmt(new Date(), TZ, true));
+    payments.update(row._row, { status: out.status, decided_at: _fmt(new Date(), TZ, true) });
     return out;
   });
   if (typeof pi_onDecided_ === "function") pi_onDecided_(res, payload.txn_hint);   // PaymentIntake.gs: use up its SMS
