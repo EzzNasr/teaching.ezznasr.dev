@@ -9,30 +9,29 @@
 //   3. lock: check again, write row   -> a few sheet calls, then released
 // If step 3 finds the attempt was saved in the meantime, or fails (lock busy),
 // the Drive files just made are trashed so retries never leave stray copies.
-// Step 1 and the sheet handle are read-only: a missing tab or column is only
-// ever created inside the lock (two requests adding the same header column at
+// Step 1 only reads: a missing tab or column is only ever created inside the lock (two requests adding the same header column at
 // once is what produced the repeated-column sheets repairLayout() fixes).
 
-// The tab if it already exists — never creates or edits anything.
-function _peekSheet(name) {
-  try { return _dataSs().getSheetByName(name); } catch (e) { return null; }
+// The table, or null when its spreadsheet can't be opened just now (the steps under the lock then try again).
+function _peekTable(name) {
+  try { return db_(name); } catch (e) { return null; }
 }
 
-function _seenBeforeLock(peeked, keys) {
-  try { return !!peeked && _anySeen(_existingKeys(peeked), keys); } catch (e) { return false; }
+// Is one of these keys already saved? Reads only the dedupe_key column.
+function _alreadySaved(table, keys) {
+  return table.rows({ columns: ["dedupe_key"] }).some(function (r) { return r.dedupe_key && keys.indexOf(String(r.dedupe_key)) !== -1; });
 }
 
-// Inside the lock: reuse the tab handle found earlier when it already has the
-// columns we write (saves re-opening the whole spreadsheet while everyone waits);
-// otherwise take the full path, which creates/repairs the tab.
-function _writableSheet(peeked, cols, fullFn) {
-  if (peeked) {
-    try {
-      var idx = _headerIndex(peeked);
-      if (cols.every(function (c) { return idx[c]; })) return peeked;
-    } catch (e) { /* empty tab etc. — use the full path */ }
-  }
-  return fullFn();
+function _seenBeforeLock(table, keys) {
+  try { return !!table && _alreadySaved(table, keys); } catch (e) { return false; }
+}
+
+// Inside the lock: adds the row unless the same attempt was saved in the meantime. Returns false when it was.
+function _addOnce(table, keys, rec) {
+  if (!table.exists()) table.prepare();      // no tab a moment ago: another request may have made it since
+  if (_alreadySaved(table, keys)) return false;
+  table.add(rec);
+  return true;
 }
 
 function _trashQuietly(files) {
@@ -51,10 +50,10 @@ function handleUploadSubmission(payload) {
   if (payload.session_token || _props().getProperty("P4_LEGACY_UPLOADS") === "0") _requireStudentSession(payload);
 
   var keys = _submissionKeys(payload);
-  var peeked = _peekSheet("Submissions");
+  var table = _peekTable("Submissions");
   // Checked BEFORE any Drive file is created, so a re-sent copy leaves
   // no orphan files behind either.
-  if (_seenBeforeLock(peeked, keys)) return { ok: true, duplicate: true };
+  if (_seenBeforeLock(table, keys)) return { ok: true, duplicate: true };
 
   var made = [];   // Drive files created by THIS request (trashed again if the row isn't written)
   try {
@@ -126,9 +125,7 @@ function handleUploadSubmission(payload) {
     var cellText = truncated ? fullText.slice(0, TEXT_CELL_LIMIT) : fullText;
 
     var result = _withLock(function () {
-      var sheet = _writableSheet(peeked, ["score", "total", "answers_json", "dedupe_key", "lesson_path"], _submissionsSheet);
-      if (_anySeen(_existingKeys(sheet), keys)) return { ok: true, duplicate: true };
-      _appendByHeader(sheet, {
+      var saved = _addOnce(table || db_("Submissions"), keys, {
         student_id: meta.student_id, name: meta.name, subject: meta.subject, lesson: meta.lesson,
         submission_type: meta.submission_type, text: cellText, text_truncated: truncated,
         url: meta.url, note: meta.note, file_id: meta.file_id, file_name: meta.file_name,
@@ -136,7 +133,7 @@ function handleUploadSubmission(payload) {
         answers_json: JSON.stringify(meta.answers || []), dedupe_key: keys[0],
         lesson_path: _rowLessonPath_(payload),
       });
-      return { ok: true, file_id: fileId };
+      return saved ? { ok: true, file_id: fileId } : { ok: true, duplicate: true };
     }, UPLOAD_LOCK_WAIT_MS);
 
     if (result.duplicate) _trashQuietly(made);   // saved by a parallel request while we worked
@@ -175,8 +172,8 @@ function handleUploadQuizResult(payload) {
   if (_quizLockedForStudent(_lessonPath(gateLesson), payload.student_id)) throw new Error("This quiz is locked.");
 
   var keys = _quizKeys(payload);
-  var peeked = _peekSheet("QuizResults");
-  if (_seenBeforeLock(peeked, keys)) return { ok: true, duplicate: true };
+  var table = _peekTable("QuizResults");
+  if (_seenBeforeLock(table, keys)) return { ok: true, duplicate: true };
 
   var made = [];
   try {
@@ -218,16 +215,14 @@ function handleUploadQuizResult(payload) {
     // Mirror into the QuizResults sheet — this is what the dashboards
     // query; the Drive JSON above stays as the durable per-attempt record.
     var result = _withLock(function () {
-      var sheet = _writableSheet(peeked, ["dedupe_key", "lesson_path"], _quizResultsSheet);
-      if (_anySeen(_existingKeys(sheet), keys)) return { ok: true, duplicate: true };
-      _appendByHeader(sheet, {
+      var saved = _addOnce(table || db_("QuizResults"), keys, {
         student_id: record.student_id, name: record.name, subject: record.subject, lesson: record.lesson,
         quiz_title: record.quiz_title, date: record.date, start_time: record.start_time, end_time: record.end_time,
         score: record.score, total: record.total,
         questions_json: JSON.stringify(record.questions || record.wrong_questions || []),
         dedupe_key: keys[0], lesson_path: _rowLessonPath_(payload),
       });
-      return { ok: true };
+      return saved ? { ok: true } : { ok: true, duplicate: true };
     }, UPLOAD_LOCK_WAIT_MS);
 
     if (result.duplicate) _trashQuietly(made);
