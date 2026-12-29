@@ -6,7 +6,7 @@ grading and follow-up, even when a student of his signed up as something else; t
 No page errors and no sideways scroll.   --shots DIR saves a picture of each page."""
 import json, os, sys, threading
 from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from site_server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))

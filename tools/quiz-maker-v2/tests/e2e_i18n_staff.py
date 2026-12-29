@@ -18,7 +18,7 @@ staff.html has no ?mock=1 mode: its auth.js / staff-guard.js are replaced by sma
 """
 import os, sys, threading
 from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from site_server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__))

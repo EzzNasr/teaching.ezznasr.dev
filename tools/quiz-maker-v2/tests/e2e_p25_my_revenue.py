@@ -7,7 +7,7 @@ purchases (Excel-safe: BOM, no formulas). Names and titles are shown as text, ne
 action is ever called. 390 px and 1280 px, light and dark, Arabic and English, no sideways scroll."""
 import os, sys, threading
 from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from site_server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
