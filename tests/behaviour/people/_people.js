@@ -77,4 +77,22 @@ const getsInFirst = (be, other) => {
   return seen;
 };
 
-module.exports = { protect, loseTab, renameColumn, getsInFirst, S1, S2, SCI3, SCI1, MATH3, row, studentRow, paymentRow, holds, refusesAndSavesNothing, lockedVideos, canWatch, watchable, tag, proof, payLesson, paySub, decide, approve, cast, notTheOwner, TELEGRAM };
+/** The same, for the request's `turn`-th wait: `other` gets in between two of its steps. */
+const getsInAtTurn = (be, turn, other) => {
+  const seen = { answer: 'the request never got that far' }, plain = { value: false, writable: true, configurable: true, enumerable: true };
+  let n = 0;
+  Object.defineProperty(be.world.lock, 'busy', { configurable: true, enumerable: true, get: () => { if (++n === turn) { Object.defineProperty(be.world.lock, 'busy', plain); seen.answer = other(); } return false; } });
+  return seen;
+};
+/** Google saves the next change to this tab, and then answers with an error all the same. */
+const savesThenFails = (be, tab) => {
+  const s = sheetOf(be, tab), open = s.getRange;
+  s.getRange = (...a) => {
+    const range = open.apply(s, a);
+    ['setValue', 'setValues'].forEach(write => { const real = range[write]; range[write] = (...v) => { real.apply(range, v); delete s.getRange; throw new Error('Service Spreadsheets timed out.'); }; });
+    return range;
+  };
+  return () => { delete s.getRange; };
+};
+
+module.exports = { protect, loseTab, renameColumn, getsInFirst, getsInAtTurn, savesThenFails, S1, S2, SCI3, SCI1, MATH3, row, studentRow, paymentRow, holds, refusesAndSavesNothing, lockedVideos, canWatch, watchable, tag, proof, payLesson, paySub, decide, approve, cast, notTheOwner, TELEGRAM };

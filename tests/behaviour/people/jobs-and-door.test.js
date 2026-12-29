@@ -45,6 +45,10 @@ describe('setting up and looking after the sheets', () => {
     ['phone', 'password_hash', 'display_name'].forEach(col => { const be = start(), sara = be.student('Sara'); renameColumn(be, 'Students', col, 'something else'); standsStill(be, sara, 'no column ' + col); renameColumn(be, 'Students', 'something else', col); has(be.signIn(sara).login, { ok: true, student_name: 'Sara' }, col); });
   });
 
+  it('when a column of the list of students is renamed by hand, the Quiz Maker list of staff shows an error, not blank rows', () => {
+    ['phone', 'password_hash', 'display_name'].forEach(col => { const be = start(); be.teacher('Adam', 'science'); renameColumn(be, 'Students', col, 'something else'); refused(be.send('p3_admin_list_staff', {}, be.app), /column/, col); });
+  });
+
   it('two accounts that are the same number are found', () => {
     const be = start(); be.student('Sara', { phone: '01000000002' }); eq(JSON.stringify(be.runJob('findPhoneCollisions') || []).includes('1000000002'), false);
     be.seed('Students', be.columns('Students'), [{ phone: '+201000000002', display_name: 'Sara again' }]); be.world.logs.length = 0; const r = be.runJob('findPhoneCollisions'); ok((JSON.stringify(r) + JSON.stringify(be.world.logs)).includes('1000000002'));

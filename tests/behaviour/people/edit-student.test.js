@@ -1,7 +1,7 @@
 // A teacher corrects a student's name or phones, and a changed phone moves everything the student has.
 'use strict';
 const { start, describe, it, eq, ok, has, refused, finish } = require('../_backend');
-const { S1, SCI1, studentRow, row, holds, refusesAndSavesNothing, cast, lockedVideos, canWatch, protect, TELEGRAM } = require('./_people');
+const { S1, SCI1, studentRow, row, holds, refusesAndSavesNothing, cast, lockedVideos, canWatch, protect, savesThenFails, TELEGRAM } = require('./_people');
 const L1 = SCI1 + '/chapter-1-lesson-1';
 const edit = (be, who, student, changes) => be.send('p4_teacher_update_student', { student, changes }, who);
 /** Adam's student Sara (she has access to one of his lessons). */
@@ -110,6 +110,16 @@ describe('changing the phone number', () => {
     be.seed('Attendance', ['lesson', 'telephone'], [{ lesson: L1, telephone: sara.phone }]); full(be, c, sara); edit(be, adam, sara.phone, { name: 'Sara M' });
     refusesAndSavesNothing(be, 'p4_teacher_update_student', { student: sara.phone, changes: { phone: '01200000001' } }, adam);
     has(be.signIn(sara).login, { ok: true });
+  });
+
+  it('is all or nothing: when Google saves a tab and still reports an error, that tab goes back too', () => {
+    const { be, c, sara, adam } = world({ P4_TEACHER_PHONE_EDIT: '1' }); full(be, c, sara); edit(be, adam, sara.phone, { name: 'Sara M' });
+    const before = phones(be);
+    Object.keys(TABS).forEach(tab => {
+      const lift = savesThenFails(be, tab); refused(edit(be, adam, sara.phone, { phone: '01200000001', name: 'New name' }), null, tab); lift();
+      eq(phones(be), before, tab + ' failed');
+    });
+    eq(studentRow(be, sara.phone).display_name, 'Sara M'); has(be.signIn(sara).login, { ok: true });
   });
 
   it('is all or nothing: when Google refuses to write one of the tabs half-way, everything goes back', () => {
