@@ -103,6 +103,8 @@ function handleUploadSubmission(payload) {
       score: typeof payload.score === "number" ? payload.score : null,
       total: typeof payload.total === "number" ? payload.total : null,
       answers: Array.isArray(payload.answers) ? payload.answers : null,
+      // How restoreAllFromDrive() knows this attempt again.
+      dedupe_keys: keys, lesson_path: _rowLessonPath_(payload),
     };
     // Written (handwritten) answers are teacher-graded and join score/total only once graded. A page cached
     // from before that rule still counts them as zero marks, so score/total is recomputed here from the
@@ -207,6 +209,7 @@ function handleUploadQuizResult(payload) {
       // Kept for backward compatibility with pre-v2 quiz.js during rollout;
       // not populated going forward once every page is on the new engine.
       wrong_questions: Array.isArray(payload.wrong_questions) ? payload.wrong_questions : [],
+      dedupe_keys: keys, lesson_path: _rowLessonPath_(payload),   // how restoreAllFromDrive() knows this attempt again
     };
 
     var blob = Utilities.newBlob(JSON.stringify(record, null, 2), "application/json", stem + "--quiz-result.json");

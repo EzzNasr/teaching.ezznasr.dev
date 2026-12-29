@@ -2261,7 +2261,7 @@
   "_restoreFromDrive": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Maintenance.gs",
-   "hash": "ca07ced724007ca1"
+   "hash": "0218fde8e4f36f7f"
   },
   "_restoreLeadingZero": {
    "kind": "function",
@@ -4726,12 +4726,12 @@
   "handleUploadQuizResult": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Uploads.gs",
-   "hash": "f6b5009a8e7e12ed"
+   "hash": "dbccc9e6c4cd1c84"
   },
   "handleUploadSubmission": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Uploads.gs",
-   "hash": "bfb20d852de45139"
+   "hash": "0a986c6e60bff34f"
   },
   "installWeeklyBackupTrigger": {
    "kind": "function",
