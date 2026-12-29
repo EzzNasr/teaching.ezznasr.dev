@@ -193,9 +193,8 @@ function fu2_tu_quizzes_(ctx) {
 
 /** {phoneKey: "yes" | "unclear"} for this lesson's results (online or centre); "unclear" = maybe the other grade's same-named exam. */
 function fu2_tu_solvers_(q, studs) {
-  var out = {}, slug = _lastSegment(q.lesson), examOf = fu2_tq_examOf_(), results = db_("QuizResults");
-  if (!results.count()) return out;
-  results.need(["student_id", "lesson"]).rows({ columns: ["student_id", "lesson", "subject", "quiz_title", "dedupe_key", "lesson_path"] }).forEach(function (r) {
+  var out = {}, slug = _lastSegment(q.lesson), examOf = fu2_tq_examOf_();
+  _followupRows("QuizResults", ["student_id", "lesson"], ["subject", "quiz_title", "dedupe_key", "lesson_path"]).forEach(function (r) {
     var l = _canonKey(String(r.lesson == null ? "" : r.lesson).trim().toLowerCase().replace(/^\/+|\/+$/g, ""));
     if (l.indexOf("/") !== -1 ? l !== q.lesson : l !== slug) return;
     var s = String(r.subject || "").trim().toLowerCase();
@@ -219,8 +218,8 @@ function fu2_tu_quizOf_(ctx, payload) {
   q = fu2_tu_info_(lesson, _lookupQuizContent(lesson));
   if (!q) throw fu2_tq_deny_();
   q.id = lesson; q.marks = {}; q.ref = "quiz-unsolved";
-  var ss = _ss(), studs = fu2_tq_students_(ctx), today = _todayCairo(), locks = _lockIndex(ss), st = _lessonLockState(locks, lesson);
-  var ent = _entitlementIndex(ss), statuses = _paymentStatuses(ss), qa = _quizAccessIndex(ss), solved = fu2_tu_solvers_(q, studs);
+  var ss = _ss(), studs = fu2_tq_students_(ctx), today = _todayCairo(), locks = _lockIndex(), st = _lessonLockState(locks, lesson);
+  var ent = _entitlementIndex(), statuses = _paymentStatuses(ss), qa = _quizAccessIndex(), solved = fu2_tu_solvers_(q, studs);
   var want = fu2_tu_yearOf_(lesson), left = { other_grade: 0, no_year: 0, unclear: 0 }, expected = 0;
   Object.keys(studs).forEach(function (k) {
     var s = studs[k], own = !!(qa[k] && qa[k][lesson]);
