@@ -2,9 +2,9 @@
 (function (Results) {
   "use strict";
 
-  var isTruthyFlag = Results.isTruthyFlag, normalizePhone = Results.normalizePhone,
+  var normalizePhone = Results.normalizePhone,
       phonesMatch = Results.phonesMatch, whenMs = Results.whenMs, R = Results.R, rowYear = Results.rowYear,
-      parseQuestions = Results.parseQuestions;
+      parseQuestions = Results.parseQuestions, normQ = Results.normQ;
 
   Results.aggregateMostMissed = aggregateMostMissed; Results.catalogOf = catalogOf;
   Results.yearForRow = yearForRow; Results.buildRoster = buildRoster;
@@ -19,6 +19,8 @@
     var byKey = {};
     quizRows.forEach(function (row) {
       parseQuestions(row).forEach(function (q) {
+        var answer = normQ(q);
+        if (answer.pending) return;   // a written answer with no mark yet is not a mistake
         var key = (row.lesson || "") + "||" + (q.question || "");
         if (!byKey[key]) {
           byKey[key] = {
@@ -27,7 +29,7 @@
           };
         }
         byKey[key].total += 1;
-        if (!isTruthyFlag(q.is_correct)) byKey[key].wrong += 1;
+        if (!answer.ok) byKey[key].wrong += 1;
       });
     });
     return Object.keys(byKey)
