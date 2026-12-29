@@ -100,6 +100,15 @@ function start(opts = {}) {
     }
     return n;
   };
+  /** Rows that got lost: be.deleteRows('QuizResults', { student_id: '010...' }). Returns how many were deleted. */
+  be.deleteRows = (tab, where) => {
+    const s = sheet(tab); if (!s) throw new Error('no tab ' + tab);
+    const h = s.getDataRange().getValues()[0].map(String); let n = 0;
+    for (let r = s.getLastRow(); r > 1; r--) {
+      if (Object.keys(where).every(k => String(s.getRange(r, h.indexOf(k) + 1).getValue()) === String(where[k]))) { s.deleteRows(r, 1); n++; }
+    }
+    return n;
+  };
   /** Rows that were already there (older data): be.seed('Payments', ['payment_id', ...], [{ payment_id: 'x' }]). Text stays text. */
   be.seed = (tab, headers, list, bookId) => {
     let s = sheet(tab); if (!s) { s = world.books[bookId || 'STUDENTS'].insertSheet(tab); s.appendRow(headers); }
