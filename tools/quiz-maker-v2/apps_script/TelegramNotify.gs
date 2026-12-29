@@ -321,7 +321,8 @@ function handleTelegramUpdate(e, update) {
     // FU2: fu: = follow-up notification buttons (snooze / done), handled by fu2_notify_telegramCallback_ (FollowupNotify.gs).
     // sx: = mark a forwarded SMS as already counted (PaymentIntake.gs); approves nothing.
     // sa:/sd: = approve/deny a manual password reset request (SupportReset.gs).
-    var m = /^(ap|rj|fr|ad|dd|fu|sx|sa|sd):(\S+)$/.exec(String(cq.data));
+    // Only fu: carries a group name, which can have spaces.
+    var m = /^(ap|rj|fr|ad|dd|sx|sa|sd):(\S+)$/.exec(String(cq.data)) || /^(fu):(.+)$/.exec(String(cq.data));
     if (!m) return _json({ ok: true });
     var isAtt = m[1] === "ad" || m[1] === "dd";
     var isFu = m[1] === "fu";   // FU2:

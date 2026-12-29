@@ -58,6 +58,15 @@ describe('the buttons', () => {
     ok(be.telegram().some(m => m.method === 'editMessageText' && /Marked done/.test(m.text)));
   });
   it('Snooze is quiet until tomorrow', () => { const { be } = setup(); tap(be, buttons(reminder(be))['Snooze 1 day']); has(be.rows('NotifySettings')[0], { group_key: 'saturday', enabled: 'TRUE', snooze_until: '2026-12-02' }); });
+  it('work for a group with spaces in its name', () => {
+    ['Senior 1 Saturday', 'Prep 3 - 6.30 pm'].forEach(group => {
+      const be = start({ props: Object.assign({}, FLAGS, TELEGRAM) }); lesson(be, P); addTo(be, group, [be.student('A')]);
+      must(be.send('admin_followup_save_group', { group, weekday: 6, time: '09:00', current_lesson: P }, be.owner));
+      const b = buttons(reminder(be)); ok(b.Done && b['Snooze 1 day'], group + ' has both buttons');
+      tap(be, b.Done); eq(be.rows('FollowupDone').map(r => [r.group_key, r.kind]), [[group.toLowerCase(), 'advance']], group);
+      tap(be, b['Snooze 1 day']); has(be.rows('NotifySettings')[0], { group_key: group.toLowerCase(), snooze_until: '2026-12-02' });
+    });
+  });
   it('work for the owner only', () => { const { be } = setup(), d = buttons(reminder(be)); [d.Done, d['Snooze 1 day']].forEach(x => { eq(be.savedDuring(() => tap(be, x, { from: 666 })).saved, false); eq(be.savedDuring(() => tap(be, x, { query: { tg: 'wrong' } })).saved, false); }); });
   it('one that means nothing changes nothing', () => { const { be } = setup(); ['fu:done:saturday:attendance:2026-11-28', 'fu:jump:saturday'].forEach(x => eq(be.savedDuring(() => tap(be, x)).saved, false, x)); });
 });
