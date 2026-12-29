@@ -1,7 +1,7 @@
 // A teacher corrects a student's name or phones, and a changed phone moves everything the student has.
 'use strict';
 const { start, describe, it, eq, ok, has, refused, finish } = require('../_backend');
-const { S1, SCI1, studentRow, row, holds, refusesAndSavesNothing, cast, lockedVideos, canWatch, TELEGRAM } = require('./_people');
+const { S1, SCI1, studentRow, row, holds, refusesAndSavesNothing, cast, lockedVideos, canWatch, protect, TELEGRAM } = require('./_people');
 const L1 = SCI1 + '/chapter-1-lesson-1';
 const edit = (be, who, student, changes) => be.send('p4_teacher_update_student', { student, changes }, who);
 /** Adam's student Sara (she has access to one of his lessons). */
@@ -105,11 +105,20 @@ describe('changing the phone number', () => {
     [c.omar.phone, be.owner.phone].forEach(phone => { const r = refusesAndSavesNothing(be, 'p4_teacher_update_student', { student: sara.phone, changes: { phone } }, adam); ok(!/exist|already|taken/i.test(r.error), r.error); });
   });
 
-  it('is all or nothing: one damaged tab stops the whole change', () => {
+  it('one damaged tab stops the whole change before it starts', () => {
     const { be, c, sara, adam } = world({ P4_TEACHER_PHONE_EDIT: '1' });
     be.seed('Attendance', ['lesson', 'telephone'], [{ lesson: L1, telephone: sara.phone }]); full(be, c, sara); edit(be, adam, sara.phone, { name: 'Sara M' });
     refusesAndSavesNothing(be, 'p4_teacher_update_student', { student: sara.phone, changes: { phone: '01200000001' } }, adam);
     has(be.signIn(sara).login, { ok: true });
+  });
+
+  it('is all or nothing: when Google refuses to write one of the tabs half-way, everything goes back', () => {
+    const { be, c, sara, adam } = world({ P4_TEACHER_PHONE_EDIT: '1' }); full(be, c, sara); lockedVideos(be, L1); edit(be, adam, sara.phone, { name: 'Sara M' });
+    Object.keys(TABS).forEach(tab => {
+      const lift = protect(be, tab); refusesAndSavesNothing(be, 'p4_teacher_update_student', { student: sara.phone, changes: { phone: '01200000001', name: 'New name' } }, adam, null, tab + ' is protected'); lift();
+    });
+    refused(be.signIn(Object.assign({}, sara, { phone: '01200000001' })).login); const now = be.signIn(sara); has(now.login, { ok: true, student_name: 'Sara M' }); ok(canWatch(be, now, L1)); eq(be.send('get_my_results', {}, now).quiz_results.length, 1);
+    has(edit(be, adam, sara.phone, { phone: '01200000001' }), { ok: true }, 'and it works once the tabs can be written');
   });
 });
 finish();
