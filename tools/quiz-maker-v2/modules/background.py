@@ -164,3 +164,32 @@ def runner_for(widget):
 def run_in_background(widget, task, on_done=None, on_error=None, **kw):
     """Shortcut: runner_for(widget).run(...). See the module docstring."""
     return runner_for(widget).run(task, on_done, on_error, **kw)
+
+
+def call_soon(fn, *args, parallel=True):
+    """Start fn(*args) now in a helper thread and return a function that waits for it and gives its result
+    (or raises its error). Generate uses it to run read-only Drive bridge lookups (video_block_for_regen) at
+    the same time as the quiz upload instead of one after another: each Apps Script call takes 1-3 s.
+    parallel=False runs fn right away in this thread (nothing to wait on, e.g. no Drive bridge)."""
+    box = {}
+
+    def run():
+        try:
+            box["value"] = fn(*args)
+        except BaseException as e:   # handed back to the caller by wait()
+            box["error"] = e
+
+    if not parallel:
+        run()
+        thread = None
+    else:
+        thread = threading.Thread(target=run, name="call_soon", daemon=True)
+        thread.start()
+
+    def wait():
+        if thread is not None:
+            thread.join()
+        if "error" in box:
+            raise box["error"]
+        return box["value"]
+    return wait

@@ -23,15 +23,10 @@ from tkinter import ttk, messagebox, filedialog
 
 from modules import common, drive_bridge, background, theme, video_parts
 from modules.question_panel import QuestionPanel
-from modules.common import (
-    GRADED_BULK_HELP,
-    parse_bulk_graded_questions,
-    MCQItemDialog,
-    TrueFalseItemDialog,
-    MatchItemDialog,
-    WrittenItemDialog,
-    GradedBulkDialog,
-)
+from modules import background, grade_page, lesson_paths, listing_pages, preview_server, question_data, site_assets, trash, video_slots, widgets, window_size
+from modules.question_dialogs import MCQItemDialog, TrueFalseItemDialog, MatchItemDialog
+from modules.written_dialog import WrittenItemDialog
+from modules.bulk_dialog import GradedBulkDialog
 
 UNDO_LIMIT = 50
 SECTION_AUTO = "By chapter (from the lesson name)"
@@ -42,7 +37,7 @@ class DeleteConfirmDialog(tk.Toplevel):
         super().__init__(parent)
         self.title("Delete lesson?")
         self.confirmed = False
-        common.fit_geometry(self, 460, 280, min_w=360, min_h=260)
+        window_size.fit_geometry(self, 460, 280, min_w=360, min_h=260)
         self.resizable(True, True)
 
         pad = {"padx": 14, "pady": 6}
@@ -73,7 +68,7 @@ class DeleteConfirmDialog(tk.Toplevel):
 
         self.confirm_var.trace_add("write", self._on_type)
 
-        common.lock_min_width_to_content(self)
+        window_size.lock_min_width_to_content(self)
         self.transient(parent)
         self.grab_set()
 
@@ -91,10 +86,10 @@ class RecoverDialog(tk.Toplevel):
         super().__init__(parent)
         self.title("Recover a deleted lesson")
         self.result = None
-        common.fit_geometry(self, 560, 420, min_w=420, min_h=320)
+        window_size.fit_geometry(self, 560, 420, min_w=420, min_h=320)
         self.resizable(True, True)
 
-        entries = common.list_deleted_lessons(site_root)
+        entries = trash.list_deleted_lessons(site_root)
         self.entries = entries
 
         if not entries:
@@ -125,7 +120,7 @@ class RecoverDialog(tk.Toplevel):
         tk.Button(btn_row, text="Recover", command=self._on_recover).pack(side="right")
         tk.Button(btn_row, text="Cancel", command=self.destroy).pack(side="right", padx=6)
 
-        common.lock_min_width_to_content(self)
+        window_size.lock_min_width_to_content(self)
         self.transient(parent)
         self.grab_set()
 
@@ -143,9 +138,9 @@ class EmptyTrashDialog(tk.Toplevel):
         super().__init__(parent)
         self.title("Empty trash")
         self.confirmed = False
-        common.fit_geometry(self, 440, 220, min_w=360, min_h=200)
+        window_size.fit_geometry(self, 440, 220, min_w=360, min_h=200)
 
-        entries = common.list_deleted_lessons(site_root)
+        entries = trash.list_deleted_lessons(site_root)
         msg = ("{} lesson(s) currently in _deleted-lessons/.\n\n"
                "This PERMANENTLY deletes them — unlike the lesson delete "
                "above, there is no recovery after this.").format(len(entries))
@@ -158,7 +153,7 @@ class EmptyTrashDialog(tk.Toplevel):
                   fg="#8a1f1f", state=("normal" if entries else "disabled")).pack(side="right")
         tk.Button(btn_row, text="Cancel", command=self.destroy).pack(side="right", padx=6)
 
-        common.lock_min_width_to_content(self)
+        window_size.lock_min_width_to_content(self)
         self.transient(parent)
         self.grab_set()
 
@@ -183,7 +178,7 @@ class QuizTab(ttk.Frame):
         # "this happens to reuse an existing folder name". Cleared by
         # _new_lesson() or whenever the form no longer matches it.
         self._editing = None
-        common.enable_clipboard_shortcuts(self)
+        widgets.enable_clipboard_shortcuts(self)
         self._build_form()
         self._bind_undo_redo()
         # "Unsaved changes": any edit to the form or the question list since the last load / generate / clear
@@ -233,7 +228,7 @@ class QuizTab(ttk.Frame):
         tk.Label(row1c, text="Section:", width=14, anchor="w").pack(side="left")
         self.section_var = tk.StringVar(value=SECTION_AUTO)
         self.section_combo = ttk.Combobox(row1c, textvariable=self.section_var, state="readonly",
-                                          values=[SECTION_AUTO] + [en for en, _ar in common.GRID_SECTIONS.values()])
+                                          values=[SECTION_AUTO] + [en for en, _ar in grade_page.GRID_SECTIONS.values()])
         self.section_combo.pack(side="left", fill="x", expand=True)
 
         row2 = tk.Frame(info_frame)
@@ -359,7 +354,7 @@ class QuizTab(ttk.Frame):
         # remove them together (modules/question_panel.py); every change is one Ctrl+Z step
         self.qpanel = QuestionPanel(q_frame, get_items=lambda: self.questions, set_items=self._set_questions,
                                     on_edit=self._edit_question_at, before_change=self._snapshot,
-                                    status_var=self.status_var, new_qid=common.new_written_qid)
+                                    status_var=self.status_var, new_qid=question_data.new_written_qid)
         self.qpanel.pack(fill="both", expand=True, padx=8, pady=(4, 8))
 
         gen_row = tk.Frame(self)
@@ -429,10 +424,10 @@ class QuizTab(ttk.Frame):
     def _refresh_groups(self):
         site_root = self.site_root_var.get().strip()
         subject_slug = self._subject_slug()
-        relpaths = common.list_lesson_groups(site_root, subject_slug) if site_root else []
+        relpaths = lesson_paths.list_lesson_groups(site_root, subject_slug) if site_root else []
         if not relpaths:
             relpaths = [""]
-        self._group_map = {common.group_display_name(rp): rp for rp in relpaths}
+        self._group_map = {lesson_paths.group_display_name(rp): rp for rp in relpaths}
         display_values = list(self._group_map.keys())
         self.group_combo["values"] = display_values
         if display_values and self.group_var.get() not in display_values:
@@ -448,7 +443,7 @@ class QuizTab(ttk.Frame):
         site_root = self.site_root_var.get().strip()
         subject_slug = self._subject_slug()
         group_relpath = self._group_relpath()
-        lessons = common.list_existing_lessons(site_root, subject_slug, group_relpath) if site_root else []
+        lessons = lesson_paths.list_existing_lessons(site_root, subject_slug, group_relpath) if site_root else []
         self.delete_lesson_combo["values"] = lessons
         if lessons and self.delete_lesson_var.get() not in lessons:
             self.delete_lesson_var.set(lessons[0])
@@ -475,7 +470,7 @@ class QuizTab(ttk.Frame):
             return
 
         try:
-            moved_to = common.delete_lesson(site_root, subject_slug, group_relpath, lesson_slug)
+            moved_to = trash.delete_lesson(site_root, subject_slug, group_relpath, lesson_slug)
         except FileNotFoundError:
             messagebox.showerror("Not found", "That lesson folder no longer exists.")
             self._refresh_lessons()
@@ -503,19 +498,19 @@ class QuizTab(ttk.Frame):
             return
         subject_slug = self._subject_slug()
         group_relpath = self._group_relpath()
-        lesson_dir = os.path.join(common.group_dir(site_root, subject_slug, group_relpath), lesson_slug)
+        lesson_dir = os.path.join(lesson_paths.group_dir(site_root, subject_slug, group_relpath), lesson_slug)
         if not os.path.isdir(lesson_dir):
             messagebox.showerror("Not found", "That lesson folder doesn't exist.")
             self._refresh_lessons()
             return
 
         try:
-            base_url = common.start_preview_server(site_root)
+            base_url = preview_server.start_preview_server(site_root)
         except OSError as e:
             messagebox.showerror("Preview failed", "Couldn't start the local preview server:\n{}".format(e))
             return
 
-        url = "{}/{}/".format(base_url, common.lesson_url_path(subject_slug, group_relpath, lesson_slug))
+        url = "{}/{}/".format(base_url, lesson_paths.lesson_url_path(subject_slug, group_relpath, lesson_slug))
         webbrowser.open(url)
         self.status_var.set("Previewing at " + url + " (served locally so /assets/... links resolve correctly)")
 
@@ -534,15 +529,15 @@ class QuizTab(ttk.Frame):
             return
         subject_slug = self._subject_slug()
         group_relpath = self._group_relpath()
-        lesson_dir = os.path.join(common.group_dir(site_root, subject_slug, group_relpath), lesson_slug)
+        lesson_dir = os.path.join(lesson_paths.group_dir(site_root, subject_slug, group_relpath), lesson_slug)
         quiz_path = os.path.join(lesson_dir, "quiz.html")
-        lesson_key = common.lesson_url_path(subject_slug, group_relpath, lesson_slug)
+        lesson_key = lesson_paths.lesson_url_path(subject_slug, group_relpath, lesson_slug)
         drive_cfg = common.get_drive_config(common.load_config())
         video_url = self.quiz_solution_video_var.get()
 
         # The backend call (and the page write after it) runs off the Tk thread; see modules/background.py.
         def task(job):
-            return common.set_lesson_video(
+            return video_slots.set_lesson_video(
                 drive_cfg["web_app_url"], drive_cfg["admin_token"], lesson_key, "quiz",
                 video_url, lesson_slug.replace("-", " ").title(), quiz_path)
 
@@ -590,7 +585,7 @@ class QuizTab(ttk.Frame):
             return
         subject_slug = self._subject_slug()
         group_relpath = self._group_relpath()
-        lesson_dir = os.path.join(common.group_dir(site_root, subject_slug, group_relpath), lesson_slug)
+        lesson_dir = os.path.join(lesson_paths.group_dir(site_root, subject_slug, group_relpath), lesson_slug)
 
         quiz_path = os.path.join(lesson_dir, "quiz.html")
         if not os.path.isfile(quiz_path):
@@ -620,7 +615,7 @@ class QuizTab(ttk.Frame):
 
         # -- video (lesson page) and solution video (quiz.html), preferring
         # the Drive-bridge Videos sheet over whatever's baked in the page --
-        lesson_key = common.lesson_url_path(subject_slug, group_relpath, lesson_slug)
+        lesson_key = lesson_paths.lesson_url_path(subject_slug, group_relpath, lesson_slug)
         drive_cfg = common.get_drive_config(common.load_config())
         index_path = os.path.join(lesson_dir, "index.html")
 
@@ -645,15 +640,15 @@ class QuizTab(ttk.Frame):
                     out["questions"] = synced_quiz["questions"]
                     if any(isinstance(q, dict) and q.get("type") == "written" for q in out["questions"]):
                         try:   # model answers live in WrittenModels, not in the quiz content
-                            common.merge_written_models(out["questions"], drive_bridge.get_written_models(
+                            question_data.merge_written_models(out["questions"], drive_bridge.get_written_models(
                                 drive_cfg["web_app_url"], drive_cfg["admin_token"], lesson_key))
                         except drive_bridge.DriveBridgeError as e:
                             out["models_error"] = str(e)
             if job.cancelled:
                 return out
-            out["video_url"] = common.get_lesson_video_url(
+            out["video_url"] = video_slots.get_lesson_video_url(
                 drive_cfg["web_app_url"], drive_cfg["admin_token"], lesson_key, "lesson", index_path)
-            out["quiz_solution_video_url"] = common.get_lesson_video_url(
+            out["quiz_solution_video_url"] = video_slots.get_lesson_video_url(
                 drive_cfg["web_app_url"], drive_cfg["admin_token"], lesson_key, "quiz", quiz_path)
             return out
 
@@ -714,8 +709,8 @@ class QuizTab(ttk.Frame):
         self._snapshot()
         self.lesson_name_var.set(quiz_json.get("title") or lesson_slug.replace("-", " ").title())
         self.lesson_desc_var.set(lesson_desc)
-        self._set_section(common.lesson_section(
-            common.group_index_path(self.site_root_var.get().strip(), subject_slug, group_relpath), lesson_slug))
+        self._set_section(grade_page.lesson_section(
+            lesson_paths.group_index_path(self.site_root_var.get().strip(), subject_slug, group_relpath), lesson_slug))
         self.video_url_var.set(video_url)
         self.quiz_solution_video_var.set(quiz_solution_video_url)
         self.include_assignment_var.set(include_assignment)
@@ -786,17 +781,17 @@ class QuizTab(ttk.Frame):
             return None
         subject_slug, group_relpath = self._subject_slug(), self._group_relpath()
         return (site_root, subject_slug, group_relpath, lesson_slug,
-                os.path.join(common.group_dir(site_root, subject_slug, group_relpath), lesson_slug))
+                os.path.join(lesson_paths.group_dir(site_root, subject_slug, group_relpath), lesson_slug))
 
     def _update_lesson_video(self):
         """Set (or clear) the video on the lesson's main page without regenerating anything. For a teacher it only
-        goes to the backend (common.set_lesson_video); the owner's page gets the usual placeholder."""
+        goes to the backend (video_slots.set_lesson_video); the owner's page gets the usual placeholder."""
         sel = self._selected_lesson()
         if not sel:
             return
         _site, subject_slug, group_relpath, lesson_slug, lesson_dir = sel
         index_path = os.path.join(lesson_dir, "index.html")
-        lesson_key = common.lesson_url_path(subject_slug, group_relpath, lesson_slug)
+        lesson_key = lesson_paths.lesson_url_path(subject_slug, group_relpath, lesson_slug)
         drive_cfg = common.get_drive_config(common.load_config())
         video_url = self.video_url_var.get()
         title = self.lesson_name_var.get().strip() or lesson_slug.replace("-", " ").title()
@@ -819,7 +814,7 @@ class QuizTab(ttk.Frame):
                          "Lesson video saved (starts locked if new \u2014 unlock it from the dashboard when ready).")
 
         background.run_in_background(
-            self, lambda job: common.set_lesson_video(drive_cfg["web_app_url"], drive_cfg["admin_token"], lesson_key,
+            self, lambda job: video_slots.set_lesson_video(drive_cfg["web_app_url"], drive_cfg["admin_token"], lesson_key,
                                                       "lesson", video_url, title, index_path),
             done, failed, name="Updating the lesson video", disable=[self.video_update_btn])
 
@@ -832,7 +827,7 @@ class QuizTab(ttk.Frame):
         title = lesson_slug.replace("-", " ").title()
         # The URL box shows part 1, but only if the form holds this lesson (it may hold another one being written).
         ours = self._editing == {"subject_slug": subject_slug, "group_relpath": group_relpath, "lesson_slug": lesson_slug}
-        video_parts.open_parts(self, common.lesson_url_path(subject_slug, group_relpath, lesson_slug), title,
+        video_parts.open_parts(self, lesson_paths.lesson_url_path(subject_slug, group_relpath, lesson_slug), title,
                                os.path.join(lesson_dir, "index.html"),
                                lambda saved: ours and self.video_url_var.set(saved["parts"][0]["embed_url"]))
 
@@ -853,8 +848,8 @@ class QuizTab(ttk.Frame):
         if not (drive_cfg["web_app_url"] and drive_cfg["admin_token"]):
             messagebox.showerror("Drive bridge not set", "Set the Drive bridge URL and your token in Settings first.")
             return
-        lesson_key = common.lesson_url_path(subject_slug, group_relpath, lesson_slug)
-        public, models = common.split_written_models(copy.deepcopy(self.questions))
+        lesson_key = lesson_paths.lesson_url_path(subject_slug, group_relpath, lesson_slug)
+        public, models = question_data.split_written_models(copy.deepcopy(self.questions))
         quiz_json = {"title": self.lesson_name_var.get().strip() or lesson_slug, "subject": subject_slug,
                      "lesson": lesson_slug, "questions": public}
         rev = self._dirty_rev
@@ -913,7 +908,7 @@ class QuizTab(ttk.Frame):
             return
 
         try:
-            subject_slug, lesson_slug = common.recover_lesson(site_root, dlg.result)
+            subject_slug, lesson_slug = trash.recover_lesson(site_root, dlg.result)
         except FileExistsError as e:
             messagebox.showerror("Already exists", "A lesson already exists at that location:\n{}\n\n"
                                                      "Delete or rename it first.".format(e))
@@ -941,7 +936,7 @@ class QuizTab(ttk.Frame):
         if not dlg.confirmed:
             return
 
-        removed = common.purge_deleted_lessons(site_root)
+        removed = trash.purge_deleted_lessons(site_root)
         self.status_var.set("Emptied trash — permanently removed {} lesson(s).".format(len(removed)))
         theme.notify(self, "Trash emptied",
                              "Permanently removed {} lesson(s) from _deleted-lessons/.".format(len(removed)))
@@ -1173,12 +1168,12 @@ class QuizTab(ttk.Frame):
     # -- generation ---------------------------------------------------------
 
     def _section_id(self):
-        """The Section box as common.GRID_SECTIONS knows it; "" = by chapter."""
+        """The Section box as grade_page.GRID_SECTIONS knows it; "" = by chapter."""
         label = self.section_var.get()
-        return next((k for k, (en, _ar) in common.GRID_SECTIONS.items() if en == label), "")
+        return next((k for k, (en, _ar) in grade_page.GRID_SECTIONS.items() if en == label), "")
 
     def _set_section(self, section):
-        self.section_var.set(common.GRID_SECTIONS[section][0] if section in common.GRID_SECTIONS else SECTION_AUTO)
+        self.section_var.set(grade_page.GRID_SECTIONS[section][0] if section in grade_page.GRID_SECTIONS else SECTION_AUTO)
 
     def _subject_slug(self):
         label = self.subject_var.get()
@@ -1217,8 +1212,8 @@ class QuizTab(ttk.Frame):
             messagebox.showerror("Invalid lesson name", "Lesson name must contain at least one letter or number.")
             return
 
-        lesson_dir = os.path.join(common.group_dir(site_root, subject_slug, group_relpath), lesson_slug)
-        location_label = common.lesson_url_path(subject_slug, group_relpath, lesson_slug)
+        lesson_dir = os.path.join(lesson_paths.group_dir(site_root, subject_slug, group_relpath), lesson_slug)
+        location_label = lesson_paths.lesson_url_path(subject_slug, group_relpath, lesson_slug)
         editing_same_lesson = (self._editing == {
             "subject_slug": subject_slug, "group_relpath": group_relpath, "lesson_slug": lesson_slug,
         })
@@ -1258,7 +1253,7 @@ class QuizTab(ttk.Frame):
         res = {"sync_error": None, "new_video_url": None, "video_warning": None, "card_error": None,
                "include_assignment": inp["include_assignment"]}
         os.makedirs(lesson_dir, exist_ok=True)
-        common.write_lesson_stylesheets(lesson_dir)
+        site_assets.write_lesson_stylesheets(lesson_dir)
 
         include_assignment = inp["include_assignment"]
 
@@ -1287,14 +1282,14 @@ class QuizTab(ttk.Frame):
         # ---- quiz.html ----
         # Written questions: the model answer goes to the WrittenModels tab, never into the
         # quiz JSON (get_quiz serves that to every student) or the page.
-        public_questions, written_models = common.split_written_models(questions)
+        public_questions, written_models = question_data.split_written_models(questions)
         quiz_json = {
             "title": lesson_name,
             "subject": subject_slug,
             "lesson": lesson_slug,
             "questions": public_questions,
         }
-        track_class = common.track_class_for_group(subject_slug, group_relpath)
+        track_class = site_assets.track_class_for_group(subject_slug, group_relpath)
         drive_cfg = common.get_drive_config(common.load_config())
 
         # The solution-video lookups below (quiz, assignment) only READ the Videos sheet, so they start now and
@@ -1302,13 +1297,13 @@ class QuizTab(ttk.Frame):
         # pages as they are before this generate writes them, exactly as before.
         quiz_path = os.path.join(lesson_dir, "quiz.html")
         bridge_on = bool(drive_cfg["web_app_url"] and drive_cfg["admin_token"])
-        quiz_video_wait = common.call_soon(
-            common.video_block_for_regen, drive_cfg["web_app_url"], drive_cfg["admin_token"], location_label,
+        quiz_video_wait = background.call_soon(
+            video_slots.video_block_for_regen, drive_cfg["web_app_url"], drive_cfg["admin_token"], location_label,
             "quiz", quiz_path, lesson_name, parallel=bridge_on)
         assign_video_wait = None
         if include_assignment:
-            assign_video_wait = common.call_soon(
-                common.video_block_for_regen, drive_cfg["web_app_url"], drive_cfg["admin_token"], location_label,
+            assign_video_wait = background.call_soon(
+                video_slots.video_block_for_regen, drive_cfg["web_app_url"], drive_cfg["admin_token"], location_label,
                 "assignment", assignment_path, lesson_name, parallel=bridge_on)
 
         # The questions (and their correct answers) now live behind the same
@@ -1397,7 +1392,7 @@ class QuizTab(ttk.Frame):
         # videos above), so the template always gets the placeholder;
         # the actual video (if any) is applied via set_lesson_video just
         # below, once the file exists on disk for it to update.
-        video_block = common.VIDEO_PLACEHOLDER
+        video_block = video_slots.VIDEO_PLACEHOLDER
 
         if include_assignment:
             mode_desc = {"text": "Paste your work as text", "url": "Submit a link",
@@ -1443,7 +1438,7 @@ class QuizTab(ttk.Frame):
         # so it always goes through the Drive bridge when one is configured.
         video_warning = None
         try:
-            video_url, video_used_backend = common.set_lesson_video(
+            video_url, video_used_backend = video_slots.set_lesson_video(
                 drive_cfg["web_app_url"], drive_cfg["admin_token"], location_label, "lesson",
                 inp["video_url"], lesson_name, lesson_index_path)
         except drive_bridge.DriveBridgeError as e:
@@ -1468,10 +1463,10 @@ class QuizTab(ttk.Frame):
         res["video_warning"] = video_warning
 
         # ---- group/subject index.html: create or update the lesson's card ----
-        index_path = common.group_index_path(site_root, subject_slug, group_relpath)
+        index_path = lesson_paths.group_index_path(site_root, subject_slug, group_relpath)
         res["index_path"] = index_path
         try:
-            style_used = common.upsert_lesson_card(
+            style_used = listing_pages.upsert_lesson_card(
                 site_root, subject_slug, group_relpath, lesson_slug,
                 lesson_name, inp["lesson_desc"], len(questions), inp.get("section"))
         except ValueError as e:

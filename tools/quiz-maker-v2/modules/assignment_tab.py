@@ -24,15 +24,10 @@ import copy
 
 from modules import common, drive_bridge, background, theme, video_parts
 from modules.question_panel import QuestionPanel
-from modules.common import (
-    GRADED_BULK_HELP,
-    parse_bulk_graded_questions,
-    MCQItemDialog,
-    TrueFalseItemDialog,
-    MatchItemDialog,
-    GradedBulkDialog,
-    WrittenItemDialog,
-)
+from modules import lesson_paths, question_data, site_assets, video_slots, widgets
+from modules.question_dialogs import MCQItemDialog, TrueFalseItemDialog, MatchItemDialog
+from modules.bulk_dialog import GradedBulkDialog
+from modules.written_dialog import WrittenItemDialog
 
 class AssignmentTab(ttk.Frame):
     def __init__(self, parent, site_root_var, status_var):
@@ -42,7 +37,7 @@ class AssignmentTab(ttk.Frame):
         self._group_map = {}
         self.graded_items = []
         self._undo_stack, self._redo_stack = [], []
-        common.enable_clipboard_shortcuts(self)
+        widgets.enable_clipboard_shortcuts(self)
         self._build_form()
         self._bind_undo_redo()
 
@@ -171,7 +166,7 @@ class AssignmentTab(ttk.Frame):
         self.gpanel = QuestionPanel(graded_frame, get_items=lambda: self.graded_items,
                                     set_items=self._set_graded, on_edit=self._edit_graded_at,
                                     before_change=self._snapshot, status_var=self.status_var,
-                                    new_qid=common.new_written_qid, chapters=self._chapter_choices())
+                                    new_qid=question_data.new_written_qid, chapters=self._chapter_choices())
         self.gpanel.pack(fill="both", expand=True, padx=8, pady=(0, 6))
 
         tk.Label(graded_frame,
@@ -367,10 +362,10 @@ class AssignmentTab(ttk.Frame):
     def _refresh_groups(self):
         site_root = self.site_root_var.get().strip()
         subject_slug = self._subject_slug()
-        relpaths = common.list_lesson_groups(site_root, subject_slug) if site_root else []
+        relpaths = lesson_paths.list_lesson_groups(site_root, subject_slug) if site_root else []
         if not relpaths:
             relpaths = [""]
-        self._group_map = {common.group_display_name(rp): rp for rp in relpaths}
+        self._group_map = {lesson_paths.group_display_name(rp): rp for rp in relpaths}
         display_values = list(self._group_map.keys())
         self.group_combo["values"] = display_values
         if display_values and self.group_var.get() not in display_values:
@@ -389,13 +384,13 @@ class AssignmentTab(ttk.Frame):
         lesson_slug = self.lesson_var.get().strip()
         if not (site_root and lesson_slug):
             return None
-        return os.path.join(common.group_dir(site_root, subject_slug, group_relpath), lesson_slug)
+        return os.path.join(lesson_paths.group_dir(site_root, subject_slug, group_relpath), lesson_slug)
 
     def _refresh_lessons(self):
         site_root = self.site_root_var.get().strip()
         subject_slug = self._subject_slug()
         group_relpath = self._group_relpath()
-        lessons = common.list_existing_lessons(site_root, subject_slug, group_relpath) if site_root else []
+        lessons = lesson_paths.list_existing_lessons(site_root, subject_slug, group_relpath) if site_root else []
         self.lesson_combo["values"] = lessons
         if lessons and self.lesson_var.get() not in lessons:
             self.lesson_var.set(lessons[0])
@@ -418,14 +413,14 @@ class AssignmentTab(ttk.Frame):
             out = {"video_url": None, "assignment": None}
             index_path = os.path.join(lesson_dir, "index.html")
             if os.path.exists(index_path):
-                out["video_url"] = common.get_lesson_video_url(
+                out["video_url"] = video_slots.get_lesson_video_url(
                     drive_cfg["web_app_url"], drive_cfg["admin_token"], lesson_key, "lesson", index_path)
             assignment_path = os.path.join(lesson_dir, "assignment.html")
             if not os.path.exists(assignment_path) or job.cancelled:
                 return out
             with open(assignment_path, "r", encoding="utf-8") as f:
                 content = f.read()
-            a = {"solution_url": common.get_lesson_video_url(
+            a = {"solution_url": video_slots.get_lesson_video_url(
                      drive_cfg["web_app_url"], drive_cfg["admin_token"], lesson_key, "assignment", assignment_path),
                  "prompt": None, "mode_slug": None, "graded_items": [], "models_error": None}
             prompt_match = re.search(r'<p class="lede">(.*?)</p>', content, re.DOTALL)
@@ -447,12 +442,12 @@ class AssignmentTab(ttk.Frame):
                         # photos, model answer and marks by it), so it must survive a reload.
                         for src, item in zip(loaded, graded_items):
                             if item.get("type") == "written":
-                                item["qid"] = src.get("id") or item.get("qid") or common.new_written_qid()
+                                item["qid"] = src.get("id") or item.get("qid") or question_data.new_written_qid()
                     except Exception:
                         graded_items = []
                 if any(i.get("type") == "written" for i in graded_items) and drive_cfg["web_app_url"] and drive_cfg["admin_token"]:
                     try:   # model answers live on the server (WrittenModels), never in the page
-                        common.merge_written_models(graded_items, drive_bridge.get_written_models(
+                        question_data.merge_written_models(graded_items, drive_bridge.get_written_models(
                             drive_cfg["web_app_url"], drive_cfg["admin_token"], lesson_key))
                     except drive_bridge.DriveBridgeError as e:
                         a["models_error"] = str(e)
@@ -500,12 +495,12 @@ class AssignmentTab(ttk.Frame):
     # Kept as aliases for backwards compatibility (some older code paths /
     # muscle memory may reach for these); the real implementations now
     # live in modules/common.py, shared with the Quiz Maker tab.
-    _MEDIA_SLOT_RE = common.MEDIA_SLOT_RE
-    _VIDEO_PLACEHOLDER = common.VIDEO_PLACEHOLDER
-    _normalize_video_url = staticmethod(common.normalize_video_url)
+    _MEDIA_SLOT_RE = video_slots.MEDIA_SLOT_RE
+    _VIDEO_PLACEHOLDER = video_slots.VIDEO_PLACEHOLDER
+    _normalize_video_url = staticmethod(video_slots.normalize_video_url)
 
     def _lesson_key(self):
-        return common.lesson_url_path(self._subject_slug(), self._group_relpath(), self.lesson_var.get().strip())
+        return lesson_paths.lesson_url_path(self._subject_slug(), self._group_relpath(), self.lesson_var.get().strip())
 
     def _edit_video_parts(self):
         """Split the lesson's video into several parts (modules/video_parts.py)."""
@@ -562,7 +557,7 @@ class AssignmentTab(ttk.Frame):
                                              "unprotected embed — configure the Drive bridge to make it lockable.")
 
         background.run_in_background(
-            self, lambda job: common.set_lesson_video(
+            self, lambda job: video_slots.set_lesson_video(
                 drive_cfg["web_app_url"], drive_cfg["admin_token"], lesson_key, "lesson",
                 raw_url, lesson_title, index_path),
             done, failed, name="Updating the lesson video", disable=[self.video_btn])
@@ -618,7 +613,7 @@ class AssignmentTab(ttk.Frame):
                                              "to make it lockable.")
 
         background.run_in_background(
-            self, lambda job: common.set_lesson_video(
+            self, lambda job: video_slots.set_lesson_video(
                 drive_cfg["web_app_url"], drive_cfg["admin_token"], lesson_key, "assignment",
                 raw_url, lesson_title, assignment_path),
             done, failed, name="Updating the assignment solution video", disable=[self.solution_btn])
@@ -680,7 +675,7 @@ class AssignmentTab(ttk.Frame):
                 return
             # Written questions keep their own id (= qid): photos, the model answer and the marks are
             # all matched by it. Model answers go to the server, never into the page.
-            graded_public, written_models = common.split_written_models(self.graded_items)
+            graded_public, written_models = question_data.split_written_models(self.graded_items)
             graded_items_out = [dict(item, id=(item.get("qid") if item.get("type") == "written" else "g" + str(i + 1)))
                                 for i, item in enumerate(graded_public)]
 
@@ -688,8 +683,8 @@ class AssignmentTab(ttk.Frame):
         group_relpath = self._group_relpath()
         lesson_slug = self.lesson_var.get().strip()
         lesson_title = self._lesson_title(lesson_dir)
-        location_label = common.lesson_url_path(subject_slug, group_relpath, lesson_slug)
-        track_class = common.track_class_for_group(subject_slug, group_relpath)
+        location_label = lesson_paths.lesson_url_path(subject_slug, group_relpath, lesson_slug)
+        track_class = site_assets.track_class_for_group(subject_slug, group_relpath)
 
         mode_label = self.mode_label_var.get()
 
@@ -704,7 +699,7 @@ class AssignmentTab(ttk.Frame):
             # HTML here would defeat any lock on it. Otherwise preserve
             # whatever's already baked into the page (legacy/unmigrated, or none).
             assignment_path = os.path.join(lesson_dir, "assignment.html")
-            video_block = common.video_block_for_regen(
+            video_block = video_slots.video_block_for_regen(
                 drive_cfg["web_app_url"], drive_cfg["admin_token"], location_label, "assignment",
                 assignment_path, lesson_title)
 

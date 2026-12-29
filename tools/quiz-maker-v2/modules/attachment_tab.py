@@ -20,6 +20,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 
 from modules import common, drive_bridge, background, theme
+from modules import lesson_paths, widgets
 
 
 def _msg(e):
@@ -34,7 +35,7 @@ class AttachmentTab(ttk.Frame):
         self.status_var = status_var
         self.selected_file_path = tk.StringVar(value="")
         self._group_map = {}
-        common.enable_clipboard_shortcuts(self)
+        widgets.enable_clipboard_shortcuts(self)
         self._build_form()
 
     def _build_form(self):
@@ -141,10 +142,10 @@ class AttachmentTab(ttk.Frame):
     def _refresh_groups(self):
         site_root = self.site_root_var.get().strip()
         subject_slug = self._subject_slug()
-        relpaths = common.list_lesson_groups(site_root, subject_slug) if site_root else []
+        relpaths = lesson_paths.list_lesson_groups(site_root, subject_slug) if site_root else []
         if not relpaths:
             relpaths = [""]
-        self._group_map = {common.group_display_name(rp): rp for rp in relpaths}
+        self._group_map = {lesson_paths.group_display_name(rp): rp for rp in relpaths}
         display_values = list(self._group_map.keys())
         self.group_combo["values"] = display_values
         if display_values and self.group_var.get() not in display_values:
@@ -163,7 +164,7 @@ class AttachmentTab(ttk.Frame):
         lesson_slug = self.lesson_var.get().strip()
         if not (site_root and lesson_slug):
             return None
-        return os.path.join(common.group_dir(site_root, subject_slug, group_relpath), lesson_slug)
+        return os.path.join(lesson_paths.group_dir(site_root, subject_slug, group_relpath), lesson_slug)
 
     def _attachments_path(self):
         lesson_dir = self._lesson_dir()
@@ -173,7 +174,7 @@ class AttachmentTab(ttk.Frame):
         site_root = self.site_root_var.get().strip()
         subject_slug = self._subject_slug()
         group_relpath = self._group_relpath()
-        lessons = common.list_existing_lessons(site_root, subject_slug, group_relpath) if site_root else []
+        lessons = lesson_paths.list_existing_lessons(site_root, subject_slug, group_relpath) if site_root else []
         self.lesson_combo["values"] = lessons
         if lessons and self.lesson_var.get() not in lessons:
             self.lesson_var.set(lessons[0])

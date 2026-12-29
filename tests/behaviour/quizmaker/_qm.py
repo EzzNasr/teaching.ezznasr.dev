@@ -29,16 +29,17 @@ from tkinter import ttk, messagebox, filedialog             # noqa: E402
 
 # ---- the app (every import from it is here) --------------------------------------------------------------------------
 from modules import common, background, theme, teacher_mode, deploy_flow, deploy_runner, deploy_window  # noqa: E402
+from modules import bulk_parser, site_assets, video_slots   # noqa: E402
 from modules.quiz_tab import QuizTab                        # noqa: E402
 from modules.assignment_tab import AssignmentTab            # noqa: E402
 from modules.attachment_tab import AttachmentTab            # noqa: E402
 from modules.tags_tab import TagsTab                        # noqa: E402
 import app_main                                             # noqa: E402
 
-parse_bulk = common.parse_bulk_graded_questions             # (text, current_chapter) -> questions
-sync_assets = common.sync_site_assets                       # (site, url)
-preview_assets = common.preview_site_assets_changes         # (site, url)
-video_url = common.normalize_video_url
+parse_bulk = bulk_parser.parse_bulk_graded_questions             # (text, current_chapter) -> questions
+sync_assets = site_assets.sync_site_assets                       # (site, url)
+preview_assets = site_assets.preview_site_assets_changes         # (site, url)
+video_url = video_slots.normalize_video_url
 REAL_SEO_BUILD = common.run_seo_build
 ALL_SUBJECTS = list(common.SUBJECTS)
 

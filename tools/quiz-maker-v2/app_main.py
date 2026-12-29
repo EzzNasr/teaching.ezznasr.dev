@@ -29,6 +29,7 @@ from modules.assignment_tab import AssignmentTab
 from modules.attachment_tab import AttachmentTab
 from modules.tags_tab import TagsTab
 from modules.wa_phone_tab import WaPhoneTab
+from modules import preview_server, site_assets, widgets, window_size
 
 
 class DriveConfigDialog(tk.Toplevel):
@@ -36,7 +37,7 @@ class DriveConfigDialog(tk.Toplevel):
         super().__init__(parent)
         self.title("Drive bridge settings")
         self.result = None
-        common.fit_geometry(self, 520, 240, min_w=380, min_h=220)
+        window_size.fit_geometry(self, 520, 240, min_w=380, min_h=220)
 
         pad = {"padx": 12, "pady": 6}
         tk.Label(self, text="Apps Script Web App URL", anchor="w").pack(fill="x", **pad)
@@ -58,7 +59,7 @@ class DriveConfigDialog(tk.Toplevel):
         save_btn.pack(side="right", padx=6)
         tk.Button(btn_row, text="Cancel", command=self.destroy).pack(side="right")
 
-        common.lock_min_width_to_content(self)
+        window_size.lock_min_width_to_content(self)
         self.transient(parent)
         self.grab_set()
 
@@ -110,14 +111,14 @@ class App(tk.Tk):
         self.configure(bg=theme.P["bg"])
 
         # -- window sizing: fit the screen, and never shrink below a size where controls get pushed out of view.
-        common.fit_geometry(self, 1180, 820, min_w=900, min_h=560)
+        window_size.fit_geometry(self, 1180, 820, min_w=900, min_h=560)
 
         self.config_data = common.load_config()
         saved = self.config_data.get("ui_window_geometry")
         if isinstance(saved, str):
             try:                                   # where you left it last time, if a connected monitor still shows it
-                if common.geometry_visible(saved, self.winfo_screenwidth(), self.winfo_screenheight(),
-                                           common._monitor_rects()):
+                if window_size.geometry_visible(saved, self.winfo_screenwidth(), self.winfo_screenheight(),
+                                           window_size._monitor_rects()):
                     self.geometry(saved)
             except (ValueError, tk.TclError):
                 pass
@@ -207,7 +208,7 @@ class App(tk.Tk):
         self.busy_bar = ttk.Progressbar(status_row, mode="indeterminate", length=160,
                                         style="Accent.Horizontal.TProgressbar")
 
-        scroll = common.ScrollableFrame(main, bg=P["bg"])
+        scroll = widgets.ScrollableFrame(main, bg=P["bg"])
         scroll.canvas.configure(bg=P["bg"])
         scroll.pack(fill="both", expand=True)
         self._scroll = scroll
@@ -256,7 +257,7 @@ class App(tk.Tk):
         self.quiz_tab.on_dirty_changed = self._show_dirty
         last = self.config_data.get("ui_last_page", "lesson")
         self.show_page(last if last in PAGE_KEYS else "lesson")
-        common.enable_select_all_shortcut(self)
+        widgets.enable_select_all_shortcut(self)
         self._bind_shortcuts()
         self._toast = None
         self._toast_host = self._show_toast
@@ -284,7 +285,7 @@ class App(tk.Tk):
                                  ui_last_page=self.config_data["ui_last_page"])
         except Exception:
             pass
-        common.stop_preview_server()
+        preview_server.stop_preview_server()
         self.destroy()
 
     # -- busy state: one shared progress bar for every background job (modules/background.py) -------------
@@ -498,7 +499,7 @@ class App(tk.Tk):
         # Both the comparison and the writing run in the background.
         web_app_url = drive_cfg["web_app_url"]
         background.run_in_background(
-            self, lambda job: common.preview_site_assets_changes(site_root, web_app_url),
+            self, lambda job: site_assets.preview_site_assets_changes(site_root, web_app_url),
             lambda changes: self._sync_assets_confirm(site_root, web_app_url, changes),
             lambda e: self._job_failed("Sync site assets", e),
             name="Comparing site assets", disable=[self.sync_btn, self.resync_btn])
@@ -522,7 +523,7 @@ class App(tk.Tk):
             theme.notify(self, "Synced", "Updated:\n" + "\n".join(written))
 
         background.run_in_background(
-            self, lambda job: common.sync_site_assets(site_root, web_app_url), synced,
+            self, lambda job: site_assets.sync_site_assets(site_root, web_app_url), synced,
             lambda e: self._job_failed("Sync site assets", e),
             name="Syncing site assets", disable=[self.sync_btn, self.resync_btn])
 
@@ -542,7 +543,7 @@ class App(tk.Tk):
             theme.notify(self, "Resynced", "Updated base.css + forms.css in {} lesson folder(s).".format(len(touched)))
 
         background.run_in_background(
-            self, lambda job: common.sync_all_lesson_stylesheets(site_root), resynced,
+            self, lambda job: site_assets.sync_all_lesson_stylesheets(site_root), resynced,
             lambda e: self._job_failed("Resync lesson stylesheets", e),
             name="Resyncing lesson stylesheets", disable=[self.sync_btn, self.resync_btn])
 
