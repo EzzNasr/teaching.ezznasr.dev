@@ -64,7 +64,7 @@ describe('approving by itself', () => {
       const be = shop('on'), sara = be.student('Sara'), omar = be.student('Omar'); first(be); let id, r;
       const request = () => be.send('request_subscription', { grade: S1, item_type: 'chapter', chapter: 1, reference: '01012345678', txn_id: '025512345678' }, sara);
       if (requestFirst) { id = request().payment_id; r = arrives(be, 250, '01012345678', '025512345678'); has(r, { match: 'approved', payment_id: id }); } else { eq(arrives(be, 250, '01012345678', '025512345678').match, 'none'); r = request(); has(r, { ok: true, auto_approved: true }); id = r.payment_id; }
-      has(paymentRow(be, id), { status: 'approved', decided_at: '2026-12-01 12:00:00' }); has(sms(be, '025512345678'), { status: 'used', payment_id: id });
+      has(paymentRow(be, id), { status: 'approved', decided_at: '2026-12-01 12:00:00' }); has(sms(be, '025512345678'), { status: 'used', payment_id: id, note: 'auto-approved 2026-12-01 12:00:00' });
       eq(row(be, 'Entitlements', { phone: sara.phone }).map(e => [e.scope, e.expires_at, e.source]), [[S1 + '#ch1', '2027-08-01', 'payment:' + id]]); eq([canWatch(be, sara, S1 + '/intro'), canWatch(be, sara, S1 + '/lists'), canWatch(be, omar, S1 + '/intro')], [true, false, false]);
     });
   });
@@ -96,6 +96,11 @@ describe('approving by itself', () => {
     eq(arrives(be, 250, '01012345678', '025512345678').match, 'several'); eq([one, two].map(i => paymentRow(be, i).status), ['pending', 'pending']);
     be = shop('on'); sara = be.student('Sara'); omar = be.student('Omar'); first(be); const a = chapter(be, sara, 1, { reference: '01012345678', txn_id: 'UNKNOWN1' }), b = chapter(be, omar, 1, { reference: '01012345678', txn_id: '025512345678' });
     has(arrives(be, 250, '01012345678', '025512345678'), { match: 'approved', payment_id: b }); eq(paymentRow(be, a).status, 'pending');
+  });
+
+  it('two payments from the same number for one request are left to the owner', () => {
+    const be = shop('on'), sara = be.student('Sara'); first(be); arrives(be, 250, '01012345678', '025512345678'); const id = chapter(be, sara, 1, { reference: 'x', txn_id: 'UNKNOWN1' }); be.edit('Payments', { payment_id: id }, { reference: '01012345678' });
+    eq(arrives(be, 250, '01012345678', '025512345679').match, 'several'); eq([paymentRow(be, id).status, be.rows('PayTxns').slice(1).map(s => s.status)], ['pending', ['unused', 'unused']]);
   });
 
   it('somebody else\'s money, or only the same amount, approves nothing', () => {

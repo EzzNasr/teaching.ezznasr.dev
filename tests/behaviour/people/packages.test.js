@@ -71,6 +71,10 @@ describe('changing a package', () => {
     has(be.send('admin_package_list', {}, be.owner).packages, { length: 1 }); eq(be.send('admin_package_list', {}, be.owner).packages[0].sold, 2, 'both sales count for the one package');
   });
 
+  it('when the owner says no, buyers of every older version stay as they were', () => {
+    const be = world(), sara = be.student('Sara'); made(be, { lessons: [A, B] }); approve(be, buy(be, sara, 1)); made(be, { id: 1, lessons: [A] }); eq(made(be, { id: 2, lessons: [A, D], share_new: false }).id, 3); eq(watchable(be, sara, ALL), [A, B]);
+  });
+
   it('taking a lesson out never takes it from those who paid', () => {
     const be = world(), sara = be.student('Sara'), omar = be.student('Omar'); made(be, { lessons: [A, B] }); approve(be, buy(be, sara, 1)); const waiting = buy(be, omar, 1);
     eq(made(be, { id: 1, lessons: [A, C] }).id, 2); eq(watchable(be, sara, ALL), [A, B, C], 'she keeps the old one and gets the new one');

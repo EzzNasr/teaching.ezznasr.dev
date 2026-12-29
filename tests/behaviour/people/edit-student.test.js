@@ -48,7 +48,8 @@ describe('name and parent number', () => {
     const { be, c, sara, adam } = world(), changes = { name: 'Changed' };
     edit(be, adam, sara.phone, { name: 'Sara M' });
     [undefined, sara, c.omar, c.math, c.helper, c.assistant, be.owner, be.app].forEach(p => refusesAndSavesNothing(be, 'p4_teacher_update_student', { student: sara.phone, changes }, p, null, p && p.name));
-    [c.omar.phone, '01055555555', '', c.helper.phone, c.math.phone, be.owner.phone, adam.phone].forEach(student => refusesAndSavesNothing(be, 'p4_teacher_update_student', { student, changes }, adam, /not authorized/i, student));
+    [c.helper, c.assistant, c.math].forEach(p => { be.send('admin_grant_access', { phone: p.phone, scope: L1 }, be.owner); be.send('admin_group_add', { group: 'Adam group', phone: p.phone }, be.owner); }); be.send('p4_admin_set_group_owner', { group: 'Adam group', owner_phone: adam.phone }, be.owner);
+    [c.omar.phone, '01055555555', '', c.assistant.phone, c.helper.phone, c.math.phone, be.owner.phone, adam.phone].forEach(student => refusesAndSavesNothing(be, 'p4_teacher_update_student', { student, changes }, adam, /not authorized/i, student));
   });
 });
 
