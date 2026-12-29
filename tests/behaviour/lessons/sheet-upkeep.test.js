@@ -75,6 +75,23 @@ describe('putting back results that were deleted from the sheet', () => {
   });
 });
 
+describe('a result that was put back', () => {
+  const again = (be, who) => be.send('upload_quiz_result', { client_id: 'attempt-0001', subject: 'programming', lesson: last(L.prog), lesson_path: L.prog, quiz_title: 'Quiz', name: who.name, start_time: '2026-11-30T09:50:00Z', end_time: '2026-11-30T09:59:00Z', score: 2, total: 3, questions: [{ question: 'a', is_correct: true }] }, who);
+
+  it('is the same row as before, so the phone sending it once more adds nothing', () => {
+    const be = start(), sara = be.student('Sara', { phone: '01000000002' }); hand(be, sara, 'attempt-0001'); homework(be, sara, 'homework-0001');
+    const before = [be.rows('QuizResults'), be.rows('Submissions')]; loseRows(be, 'QuizResults', sara.phone); loseRows(be, 'Submissions', sara.phone);
+    be.runJob('restoreAllFromDrive'); eq([be.rows('QuizResults'), be.rows('Submissions')], before);
+    has(again(be, sara), { ok: true, duplicate: true }); eq(be.rows('QuizResults').length, 1);
+  });
+
+  it('is not added next to a homework the teacher has marked since, or a very long one', () => {
+    const be = start(), sara = be.student('Sara'); hand(be, sara, 'attempt-0001'); homework(be, sara, 'homework-0001', { submission_type: 'graded', text: undefined, answers: [{ type: 'written', question: 'a' }] }); homework(be, sara, 'homework-0002', { text: 'long '.repeat(12000) });
+    be.edit('Submissions', { submission_type: 'graded' }, { answers_json: '[{"type":"written","question":"a","marks":4}]' });
+    quietly(be, () => be.runJob('restoreAllFromDrive')); eq(be.rows('Submissions').length, 2);
+  });
+});
+
 describe('the shorter buttons', () => {
   it('one looks for lost results of the last thirty days only', () => {
     const be = start(), sara = be.student('Sara'); hand(be, sara, 'attempt-old1'); be.wait({ days: 25 }); hand(be, sara, 'attempt-new1', { start_time: '2026-12-25T09:50:00Z', end_time: '2026-12-25T09:59:00Z' }); be.wait({ days: 10 });

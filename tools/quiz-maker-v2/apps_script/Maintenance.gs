@@ -223,13 +223,17 @@ function _restoreFromDrive(days) {
   var qSheet = _quizResultsSheet();
   var sSheet = _submissionsSheet();
 
-  // What the sheet already has.
-  var haveQ = {};
+  // What the sheet already has. A file names its own attempt (dedupe_keys); older files don't, and are compared by content.
+  var haveKey = {}, haveQ = {};
+  function isSaved(d) { return (d.dedupe_keys || []).some(function (k) { return haveKey[k]; }); }
+  function keyOf(d, made) { var k = (d.dedupe_keys || [])[0] || made; haveKey[k] = true; return k; }
   _sheetValuesAsObjects(qSheet).forEach(function (r) {
+    haveKey[r.dedupe_key] = true;
     haveQ[[_phoneKey(r.student_id), r.subject, r.lesson, _cairoTime(r.start_time)].join("|")] = true;
   });
   var haveS = {};   // key -> [ms, ...]
   _sheetValuesAsObjects(sSheet).forEach(function (r) {
+    haveKey[r.dedupe_key] = true;
     var k = [_phoneKey(r.student_id), r.subject, r.lesson, r.submission_type, _md5(_subContent(r.submission_type, r.answers_json, r.url, r.file_name, r.text))].join("|");
     (haveS[k] = haveS[k] || []).push(_msOf(r.submitted_time));
   });
@@ -254,13 +258,13 @@ function _restoreFromDrive(days) {
     if (!d.student_id) return;
     var start = _cairoTime(d.start_time);
     var key = [_phoneKey(d.student_id), d.subject, d.lesson, start].join("|");
-    if (haveQ[key]) return;
+    if (isSaved(d) || haveQ[key]) return;
     _appendByHeader(qSheet, {
       student_id: d.student_id, name: d.name, subject: d.subject, lesson: d.lesson, quiz_title: d.quiz_title,
       date: _cairoDate(start) || d.date, start_time: start, end_time: _cairoTime(d.end_time),
       score: d.score, total: d.total,
       questions_json: JSON.stringify(d.questions || d.wrong_questions || []),
-      dedupe_key: "q:" + key,
+      dedupe_key: keyOf(d, "q:" + key), lesson_path: d.lesson_path || "",
     });
     haveQ[key] = true; addedQ++;
   });
@@ -271,14 +275,15 @@ function _restoreFromDrive(days) {
     var content = _subContent(d.submission_type, JSON.stringify(d.answers || []), d.url, d.file_name, d.text);
     var key = [_phoneKey(d.student_id), d.subject, d.lesson, d.submission_type, _md5(content)].join("|");
     var seen = haveS[key] || [];
-    if (seen.some(function (t) { return !isNaN(ms) && !isNaN(t) && Math.abs(t - ms) <= 120000; })) return;
+    if (isSaved(d) || seen.some(function (t) { return !isNaN(ms) && !isNaN(t) && Math.abs(t - ms) <= 120000; })) return;
     var fullText = d.text || "", truncated = fullText.length > TEXT_CELL_LIMIT;
     _appendByHeader(sSheet, {
       student_id: d.student_id, name: d.name, subject: d.subject, lesson: d.lesson,
       submission_type: d.submission_type, text: truncated ? fullText.slice(0, TEXT_CELL_LIMIT) : fullText,
       text_truncated: truncated, url: d.url, note: d.note, file_id: d.file_id, file_name: d.file_name,
       date: _cairoDate(when) || d.date, submitted_time: when, score: d.score, total: d.total,
-      answers_json: JSON.stringify(d.answers || []), dedupe_key: "r:" + key + "|" + ms,
+      answers_json: JSON.stringify(d.answers || []), dedupe_key: keyOf(d, "r:" + key + "|" + ms),
+      lesson_path: d.lesson_path || "",
     });
     (haveS[key] = haveS[key] || []).push(ms); addedS++;
   });
