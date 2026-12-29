@@ -153,6 +153,11 @@ describe('looking at the answers after a quiz', () => {
     be.deleteRowAfterRead('QuizResults', { student_id: omar.phone }); eq(review(be, sara).review, before); eq(be.rows('QuizResults').length, 2);
   });
 
+  ['lesson_path', 'quiz_title', 'subject'].forEach(col => it('an older results sheet without the column ' + col + ' still shows the answers', () => {
+    const be = ready(), sara = be.student('Sara'); hand(be, sara, raw(RIGHT)); const score = review(be, sara).review.score;
+    be.loseColumn('QuizResults', col); eq((review(be, sara).review || {}).score, score);
+  }));
+
   it('shows the latest try, or the one that is asked for', () => {
     const be = ready(), sara = be.student('Sara'); hand(be, sara, raw([])); be.wait({ hours: 1 }); hand(be, sara, raw(RIGHT, { client_id: 'attempt-0002', start_time: '2026-12-01T10:50:00Z' }));
     eq(review(be, sara).review.score, 7.5); eq(review(be, sara, { client_id: 'attempt-0001' }).review.score, 0);
