@@ -188,7 +188,8 @@ function dbSheetTable_(name, def, book) {
      */
     whole: function (found) {
       var known = Object.keys(found).filter(function (k) { return k !== "_row"; });
-      function same(r) { return known.every(function (k) { return String(r[k]) === String(found[k]); }); }
+      function text(v) { return v === undefined || v === null ? "" : String(v); }     // a column the sheet lacks
+      function same(r) { return known.every(function (k) { return text(r[k]) === text(found[k]); }); }
       for (var at = found._row, tries = 0; at && tries < 3; tries++) {
         var rec = table.row(at);
         if (rec && same(rec)) return rec;

@@ -59,6 +59,13 @@ describe('the data layer', () => {
     eq(t.rows({ columns: ['status', 'payment_id', 'name'] }), [{ _row: 2, status: 'S2', payment_id: 'P2', name: 'N2' }, { _row: 3, status: 'S3', payment_id: 'P3', name: 'N3' }]);
   });
 
+  it('the whole row is also found in an older sheet that lacks one of the columns asked for', () => {
+    const be = start(); table(be, 'Payments').addAll([{ payment_id: 'P1', status: 'pending', name: 'N1' }, { payment_id: 'P2', status: 'approved', name: 'N2' }]);
+    be.loseColumn('Payments', 'name');
+    const t = table(be, 'Payments'), found = t.rows({ columns: ['payment_id', 'name'] })[1];
+    eq((t.whole(found) || {}).status, 'approved');
+  });
+
   it('removing rows in any order, some side by side, one named twice: exactly those go', () => {
     const be = start(), t = table(be, 'Payments');
     const n = t.addAll([1, 2, 3, 4, 5, 6, 7].map(i => ({ payment_id: 'P' + i })));
