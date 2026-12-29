@@ -209,13 +209,14 @@ test("open password resets stay behind, a waiting WhatsApp message is reported s
 
 test("attendance: ids keep their zeros, test data stays behind, a check-in without its lecture is reported", () => {
   const out = go({
-    AttUsers: "user_id,name,pw_hash,status\nU-0000000A,Doctor A,h,active\n",
+    AttUsers: "user_id,name,pw_hash,status\nU-0000000A,Doctor A,h,active\nU-0000000D,DEMO Doctor,h2,active\n",
     AttStudents: "student_id,name,device_id,status\n0600925,Zed,D-1,active\n99990001,Test,D-2,active\n",
     AttDevices: "device_id,student_id,secret_hash,fp_hash,bound_at,status\nD-1,0600925,s1,f,2026-12-01T08:00:00.000Z,revoked\nD-1,0600925,s1,f,2026-12-02T08:00:00.000Z,active\n",
     AttSessions: "session_id,course,room_id,start_utc,close_utc,status,owner_user_id,owner_name\nS1,Logic,,2026-12-01T08:00:00.000Z,2026-12-01T08:10:00.000Z,closed,,\nST,ATT-TEST,,2026-12-01T08:00:00.000Z,2026-12-01T08:10:00.000Z,closed,,\n",
     AttCheckins: "checkin_id,session_id,student_id,device_id,server_utc,flags,status,reviewed_by\nc1,S1,0600925,D-1,2026-12-01T08:01:00.000Z,SAME_DEVICE_TWO_IDS,blocked,\nc2,S1,0600925,D-1,2026-12-01T08:02:00.000Z,\"GEO_WEAK,NEW_DEVICE\",ok,\nc3,S9,0600925,D-1,2026-12-01T08:02:00.000Z,,ok,\n"
   });
   assert.deepEqual(out.tables.att_students.map(s => s.id), ["0600925"]);
+  assert.deepEqual(out.tables.att_users.map(u => u.name), ["Doctor A"]);
   assert.equal(out.tables.att_devices[0].status, "active");
   assert.deepEqual(out.tables.att_checkins.map(x => [x.id, x.flags]), [["c2", "{GEO_WEAK,NEW_DEVICE}"]]);
   assert.match(why(out, "AttCheckins", "rejected")[0], /S9 is not in AttSessions/);

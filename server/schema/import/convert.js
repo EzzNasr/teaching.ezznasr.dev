@@ -723,6 +723,7 @@ function convert(tabs, options = {}) {
   // ===================================================================== attendance book
 
   const users = new Set(["ADMIN"]), attStudents = new Set(), rooms = new Set(), sessions = new Set(), testSessions = new Set();
+  const isTest = name => /^(ATT-TEST|DEMO )/.test(name);  // docs/attendance/demo-data.md
   const uni = (r, col = "student_id") => {
     const id = c.latin(r.word(col)).replace(/^'/, "");
     if (/^999[789]\d{4}$/.test(id)) throw new Skip("test or demo student");
@@ -732,7 +733,7 @@ function convert(tabs, options = {}) {
   const owner = r => { const o = r.word("owner_user_id") || "ADMIN"; if (!users.has(o)) throw new Bad(`the teacher ${o} is not in AttUsers`); return o; };
   tab("AttUsers", r => {
     const id = r.word("user_id").toUpperCase();
-    if (/^ATT-TEST/.test(r.word("name"))) throw new Skip("test user");
+    if (isTest(r.word("name"))) throw new Skip("test or demo user");
     if (!id) throw new Bad("no user id");
     if (users.has(id)) throw new Merge("the same user id as an earlier row");
     const status = r.oneOf("status", ["active", "disabled"]);
@@ -761,7 +762,7 @@ function convert(tabs, options = {}) {
     const first = once();
     tab("AttRooms", r => {
       const id = r.word("room_id"), name = r.word("name"), lat = r.mustNumber("lat"), lng = r.mustNumber("lng");
-      if (name === "ATT-TEST-ROOM") throw new Skip("test room");
+      if (isTest(name)) throw new Skip("test or demo room");
       if (!id || lat === null || lng === null) throw new Bad("no room number or place");
       const o = owner(r);
       first([o, name], null, r); rooms.add(id);
@@ -771,7 +772,7 @@ function convert(tabs, options = {}) {
   tab("AttSessions", r => {
     const id = r.word("session_id"), stamp = col => { const w = c.when(r.get(col), options.dayFirst); if (!w) throw new Bad(`no ${col}`); return new Date(w.ms).toISOString(); };
     r.get("owner_name");
-    if (r.word("course") === "ATT-TEST") { testSessions.add(id); throw new Skip("test lecture"); }
+    if (isTest(r.word("course"))) { testSessions.add(id); throw new Skip("test or demo lecture"); }
     if (!id) throw new Bad("no lecture number");
     if (sessions.has(id)) throw new Merge("the same lecture as an earlier row");
     let room = r.word("room_id") || null;
