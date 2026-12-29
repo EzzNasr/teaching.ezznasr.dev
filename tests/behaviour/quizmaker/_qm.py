@@ -262,6 +262,8 @@ class Desk:
         uuid.uuid4 = _REAL_UUID4
         if self.root is not None:
             try:
+                for job in self.root.tk.splitlist(self.root.tk.call("after", "info")):
+                    self.root.after_cancel(job)         # timers still waiting when the window goes
                 self.root.destroy()
             except tk.TclError:
                 pass
