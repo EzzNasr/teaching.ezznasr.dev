@@ -77,4 +77,13 @@ describe('what the quiz page receives', () => {
     const r = be.send('get_quiz', { lesson: L.prog }); eq(r.features, { deferred: true, camera: false }); eq(r.quiz.questions.map(q => q._i), [1, 2, 3, 4, 5]);
   });
 });
+
+describe('a lesson that is in the sheet twice', () => {
+  it('serves the first row, and saving again changes what the page shows', () => {
+    const be = start(); putQuiz(be, L.prog, quiz({ title: 'First' }));
+    be.seed('QuizContent', [], [{ lesson: L.prog, content_json: JSON.stringify(quiz({ title: 'Second copy' })) }]); be.wait({ minutes: 5 });
+    eq(be.send('get_quiz', { lesson: L.prog }).quiz.title, 'First');
+    putQuiz(be, L.prog, quiz({ title: 'Edited' })); eq(be.send('get_quiz', { lesson: L.prog }).quiz.title, 'Edited');
+  });
+});
 finish();

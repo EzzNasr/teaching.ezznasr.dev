@@ -238,6 +238,28 @@ describe('the log of access changes', () => {
   });
 });
 
+describe('rows changed by hand', () => {
+  it('a student listed twice in a group gets one entry of access, not two', () => {
+    const be = start(), sara = be.student('Sara'); be.send('admin_group_add', { group: 'G', phone: sara.phone }, be.owner);
+    be.seed('Groups', be.columns('Groups'), [be.rows('Groups')[0]]);
+    has(be.send('admin_group_grant_access', { group: 'G', scope: A, days: 10 }, be.owner), { ok: true });
+    eq(be.rows('Entitlements').map(r => [r.phone, r.scope]), [[sara.phone, A]]);
+  });
+
+  it('taking lessons back from many also takes access whose lesson was typed with capital letters', () => {
+    const be = start(), sara = be.student('Sara'); lockedVideos(be, A); grant(be, sara.phone, A);
+    eq(be.edit('Entitlements', { phone: sara.phone }, { scope: A.toUpperCase() }), 1); ok(canWatch(be, sara, A));
+    has(be.send('p3_admin_bulk_revoke', { kind: 'lesson', lessons: [A], members: [sara.phone] }, be.owner), { ok: true, applied: 1 });
+    eq([be.rows('Entitlements'), canWatch(be, sara, A)], [[], false]);
+  });
+
+  it('taking access back leaves a payment the owner marked as rejected as rejected', () => {
+    const be = start(), sara = be.student('Sara'), id = payLesson(be, sara, A); approve(be, id); be.edit('Payments', { payment_id: id }, { status: 'rejected' });
+    has(revoke(be, { phone: sara.phone, scope: A }), { ok: true, payments_revoked: [] });
+    eq(paymentRow(be, id).status, 'rejected');
+  });
+});
+
 describe('chapter and term of a lesson', () => {
   const set = (be, lesson, chapter, term, who) => be.send('admin_set_lesson_tags', { lesson, chapter, term }, who || be.owner);
   it('are saved, changed and cleared; the list follows', () => {

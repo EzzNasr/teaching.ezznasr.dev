@@ -1,7 +1,7 @@
 // A student says "I paid" for a lesson, and the owner or the teacher decides: on the dashboard or by a tap in Telegram.
 'use strict';
 const { start, describe, it, eq, ok, has, refused, finish } = require('../_backend');
-const { S1, SCI1, holds, paymentRow, row, refusesAndSavesNothing, cast, notTheOwner, lockedVideos, canWatch, proof, payLesson, paySub, decide, approve, getsInFirst, TELEGRAM } = require('./_people');
+const { S1, SCI1, holds, paymentRow, row, refusesAndSavesNothing, cast, notTheOwner, lockedVideos, canWatch, proof, payLesson, paySub, decide, approve, getsInFirst, renameColumn, TELEGRAM } = require('./_people');
 const A = S1 + '/loops', B = S1 + '/lists', SCI = SCI1 + '/chapter-1-lesson-1';
 const ask = (be, who, o) => be.send('request_access', Object.assign(proof(), { lesson: A }, o), who);
 
@@ -113,6 +113,13 @@ describe('deciding from Telegram', () => {
     const [sci, to1] = chats(() => paySub(be, c.sara, SCI1, { item_type: 'chapter', chapter: 1 })), [prog, to2] = chats(() => payLesson(be, c.omar, A)); ok(to1.includes('222'), 'the science request reached him: ' + to1); ok(!to2.includes('222'), 'the programming one did not');
     tap(be, 'ap:' + prog, { from: 222, chat: 222 }); eq(paymentRow(be, prog).status, 'pending'); tap(be, 'ap:' + sci, { from: 222, chat: 222 }); eq(paymentRow(be, sci).status, 'approved');
     eq(be.send('p4_admin_list_teachers', {}, be.owner).teachers.find(t => t.phone === c.science.phone).telegram, true);
+  });
+});
+describe('a damaged list of payments', () => {
+  it('approving is refused and opens nothing when a column of the payments was renamed', () => {
+    const be = start(), sara = be.student('Sara'), id = payLesson(be, sara, S1 + '/loops'); renameColumn(be, 'Payments', 'decided_at', 'decided on');
+    refusesAndSavesNothing(be, 'admin_decide_payment', { payment_id: id, decision: 'approve' }, be.owner);
+    eq(holds(be, sara.phone), {});
   });
 });
 finish();

@@ -16,6 +16,18 @@ describe('signing in', () => {
     has(be.send('check_session', {}, oldPhone), { valid: false });
   });
 
+  it('an account without a saved session opens only after signing in', () => {
+    const be = start(), sara = be.student('Sara');
+    be.edit('Students', { display_name: 'Sara' }, { session_token: '' });
+    [undefined, null, '', 'null', [], [''], {}, 0, false, true].forEach(session_token => {
+      const who = { creds: { student_id: sara.creds.student_id, session_token } };
+      const { result, saved } = be.savedDuring(() => be.send('get_my_results', {}, who));
+      refused(result, null, 'session ' + JSON.stringify(session_token));
+      eq(saved, false, 'something was saved');
+    });
+    has(be.signIn(sara).login, { ok: true });
+  });
+
   it('a wrong password is refused and changes nothing', () => {
     const be = start(), sara = be.student('Sara');
     const { result, saved } = be.savedDuring(() => be.send('login_student', { phone: sara.phone, password_hash: be.password('wrong') }));
