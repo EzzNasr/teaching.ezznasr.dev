@@ -2080,6 +2080,17 @@
       ]
     },
     {
+      "id": "R-DEP-3",
+      "title": "Quiz Maker's Deploy backend button sends the whole backend in one press, however many files it has",
+      "status": "active",
+      "needs": "python",
+      "owner": "refactor-2026-12",
+      "cmd": [
+        "node",
+        "tests/test_one_button_deploy.js"
+      ]
+    },
+    {
       "id": "R-DEP-2",
       "title": "Quiz Maker 'Deploy backend' menu (modules/deploy_runner.py): check = dry run, deploy = --yes; a missing script or clasp explains itself; nothing deploys unless DEPLOY is typed in the window; the app asks first",
       "status": "active",
