@@ -29,7 +29,7 @@
                                                     two or more teachers, which cannot be split). Per bucket: gross, platform fee,
                                                     net, per-course totals and every purchase (owner only; names, no phones).
    The report holds counts and sums only: no student name, phone or payment reference.
-     teacher_revenue_report   {}                 -> the TEACHER's read-only page (dashboard/my-revenue.html, Phase 2.5 F):
+     teacher_revenue_report   {}                 -> the TEACHER's read-only page (dashboard/my-revenue.html):
                                                     cards, courses > lessons (price, videos, visible), every purchase in
                                                     HIS subjects (student name, item, method, date; never a phone or a
                                                     payment reference). The owner gets HIS OWN subjects: those no teacher is assigned to.
@@ -312,7 +312,7 @@ function admin_revenue_fill_old(payload) {
 }
 
 
-/* ---------------------------------------------------------------- the teacher's own page (Phase 2.5 F) */
+/* ---------------------------------------------------------------- the teacher's own page */
 
 // The caller's context when he may open the teacher page, or null: a teacher by session (his subjects) or the owner.
 function rev_teacherCtx_(payload) {
