@@ -22,7 +22,7 @@ function handleUploadAttachment(payload) {
 function handleDeleteAttachment(payload) {
   _requireAdminAny(payload);
   if (!payload.file_id) throw new Error("Missing file_id.");
-  // P4-S1: the admin token alone must not be able to trash any Drive file it is handed. The file
+  // P4-S1 (plan 0.2): the admin token alone must not be able to trash any Drive file it is handed. The file
   // must sit inside the attachments folder (ATTACHMENTS_FOLDER_ID, the folder handleUploadAttachment
   // writes to), checked up the parent chain. Anything else, or anything that cannot be resolved,
   // is refused and nothing is trashed (fails closed).
