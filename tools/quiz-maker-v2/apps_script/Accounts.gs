@@ -49,6 +49,7 @@ function handleCheckStudent(payload) {
 
 function handleRegisterStudent(payload) {
   if (!payload.phone || !payload.password_hash) throw new Error("Missing phone or password.");
+  if (!_normalizePhone(payload.phone)) throw new Error("Enter a valid phone number.");
   // Locked: the row is written by header name at "last row + 1", so two
   // registrations arriving together must not pick the same row (and a
   // double-tap must not create two accounts).

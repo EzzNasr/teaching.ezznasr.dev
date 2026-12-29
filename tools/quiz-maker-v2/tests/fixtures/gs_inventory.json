@@ -51,7 +51,7 @@
   "tools/quiz-maker-v2/apps_script/WatchProgress.gs",
   "tools/quiz-maker-v2/apps_script/WrittenAnswers.gs"
  ],
- "count": 1337,
+ "count": 1338,
  "items": {
   "ATTACH_LIST_MAX": {
    "kind": "var",
@@ -4691,7 +4691,7 @@
   "handleRegisterStudent": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Accounts.gs",
-   "hash": "47eb5e9c144843dc"
+   "hash": "28c66a873d3a0706"
   },
   "handleReportPhotos": {
    "kind": "function",
@@ -5911,7 +5911,7 @@
   "pi_cleanTxnRef_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/PaymentIntake.gs",
-   "hash": "3288440694e105be"
+   "hash": "b7edd38432cbb2e4"
   },
   "pi_closeAllOpenSms": {
    "kind": "function",
@@ -5958,10 +5958,15 @@
    "file": "tools/quiz-maker-v2/apps_script/PaymentIntake.gs",
    "hash": "5491aee800401c3e"
   },
+  "pi_latinDigits_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/PaymentIntake.gs",
+   "hash": "084e30d080f9e2d5"
+  },
   "pi_ledger_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/PaymentIntake.gs",
-   "hash": "6a6e0ca49fc68772"
+   "hash": "30b39bca7c770f35"
   },
   "pi_mode_": {
    "kind": "function",
@@ -5996,7 +6001,7 @@
   "pi_parseSms_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/PaymentIntake.gs",
-   "hash": "90e513403ee7d778"
+   "hash": "d14b27a86fa4973f"
   },
   "pi_paymentStatus_": {
    "kind": "function",
@@ -6051,7 +6056,7 @@
   "pi_studentClaims_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/PaymentIntake.gs",
-   "hash": "8d435566eb17bd8e"
+   "hash": "8bad568322ad7272"
   },
   "pi_tryMatch_": {
    "kind": "function",

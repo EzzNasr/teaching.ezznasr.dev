@@ -64,6 +64,7 @@ describe('registering', () => {
     const be = start();
     refusesAndSavesNothing(be, 'register_student', { password_hash: 'x', display_name: 'No phone' });
     refusesAndSavesNothing(be, 'register_student', { phone: '01012345678', display_name: 'No password' });
+    ['my phone', '+', '---'].forEach(phone => refusesAndSavesNothing(be, 'register_student', { phone, password_hash: 'x', display_name: 'No digits' }));
   });
 
   it('the owner hears about each new student on Telegram, with the name made safe', () => {
