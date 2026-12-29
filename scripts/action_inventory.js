@@ -26,8 +26,8 @@ function read(f) { return fs.readFileSync(f, 'utf8'); }
 function routerActions() {
   const src = read(path.join(GS_DIR, 'Code.gs'));
   const start = src.indexOf('\nfunction doPost(');
-  const end = src.indexOf('\nfunction ', start + 10);
-  if (start < 0 || end < 0) throw new Error('doPost not found in Code.gs');
+  if (start < 0) throw new Error('doPost not found in Code.gs');
+  const next = src.indexOf('\nfunction ', start + 10), end = next < 0 ? src.length : next;
   const body = src.slice(start, end);
   const out = new Set();
   const re = /case\s+"([a-z0-9_]+)"\s*:/g;

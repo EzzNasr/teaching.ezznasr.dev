@@ -1,3 +1,6 @@
+// Permissions: who is calling, and what they may do. P4_ACTIONS lists every action with its rule; p4_gate checks it before the
+// router runs anything. An action that is not listed is refused to teachers and their assistants.
+
 // Phase4_Scope.gs  (P4 / S2: authorization core)
 //
 // Paste into the same Apps Script project as Code.gs (File > New > Script). Does NOT edit Code.gs;
@@ -16,7 +19,7 @@
 // ============================================================================
 // 1. Subjects
 // ============================================================================
-var P4_SUBJECTS = ["programming", "english", "math"];
+var P4_SUBJECTS = ["programming", "english", "math", "science"];
 
 // Per-request globals (Apps Script starts every request with a fresh global scope; p4_gate resets them anyway).
 var P4_CTX_ = null;
@@ -214,15 +217,17 @@ var P4_ACTIONS = (function () {
       t[n] = r;
     });
   }
-  // Attachments (desktop token only)
-  add("upload_attachment", { rule: "LW", needs: ["LW"], L: ["subject"], Lsoft: ["lesson"], tok: true });
-  add("delete_attachment", { rule: "LW", needs: ["LW"], res: "attachment", tok: true });
+  // Attachments (desktop token, and since Phase 2.5 step G the dashboard session: the teacher's "My lessons" page)
+  add("upload_attachment", { rule: "LW", needs: ["LW"], L: ["subject"], Lsoft: ["lesson"], tok: true, ses: true });
+  add("delete_attachment", { rule: "LW", needs: ["LW"], res: "attachment", tok: true, ses: true });
+  add("admin_set_attachments", { rule: "LW", needs: ["LW"], L: ["lesson"], tok: true, ses: true });
+  add("get_attachments", { rule: "PUB", needs: [] });
   // Videos
   add("admin_set_video", { rule: "LW", needs: ["LW"], L: ["lesson"], tok: true, ses: true });
   add("admin_set_video_parts", { rule: "LW", needs: ["LW"], L: ["lesson"], tok: true, ses: true });
   add("admin_list_videos", { rule: "LF", needs: [], tok: true, ses: true, filter: "p4f_admin_list_videos" });
   // Quiz content and written models
-  add("admin_set_quiz_content admin_get_quiz_content admin_set_written_models", { rule: "LW", needs: ["LW"], L: ["lesson"], tok: true });
+  add("admin_set_quiz_content admin_get_quiz_content admin_set_written_models", { rule: "LW", needs: ["LW"], L: ["lesson"], tok: true, ses: true });
   add("admin_get_written_models", { rule: "LW", needs: ["LW"], L: ["lesson"], tok: true, ses: true });
   // Locks and tags (dashboard)
   add("admin_set_lesson_lock admin_set_quiz_lock admin_set_lesson_tags", { rule: "LW", needs: ["LW"], L: ["lesson"], ses: true });
@@ -252,11 +257,20 @@ var P4_ACTIONS = (function () {
   // Follow-up
   add("admin_followup_set_attendance", { rule: "SP", needs: ["SP", "GP"], St: ["items[].phone"], G: ["group"], opt: ["GP"], ses: true });
   add("admin_followup_save_group", { rule: "GP", needs: ["GP"], G: ["group"], ses: true });
+  // FU2 (integration): "reminder sent" / "advance done" on the follow-up page, same scope as saving that group. The other
+  // admin_fu2_* and admin_req_* actions are deliberately NOT listed: they stay owner + owner-assistant only (deny by default).
+  add("admin_fu2_mark_done", { rule: "GP", needs: ["GP"], G: ["group"], ses: true });
   add("admin_followup_save_templates", { rule: "ALLOW", needs: [], ses: true });
   add("admin_student_summary", { rule: "SP", needs: ["SP"], St: ["student"], ses: true, filter: "p4f_admin_student_summary" });
   add("admin_monthly_review", { rule: "SP", needs: ["SP", "GP"], St: ["student"], G: ["group"], opt: ["SP", "GP"], any: true, ses: true, filter: "p4f_admin_monthly_review" });
   add("admin_log_parent_notification", { rule: "SP", needs: ["SP"], St: ["student"], ses: true });
   // Written answers: the stored answer decides the student and the lesson
+  // Centre (paper) results: the exam list is filtered by the handler; one exam needs its lesson in scope, recording also the student
+  add("admin_centre_exams", { rule: "ALLOW", needs: [], ses: true });
+  add("admin_centre_exam", { rule: "LW", needs: ["LW"], L: ["lesson"], ses: true });
+  add("admin_centre_record", { rule: "LW", needs: ["LW", "SP"], L: ["lesson"], St: ["student"], ses: true });
+  // Recalculating saved results: the lesson must be the caller's (owner, or a teacher of its subject). Not for assistants.
+  add("admin_remark_saved", { rule: "LW", needs: ["LW"], L: ["lesson"], ses: true });
   add("admin_grade_written get_written_image", { rule: "SP", needs: ["SP", "LW"], res: "written", ses: true });
   // Owner only
   add("admin_migrate_lesson_keys p3_admin_set_role p3_admin_backfill_submission", { rule: "O", needs: [] });
@@ -265,7 +279,18 @@ var P4_ACTIONS = (function () {
   add("p3_admin_list_staff p3_admin_diagnose_submissions p3_admin_restore_submissions p3_admin_flag_status", { rule: "O", needs: [] });
   add("p4_admin_set_teacher p4_admin_list_teachers p4_admin_set_group_owner p4_admin_tg_unlink p4_admin_list_edit_log p4_admin_teacher_stats", { rule: "O", needs: [] });
   // Revenue page (Revenue.gs, Nov 2026): owner only
-  add("admin_revenue_report admin_revenue_set_price admin_revenue_fill_old", { rule: "O", needs: [] });
+  add("admin_revenue_report admin_revenue_set_price admin_revenue_fill_old admin_revenue_set_fee admin_revenue_by_teacher", { rule: "O", needs: [] });
+  add("admin_set_student_status", { rule: "O", needs: [] });
+  // PaymentIntake.gs: a phone forwarding wallet SMS. No staff session: the handler checks the per-phone source key; teachers/assistants are refused.
+  add("payment_notice", { rule: "O", needs: [] });
+  // Subscription cards (Packages.gs, Dec 2026): the owner, or a teacher (never an assistant); the handlers keep a
+  // teacher to the grades of their own subjects and never let one change a payment text
+  add("admin_package_list admin_package_save admin_package_remove admin_subcard_save", { rule: "T", needs: [], ses: true });
+  // Phase 2.5 F: the teacher's own revenue page, read only; the handler keeps only his subjects (assistants: never)
+  add("teacher_revenue_report", { rule: "T", needs: [], ses: true });
+  // WhatsApp phase B2 (FollowupTeacher.gs): a teacher queues their own students' quiz marks. The one admin_fu2_* exception:
+  // the handlers keep a teacher to their subjects and their linked students and build every number server side.
+  add("admin_fu2_tq_quizzes admin_fu2_tq_marks admin_fu2_tq_queue admin_fu2_tq_template", { rule: "T", needs: [], ses: true });
   // New teacher-side actions
   add("p4_teacher_update_student", { rule: "T", needs: ["SP"], St: ["student"], ses: true });
   add("p4_teacher_set_assistant p4_teacher_list_assistants p4_teacher_revoke_assistant", { rule: "T", needs: [], ses: true });
@@ -613,7 +638,11 @@ function p4_selfTest() {
   t("unknown plain action passes", !denied(teacher(), { action: "something_new" }));
   t("student and legacy assistant fall through", !denied({ kind: "student", via: "session", id: "s", subjects: [], principal: "" }, { action: "admin_get_all" }) && !denied(legacy(), { action: "admin_get_all" }));
   t("token on a session-only row denied", denied(teacher("token"), { action: "admin_set_lesson_lock", lesson: "math/x" }));
-  t("session on a token-only row denied", denied(teacher("session"), { action: "upload_attachment", subject: "math", lesson: "x" }));
+  // No real token-only row is left since Phase 2.5 G (quiz content and files are session rows too): a temporary test row.
+  P4_ACTIONS.admin_selftest_token_only = { rule: "LW", needs: ["LW"], L: ["lesson"], tok: true };
+  try { t("session on a token-only row denied", denied(teacher("session"), { action: "admin_selftest_token_only", lesson: "math/x" })); }
+  finally { delete P4_ACTIONS.admin_selftest_token_only; }
+  t("session may upload a file in its subject (Phase 2.5 G)", !denied(teacher("session"), { action: "upload_attachment", subject: "math", lesson: "x" }));
   t("covered lesson passes", !denied(teacher(), { action: "admin_set_lesson_lock", lesson: "math/sat/x" }));
   t("foreign lesson denied", denied(teacher(), { action: "admin_set_lesson_lock", lesson: "programming/x/y" }));
   t("missing lesson denied", denied(teacher(), { action: "admin_set_lesson_lock" }));

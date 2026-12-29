@@ -1,3 +1,5 @@
+// TeacherTelegram: a teacher links their own Telegram chat and gets the payment requests of their subject there.
+
 /* Phase4_Telegram.gs - P4 / S6: Telegram per teacher (contract section 6b).
  * A teacher links his OWN private Telegram chat to the existing payments bot. He then gets payment requests for his own
  * subject(s) and can Approve / Reject them from there, exactly like the owner. Dashboard approval keeps working.
@@ -162,7 +164,7 @@ function p4tg_payment_(id) {
 function p4tg_paymentText_(p) {
   var sub = p.scope.indexOf("#") !== -1, label = typeof _prettyLesson === "function" ? _prettyLesson(p.scope) : p.scope;
   return "💳 <b>Payment request</b>\n\n👤 " + p4tg_esc_(p.name) + "\n📱 " + p4tg_esc_(p.phone) +
-    (sub ? "" : "\n📘 " + p4tg_esc_(label)) + _paymentInfoLines(p) + (p.note && !sub ? "\n📝 " + p4tg_esc_(p.note) : "") + "\n🧾 Ref: " + p4tg_esc_(p.reference);
+    (sub ? "" : "\n📘 " + p4tg_esc_(label)) + _paymentInfoLines(p) + (p.note && !sub ? "\n📝 " + p4tg_esc_(p.note) : "") + _payProofLines(p);
 }
 
 /* ---------------------------------------------------------------- owner ping */
