@@ -41,14 +41,14 @@ function _liveGroupGrants(rules) {
 function _rememberGroupGrant(ss, key, spelling, kind, target, explicitYmd, days) {
   var today = _todayCairo();
   var now = _fmt(new Date(), TZ, true);
-  var found = _groupGrantRows(key).filter(function (r) { return r.kind === kind && r.target === target; })[0];
+  var found = _groupGrantRows(key).filter(function (r) { return r.kind === kind && r.target === target; })[0], table = db_("GroupGrants");
   var t = explicitYmd ? explicitYmd : (days ? _addDays(today, days) : "");
   if (found) {
     if (found.ymd === "") t = "";
     else if (found.ymd && t !== "" && found.ymd > t) t = found.ymd;
-    db_("GroupGrants").update(found.row, { expires_at: t, granted_at: now });
+    table.update(found.row, { expires_at: t, granted_at: now });
   } else {
-    db_("GroupGrants").add({ group_key: key, group: spelling, kind: kind, target: target, expires_at: t, granted_at: now });
+    table.add({ group_key: key, group: spelling, kind: kind, target: target, expires_at: t, granted_at: now });
   }
   return t;
 }
@@ -64,10 +64,11 @@ function _forgetGroupGrants(ss, key, kind, target) {
 // INSIDE the lock. Give newly-added phones everything the group currently gives.
 // Returns [{kind, target, expires_at}] that were applied.
 function _applyGroupGrantsTo(ss, key, spelling, phones) {
-  var live = _liveGroupGrants(_groupGrantRows(key));
+  var live = _liveGroupGrants(_groupGrantRows(key)), quizAccess = null;
   live.forEach(function (r) {
+    if (r.kind === "quiz" && !quizAccess) quizAccess = _quizAccessToWrite_();   // read once for all quizzes and students
     phones.forEach(function (phone) {
-      if (r.kind === "quiz") _grantQuizRaw(ss, phone, r.target, r.ymd, 0, "group:" + spelling);
+      if (r.kind === "quiz") _grantQuizIn_(quizAccess, phone, r.target, r.ymd, 0, "group:" + spelling);
       else _grantRaw(ss, phone, r.target, r.ymd, 0, "group:" + spelling);
     });
   });
