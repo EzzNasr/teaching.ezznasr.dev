@@ -189,7 +189,7 @@ def bulk(t):
         page = access(t)
         tab(page, "Bulk access")
         t.see(page, "Nothing changes until you press Apply after the preview.")
-        lesson = t.lessons["locked"]
+        lesson = t.lessons["math"]
         page.locator("input[type=checkbox][value='%s']" % lesson).check()
         page.get_by_role("checkbox", name=re.compile("Sunday Group")).filter(visible=True).first.check()
         before = len(t.rows("Entitlements"))
@@ -200,7 +200,8 @@ def bulk(t):
         assert len(t.rows("Entitlements")) == before, "something was granted before Apply: %s" % t.rows("Entitlements")
         apply.click()
         t.wait_until(page, lambda: can_watch(t, "hana", lesson) and can_watch(t, "sara", lesson), "the group got the lesson")
-        assert not can_watch(t, "ali", lesson), "a student outside the group got it"
+        got = sorted(r["phone"] for r in t.rows("Entitlements", scope=lesson) if r["phone"] != "01000000006")
+        assert got == ["01000000002", "01000000003", "01000000004", "01000000005"], "granted to %s" % got
 
 
 run(payments, by_hand, locks, bulk, groups)
