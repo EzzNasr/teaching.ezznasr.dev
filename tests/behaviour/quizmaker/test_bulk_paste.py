@@ -1,4 +1,5 @@
 """Bulk paste: what a pasted block of text turns into, and what the user is told."""
+import time
 import tkinter as tk
 
 import _qm as qm
@@ -86,13 +87,16 @@ def in_the_dialog():
             line = next(w for w in qm.find(dlg, tk.Label) if str(w.cget("textvariable")))
 
             def preview(text):
+                said = lambda: dlg.getvar(str(line.cget("textvariable")))
+                before = said()
                 box.delete("1.0", "end")
                 box.insert("1.0", text)
                 box.event_generate("<<Paste>>")
-                done = tk.BooleanVar(master=dlg)
-                dlg.after(700, lambda: done.set(True))
-                dlg.wait_variable(done)
-                return dlg.getvar(str(line.cget("textvariable")))
+                end = time.time() + 10          # the count follows a moment later; a busy PC takes longer
+                while said() == before and time.time() < end:
+                    dlg.update()
+                    time.sleep(0.01)
+                return said()
             seen["some"] = preview("Q: a\nA) 1 *\nB) 2\n\nTF: b\nCorrect: True\n\nTF: c\nCorrect: True")
             seen["none"] = preview("just words")
             d.button_in(dlg, "Add questions")
