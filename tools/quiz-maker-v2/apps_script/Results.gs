@@ -6,9 +6,9 @@ function handleGetMyResults(payload) {
   _requireStudentSession(payload);
   var target = _normalizePhone(payload.student_id);
 
-  var quizRows = _sheetValuesAsObjects(_quizResultsSheet())
+  var quizRows = db_("QuizResults").prepare().objects()
     .filter(function (r) { return _phonesMatch(r.student_id, target); });
-  var subRows = _sheetValuesAsObjects(_submissionsSheet())
+  var subRows = db_("Submissions").prepare().objects()
     .filter(function (r) { return _phonesMatch(r.student_id, target); });
 
   return { ok: true, quiz_results: quizRows, submissions: subRows };
@@ -17,7 +17,7 @@ function handleGetMyResults(payload) {
 function handleAdminGetAll(payload) {
   _requireAdminSession(payload);
 
-  var studentRows = _sheetValuesAsObjects(_students()).map(function (r) {
+  var studentRows = db_("Students").objects().map(function (r) {
     return { phone: r.phone, display_name: r.display_name, created_at: r.created_at, year: r.year || "", parent_phone: r.parent_phone || "",
              status: String(r.status || "").trim().toLowerCase() };
   });
@@ -34,8 +34,8 @@ function handleAdminGetAll(payload) {
   return {
     ok: true,
     students: studentRows,
-    quiz_results: _sheetValuesAsObjects(_quizResultsSheet()).map(withPath),
-    submissions: _sheetValuesAsObjects(_submissionsSheet()).map(withPath),
+    quiz_results: db_("QuizResults").prepare().objects().map(withPath),
+    submissions: db_("Submissions").prepare().objects().map(withPath),
     attribution: _adminAttributionForOwner_(payload),
   };
 }
@@ -59,11 +59,9 @@ function handleAdminSetStudentStatus(payload) {
   var status = String(payload.status || "").trim().toLowerCase();
   if (STUDENT_STATUSES.indexOf(status) === -1) throw new Error("Unknown status.");
   return _withLock(function () {
-    var sheet = _students();
-    _ensureColumns(sheet, ["status"]);
-    var found = _findStudentRow(sheet, payload.target);
+    var found = _findStudentRow(_students(), payload.target);
     if (!found) throw new Error("No matching student.");
-    sheet.getRange(found.row, found.cols.status).setValue(status);
+    db_("Students").prepare(["status"]).update(found.row, { status: status });
     return { ok: true, status: status };
   });
 }
