@@ -123,8 +123,8 @@ function req_resolve_(catalog, groupOverrides) {
 
 // ---- tables ----------------------------------------------------------------------------------------
 // Changes the row found before (`existing`), or adds a new one when there is none. Call inside the lock.
-function req_save_(name, existing, rec) {
-  if (existing) db_(name).update(existing._row, rec); else db_(name).add(rec);
+function req_save_(table, existing, rec) {
+  if (existing) table.update(existing._row, rec); else table.add(rec);
 }
 
 function req_globalRow_(r) {
@@ -325,7 +325,7 @@ function req_actionSaveGlobal_(payload) {
     var rec = { key: key, label_ar: cur.label_ar, label_en: cur.label_en, kind: cur.kind, scope: cur.scope, enabled: cur.enabled,
                 in_monthly_report: cur.in_monthly_report, parent_message: cur.parent_message, weight: cur.weight, rule_json: JSON.stringify(cur.rule),
                 sort: sort, edited: true, updated_at: req_now_(), updated_by: req_who_(caller) };
-    req_save_("Requirements", existing, rec);
+    req_save_(db_("Requirements"), existing, rec);
     req_audit_(caller, "req_save_global", key, req_pick_(before), req_pick_(cur));
     return cur;
   });
@@ -367,16 +367,16 @@ function req_actionSaveGroup_(payload) {
         rule = vr.rule;
       }
     }
-    var rows = db_("GroupRequirements").rows(), existing = null;
+    var table = db_("GroupRequirements"), rows = table.rows(), existing = null;
     rows.forEach(function (r) { if (!existing && _groupKey(r.group_key) === gk && req_str_(r.req_key).trim() === key) existing = r; });
     var beforeO = existing ? { mode: req_str_(existing.mode), rule: req_parseJson_(existing.rule_json), in_monthly_report: req_str_(existing.in_monthly_report) === "" ? null : req_bool_(existing.in_monthly_report, true), note: req_str_(existing.note) } : null;
     if (mode === "inherit") {
-      if (existing) { db_("GroupRequirements").remove(existing._row); }
+      if (existing) { table.remove(existing._row); }
       if (existing) req_audit_(caller, "req_save_group", gk + "|" + key, beforeO, { mode: "inherit", rule: null, in_monthly_report: null, note: "" });
     } else {
       var rec = { group_key: gk, req_key: key, mode: mode, in_monthly_report: patch.in_monthly_report === undefined ? "" : patch.in_monthly_report,
                   rule_json: rule ? JSON.stringify(rule) : "", note: note, updated_at: req_now_(), updated_by: req_who_(caller) };
-      req_save_("GroupRequirements", existing, rec);
+      req_save_(table, existing, rec);
       var afterO = { mode: mode, rule: rule, in_monthly_report: patch.in_monthly_report === undefined ? null : patch.in_monthly_report, note: note };
       if (!beforeO || JSON.stringify(beforeO) !== JSON.stringify(afterO)) req_audit_(caller, "req_save_group", gk + "|" + key, beforeO || "", afterO);
     }
@@ -402,15 +402,15 @@ function req_actionCheck_(payload) {
     req_load_().catalog.forEach(function (c) { if (c.key === key) cat = c; });
     if (!cat) req_fail_("Unknown requirement \"" + key + "\".");
     if (cat.kind !== "manual") req_fail_("Only manual requirements are ticked by hand.");
-    var rows = db_("RequirementChecks").rows(), existing = null;
+    var table = db_("RequirementChecks"), rows = table.rows(), existing = null;
     rows.forEach(function (r) { if (!existing && req_str_(r.student_key).trim() === pk && req_str_(r.req_key).trim() === key && req_str_(r.month).trim() === month) existing = r; });
     var beforeO = existing ? { met: req_str_(existing.met) === "" ? null : req_bool_(existing.met, false), note: req_str_(existing.note) } : null;
     var afterO = { met: met, note: note };
     if (met === null && note === "") {
-      if (existing) { db_("RequirementChecks").remove(existing._row); req_audit_(caller, "req_check", pk + "|" + key + "|" + month, beforeO, afterO); }
+      if (existing) { table.remove(existing._row); req_audit_(caller, "req_check", pk + "|" + key + "|" + month, beforeO, afterO); }
       return;
     }
-    req_save_("RequirementChecks", existing,
+    req_save_(table, existing,
       { student_key: pk, req_key: key, month: month, met: met === null ? "" : met, note: note, updated_at: req_now_(), updated_by: req_who_(caller) });
     if (!beforeO || JSON.stringify(beforeO) !== JSON.stringify(afterO)) req_audit_(caller, "req_check", pk + "|" + key + "|" + month, beforeO || "", afterO);
   });
@@ -519,8 +519,8 @@ function req_actionMonthSave_(payload) {
   }
   var cell = gk || REQ_MONTH_GENERAL, target = mo + "|" + (gk || "general");
   _withLock(function () {
-    var existing = null;
-    db_("MonthLessons").rows().forEach(function (r) {
+    var table = db_("MonthLessons"), existing = null;
+    table.rows().forEach(function (r) {
       if (existing || req_monthCell_(r.month) !== mo) return;
       var g0 = req_str_(r.group_key).trim();
       if ((g0 === REQ_MONTH_GENERAL ? REQ_MONTH_GENERAL : _groupKey(g0)) === cell) existing = r;
@@ -529,12 +529,12 @@ function req_actionMonthSave_(payload) {
     if (existing) { var b = null; try { b = JSON.parse(req_str_(existing.lessons_json) || "[]"); } catch (e) { b = null; } before = { lessons: b }; }
     if (clear) {
       if (existing) {
-        db_("MonthLessons").remove(existing._row);
+        table.remove(existing._row);
         req_audit_(caller, "req_month_save", target, before, { lessons: null });
       }
       return;
     }
-    req_save_("MonthLessons", existing,
+    req_save_(table, existing,
       { month: mo, group_key: cell, lessons_json: JSON.stringify(lessons), updated_at: req_now_(), updated_by: req_who_(caller) });
     if (!before || JSON.stringify(before.lessons) !== JSON.stringify(lessons)) req_audit_(caller, "req_month_save", target, before || "", { lessons: lessons });
   });
