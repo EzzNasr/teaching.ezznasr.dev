@@ -1,5 +1,5 @@
 // =====================================================================================
-// FollowupWhatsApp.gs  (WhatsApp sender, phase 1: one tap queues, the spare phone sends)
+// FollowupWhatsApp.gs  (WhatsApp sender: one tap queues, the spare phone sends)
 // Decisions and setup: docs/whatsapp/README.md (in the repo).
 //
 // The follow-up page composes the parent messages exactly as it always has (FollowupTemplates in the browser) and, with one
@@ -43,7 +43,7 @@
 //                                          admin_fu2_wa_setup_device, admin_fu2_wa_set_teacher_session, admin_fu2_wa_revoke_old_sender (owner)
 // Editor functions: fu2_wa_setup, fu2_wa_modeOff, fu2_wa_modeTest, fu2_wa_modeLive, fu2_wa_installTrigger, fu2_wa_removeTrigger,
 //                   fu2_wa_watchdog (hourly trigger; also sends the inbox email, fu2_wa_inboxDigest).
-// New sheets: WaOutbox, WaInbox (Dec 2026). No existing sheet or column is touched.
+// Tables: WaOutbox (the queue), WaInbox (incoming messages).
 // =====================================================================================
 
 var FU2_WA_DEFAULT_SESSION = "ezz-main";
@@ -179,7 +179,7 @@ function fu2_wa_enqueue_(payload) {
   if (!list.length) throw new Error("Nothing to send.");
   if (list.length > 200) throw new Error("Too many messages at once.");
   var group = String(payload.group || "").slice(0, 100), groupKey = String(payload.group_key || "").slice(0, 100), who = fu2_wa_who_(payload);
-  // owner only today (phase B2 lets a teacher queue their own students): a teacher_id must be a phone, "owner" otherwise
+  // a teacher_id must be a phone, "owner" otherwise
   var teacherId = String(payload.teacher_id || "owner").trim();
   if (teacherId !== "owner") { teacherId = _phoneKey(teacherId); if (teacherId.length < 10) throw new Error("teacher_id must be \"owner\" or the teacher's phone."); }
   var batchNotAfter = fu2_wa_notAfter_(payload.not_after);

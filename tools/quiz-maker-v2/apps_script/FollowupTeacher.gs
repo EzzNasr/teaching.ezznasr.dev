@@ -1,5 +1,5 @@
 // =====================================================================================
-// FollowupTeacher.gs  (WhatsApp phase B2: a teacher sends their own students' quiz marks)
+// FollowupTeacher.gs  (a teacher sends their own students' quiz marks)
 // Plan: docs/plans/auto-approval-and-wa-senders.md, module B, phase B2.
 //
 // A teacher (or the owner) picks one of THEIR quizzes on dashboard/my-messages.html, sees their students' marks, writes one

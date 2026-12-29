@@ -542,7 +542,7 @@ function req_actionMonthSave_(payload) {
   return { ok: true, month: mo, general: plans.general, groups: plans.groups };
 }
 
-// {actionName: function(payload)} for Session 5's router (contract 3.5)
+// {actionName: function(payload)} for FollowupRouter.gs
 function req_routes_() {
   return {
     admin_req_get: req_wrap_(req_actionGet_),

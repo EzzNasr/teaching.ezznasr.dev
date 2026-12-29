@@ -159,10 +159,10 @@ function handleAdminGroupAdd(payload) {
       var spelling = _groupSpellings()[key] || group;
       var members = _groupMembers(key);
       var who = _nameLookup();
-      // FU2: one group per student. Nothing is written until the whole request is allowed (all or nothing, under this lock).
+      // one group per student. Nothing is written until the whole request is allowed (all or nothing, under this lock).
       var move = _fu2Move(payload);
       var conflicts = _fu2Conflicts(wanted, key, who, move);
-      var foreign = _fu2ScopedRefusal(conflicts); if (foreign) return foreign;   // FU2 x P4: a teacher never moves a student out of a group that is not theirs
+      var foreign = _fu2ScopedRefusal(conflicts); if (foreign) return foreign;   // a teacher never moves a student out of a group that is not theirs
       if (conflicts.length && !move) return _fu2InOtherGroup(conflicts);
       var moved = conflicts.length ? _fu2MoveOut(conflicts, spelling, payload) : [];
       var added = [], already = [];
@@ -178,7 +178,7 @@ function handleAdminGroupAdd(payload) {
       db_("Groups").addAll(added.map(function (a) { return { group: spelling, phone: a.phone, name: a.name, added_at: now }; }));
       var inherited = added.length ? _applyGroupGrantsTo(ss, key, spelling, added.map(function (a) { return a.phone; })) : [];
       var res = { ok: true, group: spelling, added: added, already: already, count: added.length, inherited: inherited };
-      if (moved.length) res.moved = moved;   // FU2
+      if (moved.length) res.moved = moved;
       return res;
     });
   }
@@ -192,11 +192,11 @@ function handleAdminGroupAdd(payload) {
     var existing = _groupMembers(key).filter(function (m) { return _phonesMatch(m.phone, phone); });
     var stu = _findStudentRow(_students(), phone);
     var name = stu ? String(stu.display_name == null ? "" : stu.display_name) : "";
-    // FU2: one group per student (see _fu2Conflicts). A student already in THIS group is just "already"; with move:true
+    // one group per student (see _fu2Conflicts). A student already in THIS group is just "already"; with move:true
     // any second membership they happen to have is cleaned up too.
     var move1 = _fu2Move(payload), who1 = function () { return { known: !!stu, name: name }; };
     var conflicts1 = _fu2Conflicts([phone], key, who1, move1);
-    var foreign1 = _fu2ScopedRefusal(conflicts1); if (foreign1) return foreign1;   // FU2 x P4 (see _fu2ScopedRefusal)
+    var foreign1 = _fu2ScopedRefusal(conflicts1); if (foreign1) return foreign1;   // (see _fu2ScopedRefusal)
     if (existing.length && !move1) return { ok: true, group: spelling, phone: phone, name: name, known_student: !!stu, already: true };
     if (conflicts1.length && !move1) return _fu2InOtherGroup(conflicts1);
     var moved1 = conflicts1.length ? _fu2MoveOut(conflicts1, spelling, payload) : [];
@@ -204,12 +204,12 @@ function handleAdminGroupAdd(payload) {
     db_("Groups").add({ group: spelling, phone: phone, name: name, added_at: _fmt(new Date(), TZ, true) });
     var inheritedOne = _applyGroupGrantsTo(ss, key, spelling, [phone]);
     var res1 = { ok: true, group: spelling, phone: phone, name: name, known_student: !!stu, already: false, inherited: inheritedOne };
-    if (moved1.length) res1.moved = moved1;   // FU2
+    if (moved1.length) res1.moved = moved1;
     return res1;
   });
 }
 
-// ---- FU2: one group per student -------------------------------------------------------------------
+// ---- one group per student -------------------------------------------------------------------
 // A student belongs to at most one group. admin_group_add keeps its request shape; the optional field move:true means
 // "if they are in a different group, take them out of it first". Without it the answer is
 // {ok:false, code:"in_other_group", from, conflicts:[{phone,name,from}], error} and NOTHING is changed (a bulk request is
@@ -218,9 +218,9 @@ function _fu2Move(payload) { return payload.move === true || String(payload.move
 
 // Students in `phones` (not already in group `key`, unless move) who sit in some other group.
 // -> [{phone, name, from, from_groups:[spelling], rows:[row numbers], keys:[group key]}]
-// FU2 x P4 (integration): with several teachers the rule is ONE GROUP PER STUDENT PER TEACHER. A student taking
+// with several teachers the rule is ONE GROUP PER STUDENT PER TEACHER. A student taking
 // Programming with the owner and Math with a teacher is in two groups on purpose; only groups with the SAME owner as the
-// target group conflict (and only those are ever moved out of). Owner of a group = its GroupOwners row (Phase 4), "" for
+// target group conflict (and only those are ever moved out of). Owner of a group = its GroupOwners row, "" for
 // the owner's own groups. The target of a scoped caller (teacher / teacher-appointed assistant) is theirs: P4's gate only
 // lets them add to their own group or to a free name that becomes theirs right after this handler.
 function _fu2GroupOwners_() {
@@ -254,7 +254,7 @@ function _fu2Conflicts(phones, key, who, includeAlreadyIn) {
   return out;
 }
 
-// FU2 x P4 (integration): P4's gate only checks the TARGET group for a teacher / teacher-appointed assistant. A move takes
+// The permission gate only checks the TARGET group for a teacher / teacher-appointed assistant. A move takes
 // the student OUT of their current group, so for those callers every group the student is in must be theirs too; otherwise
 // nothing changes and the answer names neither the student nor the other group (it may belong to the owner or another
 // teacher). The owner and the owner's own assistants are unaffected. null = allowed.
@@ -300,7 +300,7 @@ function _fu2Duplicates() {
   members.forEach(function (m) {
     var gk0 = _groupKey(m.group), ow = owners.hasOwnProperty(gk0) ? owners[gk0] : "";
     var pk = _phoneKey(m.phone); if (!pk) return;
-    pk = pk + "|" + ow;   // FU2 x P4: one group per student PER TEACHER (see _fu2GroupOwners_)
+    pk = pk + "|" + ow;   // one group per student PER TEACHER (see _fu2GroupOwners_)
     if (!by[pk]) { by[pk] = { phone: m.phone, keys: [], groups: [] }; order.push(pk); }
     var gk = _groupKey(m.group);
     if (by[pk].keys.indexOf(gk) < 0) { by[pk].keys.push(gk); by[pk].groups.push(spellings[gk] || m.group); }

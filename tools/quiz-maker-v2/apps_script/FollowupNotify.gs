@@ -1,5 +1,5 @@
 // =====================================================================================
-// FollowupNotify.gs  (Follow-up v2, Session 2: notifications)
+// FollowupNotify.gs: Telegram reminders for the follow-up page
 //
 // Telegram notifications for the follow-up page: an hourly tick asks the shared event engine
 // what is due, sends one message per (group, session, event) exactly once, and lets the admin
@@ -7,9 +7,9 @@
 //
 // Depends on (all optional at load time, checked when used):
 //   Code.gs   : db_, _props, _tgAdminIds, _tgCall, _esc, _prettyLesson, _withLock, _fmt, _cairoIso, TZ, _requireAdminAny, p2_audit
-//   S5        : fu2_core_overviewInternal_()          (FollowupRouter.gs)
-//   S3        : fu2_logic_dueNow_(overview, nowIso)   (FollowupLogic.gs, generated)
-// Exposes to S5   : fu2_notify_routes_(), fu2_notify_overviewHook_(overview),
+//   FollowupRouter.gs: fu2_core_overviewInternal_()        
+//   FollowupLogic.gs : fu2_logic_dueNow_(overview, nowIso)   (generated)
+// Used by FollowupRouter.gs: fu2_notify_routes_(), fu2_notify_overviewHook_(overview),
 //                   fu2_notify_telegramCallback_(cq), fu2_notify_installTrigger(), fu2_notify_removeTrigger()
 // Tables: FollowupNotifications (what was sent), FollowupDone (marked done by hand), NotifySettings (one row per group).
 // =====================================================================================
@@ -102,7 +102,7 @@ function fu2_notify_doneMap_() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Overview hook (S5 calls it at the end of the follow-up overview, inside its own try/catch)
+// Overview hook (called at the end of the follow-up overview, inside its own try/catch)
 // ---------------------------------------------------------------------------------------------
 function fu2_notify_overviewHook_(overview) {
   if (!overview) return;
@@ -205,7 +205,7 @@ function fu2_notify_wrap_(fn) {
   };
 }
 
-// {action: function(payload)} for S5's router.
+// {action: function(payload)} for FollowupRouter.gs.
 function fu2_notify_routes_() {
   return {
     admin_fu2_mark_done: fu2_notify_wrap_(fu2_notify_markDone_),
@@ -389,7 +389,7 @@ function fu2_notify_installTrigger() {
 
 // ---------------------------------------------------------------------------------------------
 // Telegram callbacks:  fu:snooze:<group_key>   fu:done:<group_key>:<event key>:<session_date>
-// S5 has already checked the webhook secret, the admin id and the update_id; the id is checked again here.
+// The webhook has already checked the webhook secret, the admin id and the update_id; the id is checked again here.
 // Returns the verdict line to append to the message. Never throws.
 // ---------------------------------------------------------------------------------------------
 function fu2_notify_telegramCallback_(cq) {
