@@ -46,10 +46,6 @@
 // New sheets: WaOutbox, WaInbox (Dec 2026). No existing sheet or column is touched.
 // =====================================================================================
 
-var FU2_WA_SHEET = "WaOutbox";
-var FU2_WA_HEADERS = ["id", "created_at", "created_by", "mode", "group_key", "group", "event", "student_key", "student_phone", "student_name",
-  "to", "text", "log_items", "status", "attempts", "lease_until", "sent_at", "result", "error", "updated_at",
-  "teacher_id", "session", "not_after", "dedupe_key"];   // these four were added in Dec 2026: older rows read them as ""
 var FU2_WA_DEFAULT_SESSION = "ezz-main";
 var FU2_WA_SESSION_RE = /^[a-z0-9][a-z0-9_-]{0,29}$/;
 var FU2_WA_EVENTS = { parents_watch: 1, parents_hw: 1, monthly: 1, custom: 1, quiz_marks: 1, quiz_unsolved: 1 };   // quiz_*: FollowupTeacher.gs (phase B2)
@@ -82,30 +78,19 @@ function fu2_wa_hourNow_() { return parseInt(fu2_wa_nowStr_().slice(11, 13), 10)
 function fu2_wa_inHours_(cfg) { var h = fu2_wa_hourNow_(); return h >= cfg.hours.from && h < cfg.hours.to; }
 
 // ---------------------------------------------------------------------------------------------
-// the WaOutbox sheet
+// the queue (table WaOutbox) and the inbox (table WaInbox)
 // ---------------------------------------------------------------------------------------------
-function fu2_wa_sheet_() {
-  var sh = _sheetByName(_dataSs(), FU2_WA_SHEET, FU2_WA_HEADERS);
-  _ensureColumns(sh, FU2_WA_HEADERS);   // a sheet made before Dec 2026 gains the four new columns at the end
-  return sh;
+// When a row changes, its status is written LAST: a write that stops half way leaves the message in its old state.
+function fu2_wa_rows_() { return fu2_wa_textRows_("WaOutbox"); }
+function fu2_wa_inboxRows_() { return fu2_wa_textRows_("WaInbox"); }
+/** Every row with an id, all values as text; a column the table does not have yet reads as "". */
+function fu2_wa_textRows_(name) {
+  return db_(name).rows().map(function (r) {
+    var o = { _row: r._row };
+    DB_TABLES[name].columns.forEach(function (k) { var x = r[k]; o[k] = x === null || x === undefined ? "" : (x instanceof Date ? _fmt(x, TZ, true) : String(x)); });
+    return o;
+  }).filter(function (o) { return o.id; });
 }
-function fu2_wa_rows_(sh) {
-  if (!sh || sh.getLastRow() < 2) return [];
-  var w = Math.min(FU2_WA_HEADERS.length, sh.getLastColumn());   // an old sheet may not have the new columns yet
-  var v = sh.getRange(1, 1, sh.getLastRow(), w).getValues(), out = [];
-  for (var i = 1; i < v.length; i++) {
-    var o = { _row: i + 1 };
-    FU2_WA_HEADERS.forEach(function (k, j) { var x = j < w ? v[i][j] : ""; o[k] = x === null || x === undefined ? "" : (x instanceof Date ? _fmt(x, TZ, true) : String(x)); });
-    if (o.id) out.push(o);
-  }
-  return out;
-}
-// Every cell is written as plain text, so a phone number never turns into a number and a date never into a date cell.
-function fu2_wa_write_(sh, row, o) {
-  var vals = FU2_WA_HEADERS.map(function (k) { return o[k] === undefined || o[k] === null ? "" : String(o[k]); });
-  var rng = sh.getRange(row, 1, 1, vals.length); rng.setNumberFormat("@"); rng.setValues([vals]);
-}
-function fu2_wa_append_(sh, o) { fu2_wa_write_(sh, sh.getLastRow() + 1, o); }
 function fu2_wa_items_(r) { try { var a = JSON.parse(r.log_items || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 // The number + the text with its spacing tidied: two rows with the same key are the same WhatsApp message.
 function fu2_wa_sameKey_(to, text) { return _normalizePhone(to) + "|" + String(text == null ? "" : text).replace(/\s+/g, " ").trim(); }
@@ -146,13 +131,10 @@ function fu2_wa_ownerSession_() { var l = fu2_wa_list_(_props().getProperty("WA_
 function fu2_wa_teacherSessions_() {
   var out = {};
   try {
-    var v = _students().getDataRange().getValues(), h = v[0].map(function (x) { return String(x).trim(); });
-    var cs = h.indexOf("wa_session"), cp = h.indexOf("phone");
-    if (cs < 0 || cp < 0) return out;
-    for (var i = 1; i < v.length; i++) {
-      var s = fu2_wa_list_(v[i][cs])[0], k = _phoneKey(v[i][cp]);
+    db_("Students").rows({ columns: ["phone", "wa_session"] }).forEach(function (r) {
+      var s = fu2_wa_list_(r.wa_session)[0], k = _phoneKey(r.phone);
       if (s && k) out[k] = s;
-    }
+    });
   } catch (e) { console.error("wa teacherSessions: " + e); }
   return out;
 }
@@ -168,7 +150,7 @@ function fu2_wa_seen_() { try { return JSON.parse(_props().getProperty("WA_LAST_
 // page actions (owner only)
 // ---------------------------------------------------------------------------------------------
 function fu2_wa_status_(payload) {
-  var cfg = fu2_wa_cfg_(), rows = fu2_wa_rows_(_dataSs().getSheetByName(FU2_WA_SHEET));
+  var cfg = fu2_wa_cfg_(), rows = fu2_wa_rows_();
   var by = {}; rows.forEach(function (r) { by[r.status] = (by[r.status] || 0) + 1; });
   return { ok: true, mode: cfg.mode, configured: cfg.configured, test_to: cfg.mode === "test" ? cfg.testTo : "",
     hours: cfg.hours, cap: cfg.cap, sent_today: fu2_wa_sentToday_(rows), counts: by, phone: fu2_wa_seen_(),
@@ -203,7 +185,7 @@ function fu2_wa_enqueue_(payload) {
   var batchNotAfter = fu2_wa_notAfter_(payload.not_after);
   var logged = fu2_wa_loggedMap_();
   return _withLock(function () {
-    var sh = fu2_wa_sheet_(), rows = fu2_wa_rows_(sh), now = new Date(), nowStr = fu2_wa_nowStr_(), since = _fmt(new Date(now.getTime() - FU2_WA_DEDUPE_DAYS * 86400000), TZ, true);
+    var rows = fu2_wa_rows_(), add = [], now = new Date(), nowStr = fu2_wa_nowStr_(), since = _fmt(new Date(now.getTime() - FU2_WA_DEDUPE_DAYS * 86400000), TZ, true);
     var recent = {}, keys = {}, same = {};
     rows.forEach(function (r) {
       // Owner rule 2026-12-16: the exact same text to the same number is never queued twice (waiting, in flight, or sent
@@ -240,9 +222,10 @@ function fu2_wa_enqueue_(payload) {
         group_key: groupKey, group: group, event: event, student_key: key, student_phone: _normalizePhone(it.student_phone || ""), student_name: name,
         to: to, text: text, log_items: JSON.stringify(items), status: "queued", attempts: 0, lease_until: "", sent_at: "", result: "", error: "", updated_at: nowStr,
         teacher_id: teacherId, session: "", not_after: na, dedupe_key: dk };
-      fu2_wa_append_(sh, row); recent[key + "#" + fu2_wa_itemsKey_(items)] = "queued"; same[fu2_wa_sameKey_(to, text)] = "queued"; if (dk) keys[dk] = "queued"; queued++;
+      add.push(row); recent[key + "#" + fu2_wa_itemsKey_(items)] = "queued"; same[fu2_wa_sameKey_(to, text)] = "queued"; if (dk) keys[dk] = "queued"; queued++;
       if (label) queuedBy[label] = (queuedBy[label] || 0) + 1;
     });
+    db_("WaOutbox").addAll(add);
     return { ok: true, mode: mode, queued: queued, queued_by: queuedBy, skipped: skipped };
   });
 }
@@ -254,25 +237,23 @@ function fu2_wa_notAfter_(v) {
   return String(Math.round(ms));
 }
 /** queued rows past not_after -> "expired" (never sent). Call inside the lock. Returns how many. */
-function fu2_wa_expire_(sh, rows, nowMs, nowStr) {
-  var n = 0;
-  rows.forEach(function (r) {
-    if (r.status === "queued" && +r.not_after && +r.not_after <= nowMs) {
-      r.status = "expired"; r.error = "not sent before " + _fmt(new Date(+r.not_after), TZ, true); r.updated_at = nowStr; fu2_wa_write_(sh, r._row, r); n++;
-    }
-  });
-  return n;
+function fu2_wa_expire_(rows, nowMs, nowStr) {
+  var late = rows.filter(function (r) { return r.status === "queued" && +r.not_after && +r.not_after <= nowMs; });
+  if (!late.length) return 0;
+  db_("WaOutbox").updateAll(late.map(function (r) {
+    r.status = "expired"; r.error = "not sent before " + _fmt(new Date(+r.not_after), TZ, true); r.updated_at = nowStr;
+    return { _row: r._row, error: r.error, updated_at: nowStr, status: r.status };
+  }));
+  return late.length;
 }
 function fu2_wa_who_(payload) { try { return payload.token ? "admin" : String(_normalizePhone(payload.student_id || "") || "admin"); } catch (e) { return "admin"; } }
 // "phoneKey|kind|ref" -> true for every ParentNotifications entry (the contact log).
 function fu2_wa_loggedMap_() {
   var out = {};
   try {
-    var ss = _ss(), sh = ss.getSheetByName("ParentNotifications");
-    if (!sh || sh.getLastRow() < 2) return out;
-    var v = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues(), h = v[0];
-    var cs = h.indexOf("student"), ck = h.indexOf("kind"), cr = h.indexOf("ref");
-    for (var i = 1; i < v.length; i++) out[_phoneKey(v[i][cs]) + "|" + String(v[i][ck]).toLowerCase() + "|" + String(v[i][cr]).toLowerCase()] = true;
+    db_("ParentNotifications").rows({ columns: ["student", "kind", "ref"] }).forEach(function (r) {
+      out[_phoneKey(r.student) + "|" + String(r.kind).toLowerCase() + "|" + String(r.ref).toLowerCase()] = true;
+    });
   } catch (e) { console.error("wa loggedMap: " + e); }
   return out;
 }
@@ -280,12 +261,10 @@ function fu2_wa_loggedMap_() {
 /** {id} cancels one queued item, {all:true} every queued item. Items already handed to the phone cannot be cancelled. */
 function fu2_wa_cancel_(payload) {
   return _withLock(function () {
-    var sh = fu2_wa_sheet_(), n = 0, nowStr = fu2_wa_nowStr_();
-    fu2_wa_rows_(sh).forEach(function (r) {
-      if (r.status !== "queued" || !(payload.all === true || r.id === String(payload.id || ""))) return;
-      r.status = "cancelled"; r.updated_at = nowStr; fu2_wa_write_(sh, r._row, r); n++;
-    });
-    return { ok: true, cancelled: n };
+    var nowStr = fu2_wa_nowStr_();
+    var out = fu2_wa_rows_().filter(function (r) { return r.status === "queued" && (payload.all === true || r.id === String(payload.id || "")); });
+    if (out.length) db_("WaOutbox").updateAll(out.map(function (r) { return { _row: r._row, updated_at: nowStr, status: "cancelled" }; }));
+    return { ok: true, cancelled: out.length };
   });
 }
 
@@ -310,23 +289,26 @@ function fu2_wa_claim_(payload) {
   });
   else allowed.forEach(function (n) { room[n] = want; });
   if (!Object.keys(room).length) return Object.assign(base, { why: "no number ready on the phone", wait_sec: 300 });
-  var teachers = fu2_wa_teacherSessions_();
   return _withLock(function () {
-    var sh = fu2_wa_sheet_(), rows = fu2_wa_rows_(sh), nowMs = Date.now(), nowStr = fu2_wa_nowStr_();
-    fu2_wa_expire_(sh, rows, nowMs, nowStr);
+    var rows = fu2_wa_rows_(), nowMs = Date.now(), nowStr = fu2_wa_nowStr_();
+    fu2_wa_expire_(rows, nowMs, nowStr);
     var left = cfg.cap - fu2_wa_sentToday_(rows) - rows.filter(function (r) { return r.status === "sending"; }).length;
     if (left <= 0) return Object.assign(base, { why: "daily cap " + cfg.cap + " reached", wait_sec: 1800 });
     var out = [];
     // live also hands out TEST rows (a batch queued with send_to "test"); they still go to WA_TEST_TO only
     var testOk = cfg.testTo.length >= 11;
     var limit = Math.min(want, left);
-    rows.filter(function (r) { return r.status === "queued" && (r.mode === cfg.mode || (cfg.mode === "live" && r.mode === "test" && testOk)); }).forEach(function (r) {
+    var ready = rows.filter(function (r) { return r.status === "queued" && (r.mode === cfg.mode || (cfg.mode === "live" && r.mode === "test" && testOk)); });
+    // The phone asks all day and the queue is mostly empty: the teachers' numbers are read only when a message is waiting.
+    var teachers = ready.length ? fu2_wa_teacherSessions_() : {}, box = db_("WaOutbox");
+    if (ready.length) box.prepare();   // a queue made before the "session" column existed gets it before it is written
+    ready.forEach(function (r) {
       if (out.length >= limit) return;
       var ses = fu2_wa_sessionOf_(r.teacher_id, teachers);
       if (!ses || !(room[ses] > 0)) return;   // that number is not on this phone, not ready, or the teacher has none yet
       room[ses]--;
       r.session = ses; r.status = "sending"; r.attempts = (+r.attempts || 0) + 1; r.lease_until = String(nowMs + FU2_WA_LEASE_MS); r.updated_at = nowStr;
-      fu2_wa_write_(sh, r._row, r);
+      box.update(r._row, { session: ses, attempts: r.attempts, lease_until: r.lease_until, updated_at: nowStr, status: "sending" });
       var to = r.to, text = r.text;
       if (r.mode !== "live") { to = cfg.testTo; text = "[TEST] → " + (r.student_name || "?") + " · " + r.to + "\n\n" + text; }
       out.push({ id: r.id, to: to, text: text, session: ses });
@@ -341,8 +323,8 @@ function fu2_wa_report_(payload) {
   fu2_wa_touch_(payload, "report");
   var results = Array.isArray(payload.results) ? payload.results.slice(0, 50) : [], toLog = [], failed = [];
   var res = _withLock(function () {
-    var sh = fu2_wa_sheet_(), rows = fu2_wa_rows_(sh), byId = {}, nowStr = fu2_wa_nowStr_(), n = 0;
-    rows.forEach(function (r) { byId[r.id] = r; });
+    var box = db_("WaOutbox"), byId = {}, nowStr = fu2_wa_nowStr_(), n = 0;
+    fu2_wa_rows_().forEach(function (r) { byId[r.id] = r; });
     results.forEach(function (x) {
       var r = byId[String(x && x.id || "")];
       if (!r || (r.status !== "sending" && r.status !== "unknown")) return;   // a late or repeated report changes nothing
@@ -355,7 +337,7 @@ function fu2_wa_report_(payload) {
         r.status = x.retryable === true && (+r.attempts || 0) < FU2_WA_MAX_ATTEMPTS ? "queued" : "failed";
         if (r.status === "failed") failed.push(r);
       }
-      r.lease_until = ""; r.updated_at = nowStr; fu2_wa_write_(sh, r._row, r); n++;
+      box.update(r._row, { sent_at: r.sent_at, result: r.result, error: r.error, lease_until: "", updated_at: nowStr, status: r.status }); n++;
     });
     return { ok: true, updated: n };
   });
@@ -416,15 +398,17 @@ function fu2_wa_watchdog() {
   var cfg = fu2_wa_cfg_(); if (cfg.mode === "off") return { ok: true, mode: "off", inbox: inbox };
   var stuck = [];
   var r0 = _withLock(function () {
-    var sh = fu2_wa_sheet_(), now = Date.now(), nowStr = fu2_wa_nowStr_(), queued = 0, rows = fu2_wa_rows_(sh);
-    fu2_wa_expire_(sh, rows, now, nowStr);
+    var now = Date.now(), nowStr = fu2_wa_nowStr_(), queued = 0, rows = fu2_wa_rows_();
+    fu2_wa_expire_(rows, now, nowStr);
     rows.forEach(function (r) {
       if (r.status === "queued") queued++;
       if (r.status === "sending" && +r.lease_until && +r.lease_until < now) {   // handed out, never reported: maybe sent, maybe not
-        r.status = "unknown"; r.updated_at = nowStr; r.error = "the phone did not report back; check the chat before sending again";
-        fu2_wa_write_(sh, r._row, r); stuck.push(r);
+        stuck.push(r);
       }
     });
+    if (stuck.length) db_("WaOutbox").updateAll(stuck.map(function (r) {
+      return { _row: r._row, error: "the phone did not report back; check the chat before sending again", updated_at: nowStr, status: "unknown" };
+    }));
     return { queued: queued };
   });
   if (stuck.length) fu2_wa_alert_("❓ <b>WhatsApp: " + stuck.length + " message" + (stuck.length === 1 ? "" : "s") + " with no report</b>\n" +
@@ -450,12 +434,12 @@ function fu2_wa_removeTrigger() {
 // ---------------------------------------------------------------------------------------------
 // editor functions (setup and the mode switch)
 // ---------------------------------------------------------------------------------------------
-/** Creates the phone's token (once) and the WaOutbox sheet; leaves the mode OFF. The log shows what to put in the phone's config. */
+/** Creates the phone's token (once) and the WaOutbox table; leaves the mode OFF. The log shows what to put in the phone's config. */
 function fu2_wa_setup() {
   var p = _props(), tok = p.getProperty("WA_SENDER_TOKEN");
   if (!tok) { tok = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ""); p.setProperty("WA_SENDER_TOKEN", tok); }
   if (!p.getProperty("WA_MODE")) p.setProperty("WA_MODE", "off");
-  fu2_wa_sheet_();
+  db_("WaOutbox").prepare();
   var msg = "WhatsApp sender ready. Put these in tools/wa-sender/config.json on the phone:\n  api_url: (the /exec URL)\n  wa_token: " + tok +
     "\nMode is " + fu2_wa_mode_() + ". Set WA_TEST_TO (your own number, e.g. 2010xxxxxxxx), then run fu2_wa_modeTest.";
   Logger.log(msg);
@@ -470,7 +454,7 @@ function fu2_wa_setupDevice(sessionsCsv) {
   if (!tok) { tok = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ""); p.setProperty("WA_DEVICE_TOKEN", tok); }
   p.setProperty("WA_DEVICE_SESSIONS", list.join(","));
   if (!p.getProperty("WA_MODE")) p.setProperty("WA_MODE", "off");
-  fu2_wa_sheet_();
+  db_("WaOutbox").prepare();
   Logger.log("Device token (wa_token in tools/wa-sender/config.json): " + tok + "\nSessions on this phone: " + list.join(", "));
   return { ok: true, sessions: list };
 }
@@ -479,14 +463,12 @@ function fu2_wa_setTeacherSession(phone, session) {
   var s = String(session || "").trim().toLowerCase();
   if (s && !FU2_WA_SESSION_RE.test(s)) throw new Error("Session name: lowercase letters, digits, - and _ (e.g. adam-01).");
   return _withLock(function () {
-    var sh = _students(), col = p4t_ensureCol_(sh, "wa_session");
-    var v = sh.getDataRange().getValues(), cp = v[0].map(function (x) { return String(x).trim(); }).indexOf("phone"), k = _phoneKey(phone);
-    for (var i = 1; i < v.length; i++) if (_phoneKey(v[i][cp]) === k && k) {
-      sh.getRange(i + 1, col).setNumberFormat("@").setValue(s);
-      Logger.log("wa_session of " + phone + " = " + (s || "(none)"));
-      return { ok: true, row: i + 1, session: s };
-    }
-    throw new Error("No account with that phone number.");
+    var students = db_("Students").prepare(["wa_session"]), k = _phoneKey(phone);
+    var hit = k ? students.rows({ columns: ["phone"] }).filter(function (r) { return _phoneKey(r.phone) === k; })[0] : null;
+    if (!hit) throw new Error("No account with that phone number.");
+    students.update(hit._row, { wa_session: s });
+    Logger.log("wa_session of " + phone + " = " + (s || "(none)"));
+    return { ok: true, row: hit._row, session: s };
   });
 }
 function fu2_wa_setMode_(m) { _props().setProperty("WA_MODE", m); Logger.log("WA_MODE = " + m); return m; }
@@ -518,11 +500,6 @@ function fu2_wa_inboxOn() {
 // first use, never shared) -> media_id. inbox_new holds such a row back up to FU2_WA_INBOX_MEDIA_WAIT_H hours until its file
 // (or media_note: why there is none) arrives. The task reads the file with admin_fu2_wa_inbox_media_get (admin token, base64).
 // The 90-day prune trashes the files of the rows it deletes.
-var FU2_WA_INBOX_SHEET = "WaInbox";
-var FU2_WA_INBOX_HEADERS = ["id", "received_at", "session", "chat", "chat_alt", "is_group", "sender", "sender_name", "msg_at", "text",
-  "wa_msg_id", "calendar_state", "event_title", "event_when", "event_id", "note", "handled_at", "emailed_at",
-  "notion_state", "notion_title", "notion_url",   // Dec 2026: the same task also adds a card to the owner's Notion "Topics" (📥 Inbox)
-  "media_type", "media_mime", "media_id", "media_note"];   // Dec 2026: a photo / PDF of the message (section comment above)
 var FU2_WA_INBOX_MEDIA_MAX = 6 * 1024 * 1024;   // the phone keeps at most 5 MB
 var FU2_WA_INBOX_MEDIA_WAIT_H = 2;
 var FU2_WA_INBOX_MEDIA_MIMES = { image: /^image\/(jpeg|png|webp|gif|heic|heif)$/, pdf: /^application\/pdf$/ };
@@ -533,26 +510,6 @@ var FU2_WA_INBOX_BATCH = 50;
 
 function fu2_wa_inboxSession_() { return fu2_wa_list_(_props().getProperty("WA_INBOX_SESSION"))[0] || ""; }
 function fu2_wa_clip_(v, n) { return String(v == null ? "" : v).slice(0, n); }
-function fu2_wa_inboxSheet_() {
-  var sh = _sheetByName(_dataSs(), FU2_WA_INBOX_SHEET, FU2_WA_INBOX_HEADERS);
-  _ensureColumns(sh, FU2_WA_INBOX_HEADERS);
-  return sh;
-}
-function fu2_wa_inboxRows_(sh) {
-  if (!sh || sh.getLastRow() < 2) return [];
-  var w = Math.min(FU2_WA_INBOX_HEADERS.length, sh.getLastColumn());
-  var v = sh.getRange(1, 1, sh.getLastRow(), w).getValues(), out = [];
-  for (var i = 1; i < v.length; i++) {
-    var o = { _row: i + 1 };
-    FU2_WA_INBOX_HEADERS.forEach(function (k, j) { var x = j < w ? v[i][j] : ""; o[k] = x === null || x === undefined ? "" : (x instanceof Date ? _fmt(x, TZ, true) : String(x)); });
-    if (o.id) out.push(o);
-  }
-  return out;
-}
-function fu2_wa_inboxVals_(o) { return FU2_WA_INBOX_HEADERS.map(function (k) { return o[k] === undefined || o[k] === null ? "" : String(o[k]); }); }
-function fu2_wa_inboxWrite_(sh, row, o) {
-  var rng = sh.getRange(row, 1, 1, FU2_WA_INBOX_HEADERS.length); rng.setNumberFormat("@"); rng.setValues([fu2_wa_inboxVals_(o)]);
-}
 function fu2_wa_inboxPublic_(r) {
   return { id: r.id, received_at: r.received_at, msg_at: r.msg_at, chat: r.chat, chat_alt: r.chat_alt, is_group: r.is_group === "yes",
     sender: r.sender, sender_name: r.sender_name, text: r.text, calendar_state: r.calendar_state, event_title: r.event_title,
@@ -567,8 +524,8 @@ function fu2_wa_inbox_(payload) {
   if (!ses) return { ok: false, error: "The inbox is off (WA_INBOX_SESSION is not set)." };
   var list = Array.isArray(payload.messages) ? payload.messages.slice(0, FU2_WA_INBOX_BATCH) : [];
   return _withLock(function () {
-    var sh = fu2_wa_inboxSheet_(), have = {}, nowStr = fu2_wa_nowStr_(), add = [], dup = 0, refused = 0;
-    fu2_wa_inboxRows_(sh).forEach(function (r) { have[r.session + "|" + r.wa_msg_id] = 1; });
+    var inbox = db_("WaInbox").prepare(), have = {}, nowStr = fu2_wa_nowStr_(), add = [], dup = 0, refused = 0;
+    inbox.rows({ columns: ["id", "session", "wa_msg_id"] }).forEach(function (r) { if (r.id) have[r.session + "|" + r.wa_msg_id] = 1; });
     list.forEach(function (m) {
       var n = fu2_wa_list_(m && m.session)[0], id = fu2_wa_clip_(m && m.wa_msg_id, 100);
       if (!n || n !== ses || allowed.indexOf(n) === -1 || !id) { refused++; return; }   // another number's chats never land here
@@ -581,10 +538,7 @@ function fu2_wa_inbox_(payload) {
         msg_at: isFinite(at) && at > 0 ? _fmt(new Date(at), TZ, true) : "", text: fu2_wa_clip_(m.text, 2000), wa_msg_id: id,
         media_type: FU2_WA_INBOX_MEDIA_MIMES[String(m.media_type || "")] ? String(m.media_type) : "" });
     });
-    if (add.length) {
-      var rng = sh.getRange(sh.getLastRow() + 1, 1, add.length, FU2_WA_INBOX_HEADERS.length);
-      rng.setNumberFormat("@"); rng.setValues(add.map(fu2_wa_inboxVals_));   // plain text: a message starting with "=" stays text
-    }
+    inbox.addAll(add);
     return { ok: true, stored: add.length, dup: dup, refused: refused };
   });
 }
@@ -593,7 +547,7 @@ function fu2_wa_inbox_(payload) {
 function fu2_wa_inboxNew_(payload) {
   var ses = fu2_wa_inboxSession_(), lim = Math.max(1, Math.min(200, parseInt(payload.limit, 10) || 100)), asked = payload.include_asked === true;
   var cut = _fmt(new Date(Date.now() - FU2_WA_INBOX_MEDIA_WAIT_H * 3600000), TZ, true), waiting = 0;
-  var rows = fu2_wa_inboxRows_(_dataSs().getSheetByName(FU2_WA_INBOX_SHEET)).filter(function (r) {
+  var rows = fu2_wa_inboxRows_().filter(function (r) {
     if (!(ses && r.session === ses && (r.calendar_state === "" || (asked && r.calendar_state === "asked")))) return false;
     if (fu2_wa_inboxMediaWaiting_(r, cut)) { waiting++; return false; }   // its photo is still on the way: next hour
     return true;
@@ -611,7 +565,7 @@ function fu2_wa_inboxMedia_(payload) {
   var n = fu2_wa_list_(payload.session)[0], wid = fu2_wa_clip_(payload.wa_msg_id, 100), type = String(payload.media_type || "");
   if (!n || n !== ses || allowed.indexOf(n) === -1 || !wid) return { ok: false, drop: true, error: "not a message of the inbox number" };
   if (!FU2_WA_INBOX_MEDIA_MIMES[type]) return { ok: false, drop: true, error: "media_type must be image or pdf" };
-  var find = function () { return fu2_wa_inboxRows_(_dataSs().getSheetByName(FU2_WA_INBOX_SHEET)).filter(function (r) { return r.session === n && r.wa_msg_id === wid; })[0]; };
+  var find = function () { return fu2_wa_inboxRows_().filter(function (r) { return r.session === n && r.wa_msg_id === wid; })[0]; };
   var row = find();
   if (!row) return { ok: false, drop: true, error: "no such message" };
   if (row.media_id || row.media_note) return { ok: true, dup: true, media_id: row.media_id };
@@ -628,22 +582,21 @@ function fu2_wa_inboxMedia_(payload) {
     file = fu2_wa_inboxMediaFolder_().createFile(Utilities.newBlob(bytes, mime, "wa-inbox_" + row.id + "." + ext));   // outside the lock
   }
   return _withLock(function () {
-    var sh = fu2_wa_inboxSheet_(), r = fu2_wa_inboxRows_(sh).filter(function (x) { return x.id === row.id; })[0];
+    var r = fu2_wa_inboxRows_().filter(function (x) { return x.id === row.id; })[0];
     if (!r || r.media_id || r.media_note) {   // deleted or done meanwhile
       if (file) { try { file.setTrashed(true); } catch (e) { console.error("wa inbox media trash: " + e); } }
       return r ? { ok: true, dup: true, media_id: r.media_id } : { ok: false, drop: true, error: "no such message" };
     }
-    r.media_type = type;
-    if (file) { r.media_id = file.getId(); r.media_mime = mime; } else r.media_note = note || "not saved";
-    fu2_wa_inboxWrite_(sh, r._row, r);
-    return { ok: true, media_id: r.media_id };
+    var mediaId = file ? file.getId() : "";
+    db_("WaInbox").prepare().update(r._row, file ? { media_type: type, media_id: mediaId, media_mime: mime } : { media_type: type, media_note: note || "not saved" });
+    return { ok: true, media_id: mediaId };
   });
 }
 
 /** owner: {id} (a WaInbox row id) -> {id, media_type, mime, name, size, data_b64}. Only a file the inbox stored can be read. */
 function fu2_wa_inboxMediaGet_(payload) {
   var id = String(payload.id || "");
-  var r = fu2_wa_inboxRows_(_dataSs().getSheetByName(FU2_WA_INBOX_SHEET)).filter(function (x) { return x.id === id; })[0];
+  var r = fu2_wa_inboxRows_().filter(function (x) { return x.id === id; })[0];
   if (!r) throw new Error("No such inbox row.");
   if (!r.media_id) throw new Error(r.media_note ? "No file: " + r.media_note : "This row has no photo or PDF.");
   var f = DriveApp.getFileById(r.media_id), bytes = f.getBlob().getBytes();
@@ -660,11 +613,12 @@ function fu2_wa_inboxMark_(payload) {
     if (m.notion_url && !/^https:\/\/([a-z0-9-]+\.)*notion\.(so|com)\//.test(String(m.notion_url))) throw new Error("notion_url must be a Notion link (" + m.id + ").");
   });
   return _withLock(function () {
-    var sh = fu2_wa_inboxSheet_(), byId = {}, nowStr = fu2_wa_nowStr_(), n = 0, missing = [];
-    fu2_wa_inboxRows_(sh).forEach(function (r) { byId[r.id] = r; });
+    var rowOf = {}, nowStr = fu2_wa_nowStr_(), changes = [], missing = [];
+    fu2_wa_inboxRows_().forEach(function (r) { rowOf[r.id] = r._row; });
     marks.forEach(function (m) {
-      var r = byId[String(m.id || "")];
-      if (!r) { missing.push(String(m.id || "")); return; }
+      var row = rowOf[String(m.id || "")];
+      if (!row) { missing.push(String(m.id || "")); return; }
+      var r = { _row: row };
       r.calendar_state = String(m.state);
       ["event_title", "event_when", "event_id"].forEach(function (k) { if (m[k] != null) r[k] = fu2_wa_clip_(m[k], 200); });
       if (m.note != null) r.note = fu2_wa_clip_(m.note, 500);
@@ -672,23 +626,26 @@ function fu2_wa_inboxMark_(payload) {
       if (m.notion_title != null) r.notion_title = fu2_wa_clip_(m.notion_title, 200);
       if (m.notion_url != null) r.notion_url = fu2_wa_clip_(m.notion_url, 300);
       r.handled_at = nowStr; r.emailed_at = "";
-      fu2_wa_inboxWrite_(sh, r._row, r); n++;
+      changes.push(r);
     });
-    return { ok: true, updated: n, missing: missing };
+    if (changes.length) db_("WaInbox").prepare().updateAll(changes);
+    return { ok: true, updated: changes.length, missing: missing };
   });
 }
 
 /** Hourly (from fu2_wa_watchdog): ONE email to the owner about the calendar AND Notion changes since the last email; none when there are none.
  *  Also deletes rows older than FU2_WA_INBOX_KEEP_DAYS. Runs whatever WA_MODE is (the inbox does not send anything). */
 function fu2_wa_inboxDigest() {
-  if (!_dataSs().getSheetByName(FU2_WA_INBOX_SHEET)) return { ok: true, sent: false, why: "no inbox yet" };
+  if (!db_("WaInbox").exists()) return { ok: true, sent: false, why: "no inbox yet" };
   var cut = _fmt(new Date(Date.now() - FU2_WA_INBOX_KEEP_DAYS * 86400000), TZ, true);
   var todo = _withLock(function () {
-    var sh = fu2_wa_inboxSheet_(), rows = fu2_wa_inboxRows_(sh), old = 0;
+    var rows = fu2_wa_inboxRows_(), old = 0;
     while (old < rows.length && rows[old].received_at && rows[old].received_at < cut) old++;   // appended in order: the old ones are on top
     if (old) {
       rows.slice(0, old).forEach(function (r) { if (r.media_id) { try { DriveApp.getFileById(r.media_id).setTrashed(true); } catch (e) { console.error("wa inbox media trash " + r.media_id + ": " + e); } } });
-      sh.deleteRows(2, rows[old - 1]._row - 1); rows = fu2_wa_inboxRows_(sh);
+      var gone = [];
+      for (var n = 2; n <= rows[old - 1]._row; n++) gone.push(n);   // everything above the last old row, blank rows too
+      db_("WaInbox").remove(gone); rows = fu2_wa_inboxRows_();
     }
     return rows.filter(function (r) { return r.handled_at && !r.emailed_at; });
   });
@@ -724,8 +681,9 @@ function fu2_wa_inboxDigest() {
   } else why = "only messages with nothing for the calendar";
   var ids = {}; todo.forEach(function (r) { ids[r.id] = r.handled_at; });
   _withLock(function () {   // a row marked again while the email went out keeps its new state for the next email
-    var sh = fu2_wa_inboxSheet_(), nowStr = fu2_wa_nowStr_();
-    fu2_wa_inboxRows_(sh).forEach(function (r) { if (ids[r.id] && ids[r.id] === r.handled_at && !r.emailed_at) { r.emailed_at = nowStr; fu2_wa_inboxWrite_(sh, r._row, r); } });
+    var nowStr = fu2_wa_nowStr_();
+    db_("WaInbox").updateAll(fu2_wa_inboxRows_().filter(function (r) { return ids[r.id] && ids[r.id] === r.handled_at && !r.emailed_at; })
+      .map(function (r) { return { _row: r._row, emailed_at: nowStr }; }));
   });
   return { ok: true, sent: sent, rows: todo.length, why: why };
 }

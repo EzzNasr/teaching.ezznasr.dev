@@ -100,7 +100,7 @@ function fu2_tq_quizId_(r) { return String(r.subject || "").trim().toLowerCase()
 /** The caller's students: {phoneKey -> {name, phone, parent}}. The owner gets everyone. */
 function fu2_tq_students_(ctx) {
   var out = {};
-  _sheetValuesAsObjects(_students()).forEach(function (r) {
+  db_("Students").objects().forEach(function (r) {
     var k = _phoneKey(r.phone);
     if (!k || out[k]) return;
     if (ctx.kind !== "owner" && !p4_ownsStudent(ctx, r.phone)) return;
@@ -114,10 +114,10 @@ function fu2_tq_students_(ctx) {
 /** `unclear` (optional) is filled with {"subject|folder" -> {phoneKey: true}}: results whose exam cannot be told (fu2_tq_examOf_). */
 /** The caller's quizzes from QuizResults: {id -> {id, subject, lesson, title, last_date, marks:{key -> {score,total,at}}}}. */
 function fu2_tq_quizMap_(ctx, studs, unclear) {
-  var sh = _dataSs().getSheetByName("QuizResults"), out = {};
-  if (!sh || sh.getLastRow() < 2) return out;
+  var results = db_("QuizResults"), out = {};
+  if (!results.count()) return out;
   var examOf = fu2_tq_examOf_();
-  _sheetValuesAsObjects(sh).forEach(function (r) {
+  results.objects().forEach(function (r) {
     var k = _phoneKey(r.student_id);
     if (!k || !studs[k]) return;
     if (ctx.kind !== "owner" && !p4_rowOk_(ctx, { subject: r.subject, lesson: r.lesson }, ["subject", "lesson"])) return;
@@ -176,8 +176,8 @@ function fu2_tu_info_(lesson, json) {
 }
 /** Every quiz of the caller's subjects that is on the server, solved by someone or not. */
 function fu2_tu_quizzes_(ctx) {
-  var sh = _ss().getSheetByName("QuizContent"), list = [], seen = {};
-  if (sh && sh.getLastRow() >= 2) _sheetValuesAsObjects(sh).forEach(function (r) {
+  var list = [], seen = {};
+  db_("QuizContent").objects().forEach(function (r) {
     var lesson = _canonKey(String(r.lesson || "").trim().toLowerCase());
     if (!lesson || seen[lesson] || !p4_teacherCovers(ctx, lesson)) return;
     var q = fu2_tu_info_(lesson, String(r.content_json || ""));
@@ -193,19 +193,19 @@ function fu2_tu_quizzes_(ctx) {
 
 /** {phoneKey: "yes" | "unclear"} for this lesson's results (online or centre); "unclear" = maybe the other grade's same-named exam. */
 function fu2_tu_solvers_(q, studs) {
-  var out = {}, slug = _lastSegment(q.lesson), examOf = fu2_tq_examOf_();
-  var cols = _readColumns(_dataSs().getSheetByName("QuizResults"), ["student_id", "lesson"], ["subject", "quiz_title", "dedupe_key", "lesson_path"], "QuizResults");
-  for (var i = 0; i < cols.n; i++) {
-    var l = _canonKey(String(cols.col.lesson[i] == null ? "" : cols.col.lesson[i]).trim().toLowerCase().replace(/^\/+|\/+$/g, ""));
-    if (l.indexOf("/") !== -1 ? l !== q.lesson : l !== slug) continue;
-    var s = String(cols.col.subject[i] || "").trim().toLowerCase();
-    if (s && s !== q.subject) continue;
-    var k = _phoneKey(cols.col.student_id[i]);
-    if (!k || out[k] === "yes") continue;
-    var exam = examOf({ subject: q.subject, lesson: l, quiz_title: cols.col.quiz_title[i], dedupe_key: cols.col.dedupe_key[i], lesson_path: cols.col.lesson_path[i] }, (studs[k] || {}).year);
+  var out = {}, slug = _lastSegment(q.lesson), examOf = fu2_tq_examOf_(), results = db_("QuizResults");
+  if (!results.count()) return out;
+  results.need(["student_id", "lesson"]).rows({ columns: ["student_id", "lesson", "subject", "quiz_title", "dedupe_key", "lesson_path"] }).forEach(function (r) {
+    var l = _canonKey(String(r.lesson == null ? "" : r.lesson).trim().toLowerCase().replace(/^\/+|\/+$/g, ""));
+    if (l.indexOf("/") !== -1 ? l !== q.lesson : l !== slug) return;
+    var s = String(r.subject || "").trim().toLowerCase();
+    if (s && s !== q.subject) return;
+    var k = _phoneKey(r.student_id);
+    if (!k || out[k] === "yes") return;
+    var exam = examOf({ subject: q.subject, lesson: l, quiz_title: r.quiz_title, dedupe_key: r.dedupe_key, lesson_path: r.lesson_path }, (studs[k] || {}).year);
     if (exam.unclear) out[k] = "unclear";
     else if (!exam.lesson || exam.lesson === q.lesson) out[k] = "yes";
-  }
+  });
   return out;
 }
 /** Students.year of a lesson's grade folder, "" when the path has none. */
@@ -271,8 +271,7 @@ function fu2_tq_sentState_(q) {
     });
   } catch (e) { console.error("tq sent log: " + e); }
   try {
-    var sh = _dataSs().getSheetByName(FU2_WA_SHEET);
-    if (sh) fu2_wa_rows_(sh).forEach(function (r) {
+    fu2_wa_rows_().forEach(function (r) {
       if (r.mode !== "live" || !q.marks.hasOwnProperty(r.student_key)) return;
       var st = r.status === "sent" ? "sent" : (r.status === "queued" || r.status === "sending" || r.status === "unknown") ? "queued" : "";
       if (!st) return;
@@ -341,7 +340,7 @@ function fu2_tq_template_(payload) {
 function fu2_tq_teacherName_(ctx) {
   if (ctx.kind === "owner") return String(_props().getProperty("TEACHER_DISPLAY_NAME") || "Eng. EzzNasr");
   var name = "";
-  _sheetValuesAsObjects(_students()).forEach(function (r) { if (!name && _phonesMatch(r.phone, ctx.id)) name = String(r.display_name || "").trim(); });
+  db_("Students").objects().forEach(function (r) { if (!name && _phonesMatch(r.phone, ctx.id)) name = String(r.display_name || "").trim(); });
   return name;
 }
 
