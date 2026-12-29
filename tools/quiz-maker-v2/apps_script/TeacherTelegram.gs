@@ -1,13 +1,12 @@
 // TeacherTelegram: a teacher links their own Telegram chat and gets the payment requests of their subject there.
 
-/* Phase4_Telegram.gs - P4 / S6: Telegram per teacher (contract section 6b).
+/* Telegram per teacher (contract section 6b).
  * A teacher links his OWN private Telegram chat to the existing payments bot. He then gets payment requests for his own
  * subject(s) and can Approve / Reject them from there, exactly like the owner. Dashboard approval keeps working.
  *
- * Depends on (frozen signatures, other sessions): p4_ctxForPhone, p4_ctx, p4_teacherCovers, p4_paymentInScope (Phase4_Scope / People).
- * Depends on Code.gs: _props, _ss, _tgCall, _tgAdminIds, _withLock, _sheetValuesAsObjects, _prettyLesson, _normalizePhone,
+ * Uses p4_ctxForPhone, p4_ctx, p4_teacherCovers, p4_paymentInScope, db_, _props, _tgCall, _tgAdminIds, _withLock, _prettyLesson,
  *   _phonesMatch, handleAdminDecidePayment (the SAME internal function the owner's Telegram tap calls).
- * Security model: identity comes ONLY from the TeacherTelegram sheet (chat id -> teacher id). Nothing in callback_data or message
+ * Security model: identity comes ONLY from the TeacherTelegram table (chat id -> teacher id). Nothing in callback_data or message
  * text is trusted except the payment id, and every decision is re-checked against a FRESH read of the teacher's role and scope.
  * Needs Script Property P4_TG_BOT_USERNAME (bot username without @). The bot token is never logged or stored here.
  * Script Properties used: P4_TG_BOT_USERNAME, TELEGRAM_BOT_TOKEN, TELEGRAM_ADMIN_CHAT_ID, ADMIN_TOKEN (all pre-existing except the first).
@@ -17,8 +16,6 @@ var P4TG_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   // 32 symbols, no 0/O/
 var P4TG_CODE_LEN = 8;
 var P4TG_CODE_TTL_SEC = 900;
 var P4TG_STARTS_PER_HOUR = 5;
-var P4TG_TAB = "TeacherTelegram";
-var P4TG_HEADERS = ["teacher_id", "chat_id", "linked_at"];
 var P4TG_NOT_AUTH = { ok: false, error: "Not authorized." };
 
 /* ---------------------------------------------------------------- small helpers (private) */
@@ -78,7 +75,7 @@ function p4tg_callerTeacher_(payload) {
   } catch (e) { return null; }
 }
 
-// Fresh teacher context for a stored teacher id (role + scope re-read from the sheet by S2). null = no longer a teacher.
+// Fresh teacher context for a stored teacher id (role + scope re-read). null = no longer a teacher.
 function p4tg_ctxFor_(teacherId) {
   try {
     if (typeof p4_ctxForPhone !== "function") return null;
@@ -88,29 +85,14 @@ function p4tg_ctxFor_(teacherId) {
   } catch (e) { return null; }
 }
 
-/* ---------------------------------------------------------------- TeacherTelegram sheet */
+/* ---------------------------------------------------------------- the links */
 
-function p4tg_sheet_(create) {
-  var ss = _ss();
-  var sh = ss.getSheetByName(P4TG_TAB);
-  if (!sh && create) {
-    sh = ss.insertSheet(P4TG_TAB);   // S5's p4_setup creates the same tab with the same headers; this is the idempotent fallback
-    sh.appendRow(P4TG_HEADERS);
-  }
-  return sh || null;
-}
-
-// [{row, teacher_id, chat_id, linked_at}] (row = 1-based sheet row). Empty when the tab does not exist yet.
+// [{row, teacher_id, chat_id, linked_at}], complete links only.
 function p4tg_rows_() {
-  var sh = p4tg_sheet_(false);
-  if (!sh || sh.getLastRow() < 2) return [];
-  var vals = sh.getRange(1, 1, sh.getLastRow(), 3).getValues();
-  var out = [];
-  for (var i = 1; i < vals.length; i++) {
-    var t = String(vals[i][0] == null ? "" : vals[i][0]).trim(), c = String(vals[i][1] == null ? "" : vals[i][1]).trim();
-    if (t && c) out.push({ row: i + 1, teacher_id: t, chat_id: c, linked_at: String(vals[i][2] == null ? "" : vals[i][2]) });
-  }
-  return out;
+  var text = function (v) { return String(v == null ? "" : v); };
+  return db_("TeacherTelegram").rows().map(function (r) {
+    return { row: r._row, teacher_id: text(r.teacher_id).trim(), chat_id: text(r.chat_id).trim(), linked_at: text(r.linked_at) };
+  }).filter(function (r) { return r.teacher_id && r.chat_id; });
 }
 
 // chat id -> teacher id, or "" when unknown OR ambiguous (a chat listed under two teachers is refused).
@@ -120,37 +102,25 @@ function p4tg_teacherOfChat_(chatId) {
   return n === 1 ? found : "";
 }
 
-function p4tg_deleteRows_(sh, rows) {
-  rows.slice().sort(function (a, b) { return b - a; }).forEach(function (r) { sh.deleteRows(r, 1); });
-}
-
 // One row per teacher AND one teacher per chat: a new link replaces both kinds of older row. Caller holds the lock.
 function p4tg_upsert_(teacherId, chatId) {
-  var sh = p4tg_sheet_(true);
-  var drop = [];
-  p4tg_rows_().forEach(function (r) { if (p4tg_same_(r.teacher_id, teacherId) || r.chat_id === String(chatId)) drop.push(r.row); });
-  if (drop.length) p4tg_deleteRows_(sh, drop);
-  var at = sh.getLastRow() + 1;
-  sh.getRange(at, 1, 1, 3).setNumberFormat("@");
-  sh.getRange(at, 1, 1, 3).setValues([[String(teacherId), String(chatId), new Date().toISOString()]]);
+  var links = db_("TeacherTelegram");
+  links.remove(p4tg_rows_().filter(function (r) { return p4tg_same_(r.teacher_id, teacherId) || r.chat_id === String(chatId); })
+    .map(function (r) { return r.row; }));
+  links.add({ teacher_id: teacherId, chat_id: chatId, linked_at: new Date().toISOString() });
 }
 
 function p4tg_unlinkPhone_(phone) {
-  var sh = p4tg_sheet_(false);
-  if (!sh) return 0;
-  var drop = [];
-  p4tg_rows_().forEach(function (r) { if (p4tg_same_(r.teacher_id, phone)) drop.push(r.row); });
-  if (drop.length) p4tg_deleteRows_(sh, drop);
+  var drop = p4tg_rows_().filter(function (r) { return p4tg_same_(r.teacher_id, phone); }).map(function (r) { return r.row; });
+  db_("TeacherTelegram").remove(drop);
   return drop.length;
 }
 
 /* ---------------------------------------------------------------- payments (read only) */
 
-// The payment row by id, built ONLY from the Payments sheet. null if missing.
+// The payment row by id, built ONLY from the Payments table. null if missing.
 function p4tg_payment_(id) {
-  var sh = _ss().getSheetByName("Payments");
-  if (!sh || sh.getLastRow() < 2) return null;
-  var rows = _sheetValuesAsObjects(sh);
+  var rows = db_("Payments").objects();
   for (var i = 0; i < rows.length; i++) {
     if (String(rows[i].payment_id || "").trim() === String(id)) {
       var r = rows[i];
@@ -240,7 +210,7 @@ function p4_admin_tg_unlink(payload) {
 /* ---------------------------------------------------------------- notify teachers of a new payment request */
 
 /** Called from _notifyAdmin after the owner message. `arg` = a payment id (what _notifyAdmin has) or an object with payment_id.
- *  Re-reads the payment from the sheet; sends to every linked teacher whose subjects cover the payment's own scope. Never throws. */
+ *  Re-reads the payment; sends to every linked teacher whose subjects cover the payment's own scope. Never throws. */
 function p4_tg_notifyPayment(arg) {
   try {
     var pid = String(arg && typeof arg === "object" ? arg.payment_id : arg == null ? "" : arg).trim();
@@ -342,7 +312,7 @@ function p4tg_onCallback_(update) {
   var chat = cq.message && cq.message.chat;
   if (!chat || chat.type !== "private" || !cq.from || String(chat.id) !== String(cq.from.id)) return false;
   if (p4tg_adminIds_().indexOf(String(chat.id)) !== -1) return false;     // the owner's own chats stay on the existing path
-  var teacherId = p4tg_teacherOfChat_(chat.id);                           // identity from the sheet, never from callback text
+  var teacherId = p4tg_teacherOfChat_(chat.id);                           // identity from the table, never from callback text
   if (!teacherId) return false;                                           // not a registered teacher chat
   if (p4tg_seen_(update)) return true;                                    // Telegram retries; each update is handled once
   p4tg_call_("answerCallbackQuery", { callback_query_id: cq.id });         // clear the spinner first
