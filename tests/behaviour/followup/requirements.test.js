@@ -88,4 +88,15 @@ describe('history and permissions', () => {
       .forEach(([x, d]) => { allRefused(be, no, 'admin_req_' + x, d); has(be.send('admin_req_' + x, d, helper), { ok: true }, x); has(be.send('admin_req_' + x, d, be.app), { ok: true }, x); });
   });
 });
+
+describe('a month list that is in the sheet twice', () => {
+  it('saving it again changes the one that is shown', () => {
+    const { be } = setup(), P = G2 + 'loops', Q = G2 + 'lists', R = G2 + 'files', L = lesson => [{ lesson, homework: true, quiz: true }];
+    month(be, { lessons: [P] }); month(be, { group: 'Group A', lessons: [P] });
+    be.seed('MonthLessons', [], be.rows('MonthLessons').map(r => Object.assign({}, r, { lessons_json: JSON.stringify(L(Q)) })));
+    month(be, { lessons: [R] }); month(be, { group: 'Group A', lessons: [R] });
+    const r = be.send('admin_req_month_get', { month: '2026-11' }, be.owner);
+    eq([r.effective['group a'].lessons, r.effective['group b'].lessons], [L(R), L(R)]);
+  });
+});
 finish();

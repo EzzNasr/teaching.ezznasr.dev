@@ -51,7 +51,7 @@
   "tools/quiz-maker-v2/apps_script/WatchProgress.gs",
   "tools/quiz-maker-v2/apps_script/WrittenAnswers.gs"
  ],
- "count": 1338,
+ "count": 1340,
  "items": {
   "ATTACH_LIST_MAX": {
    "kind": "var",
@@ -2231,7 +2231,7 @@
   "_rememberGroupGrant": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Groups.gs",
-   "hash": "6f29d4c1101cf104"
+   "hash": "2a5bdd203337db5c"
   },
   "_repairOne": {
    "kind": "function",
@@ -2508,6 +2508,11 @@
    "file": "tools/quiz-maker-v2/apps_script/Uploads.gs",
    "hash": "ecb1233b685394cb"
   },
+  "_unlockSaved": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/SheetTools.gs",
+   "hash": "7edd58a9163dab22"
+  },
   "_videoCacheKey": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Videos.gs",
@@ -2551,7 +2556,7 @@
   "_withLock": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Core.gs",
-   "hash": "6e8be3a632c7c489"
+   "hash": "b01d5afc057b145a"
   },
   "_withTeacherDefaultLocks_": {
    "kind": "function",
@@ -3046,7 +3051,7 @@
   "att_logFlag_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/AttendanceAll.gs",
-   "hash": "f755b49ea4dba08b"
+   "hash": "864e9bcecf2418bd"
   },
   "att_loginById_": {
    "kind": "function",
@@ -3378,6 +3383,11 @@
    "file": "tools/quiz-maker-v2/apps_script/AttendanceAll.gs",
    "hash": "c96323785ae302f5"
   },
+  "att_unlockSaved_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/AttendanceAll.gs",
+   "hash": "a2e242859aa1d675"
+  },
   "att_update_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/AttendanceAll.gs",
@@ -3441,7 +3451,7 @@
   "att_withLock_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/AttendanceAll.gs",
-   "hash": "1911963ddac2e543"
+   "hash": "1aed4eb3fd4fee33"
   },
   "att_writeRowText_": {
    "kind": "function",

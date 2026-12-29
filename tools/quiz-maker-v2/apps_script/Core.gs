@@ -52,5 +52,6 @@ function _withLock(fn, waitMs) {
     busy.retryable = true;
     throw busy;
   }
-  try { return fn(); } finally { lock.releaseLock(); }
+  try { return fn(); } finally { _unlockSaved(lock); }
 }
+

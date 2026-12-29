@@ -57,7 +57,7 @@ function build() {
       put: (k, v, ttl) => { cache[k] = { v, exp: ttl ? Date.now() + cacheShift + ttl * 1000 : 0 }; },
       remove: k => { delete cache[k]; } }) },
     LockService: { getScriptLock: () => locks.script, getUserLock: () => locks.user },
-    SpreadsheetApp: { openById: () => ss, getActiveSpreadsheet: () => ss },
+    SpreadsheetApp: { openById: () => ss, getActiveSpreadsheet: () => ss, flush() {} },
     UrlFetchApp: {
       fetch: (url, opt) => {
         const m = /\/bot(.+?)\/(\w+)$/.exec(url), body = JSON.parse(opt.payload);

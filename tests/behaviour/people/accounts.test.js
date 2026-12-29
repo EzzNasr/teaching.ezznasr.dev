@@ -149,6 +149,13 @@ describe('signing in', () => {
     eq(be.send('check_student', { phone: sara.phone }).display_name, 'Sara');
   });
 
+  it('an account that was never signed in cannot be opened with the word "null" as its session', () => {
+    const be = start(); be.seed('Students', be.columns('Students'), [{ phone: '01000000002', password_hash: be.password('old'), display_name: 'Never signed in' }]);
+    const stranger = { creds: { student_id: '01000000002', session_token: 'null' } };
+    refusesAndSavesNothing(be, 'get_my_results', {}, stranger);
+    refusesAndSavesNothing(be, 'update_profile', { year: 'Senior 1', parent_phone: '01112223334' }, stranger);
+  });
+
   it('a session is checked without ever failing', () => {
     const be = start(), sara = be.student('Sara');
     eq(be.send('check_session', {}), { ok: true, valid: false, state: 'none' });
