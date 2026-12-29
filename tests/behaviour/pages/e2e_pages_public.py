@@ -1,4 +1,4 @@
-"""One of every kind of public page opens on a computer and on a phone without errors, gaps or sideways scroll."""
+"""One of every kind of public page opens on a computer, a phone and the smallest phones without errors, gaps or sideways scroll."""
 from _site import run
 
 G1 = "/programming/baccalaureate/grade-1-secondary/"
@@ -21,7 +21,7 @@ PAGES = [
 
 
 def every(size):
-    word = "computer" if size == "desktop" else "phone"
+    word = "computer" if size == "desktop" else size
 
     def test(t):
         for what, address, heading in PAGES:
@@ -49,8 +49,8 @@ def every(size):
             assert not extra, "missing files: %s" % extra
             del t.errors[before_errors:]
             del t.notfound[before_missing:]
-    test.__name__ = size
+    test.__name__ = size.replace(" ", "_")
     return test
 
 
-run(every("desktop"), every("phone"))
+run(every("desktop"), every("phone"), every("small phone"))
