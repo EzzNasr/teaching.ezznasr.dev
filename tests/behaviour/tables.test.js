@@ -20,6 +20,14 @@ describe('the data layer', () => {
     eq([r.phone, r.note, r.reference, r.created_at, r.name], ['01000000002', '=1+1', '0045', '2026-12-01 10:00:00', '']);
   });
 
+  it('the teacher an assistant belongs to keeps the first 0 of the number', () => {
+    const be = start(), t = table(be, 'Students');
+    t.prepare(['role', 'teacher_scope', 'assistant_of', 'wa_session']);
+    const n = t.add({ phone: '01000000011', display_name: 'A' });
+    t.update(n, { role: 'assistant', assistant_of: '01000000012', wa_session: '007' });
+    eq([t.row(n).assistant_of, t.row(n).wa_session], ['01000000012', '007']);
+  });
+
   it('a backup is a full copy in a tab of its own, and the table itself stays as it was', () => {
     const be = start(), t = table(be, 'Payments');
     t.addAll([{ payment_id: 'P1', reference: '0045' }, { payment_id: 'P2', reference: '0046' }]);
