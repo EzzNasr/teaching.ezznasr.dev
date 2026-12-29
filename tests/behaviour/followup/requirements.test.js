@@ -64,6 +64,10 @@ describe('the lessons of a month', () => {
     const r = be.send('admin_req_month_get', { month: '2026-11' }, be.owner); eq(r.effective, { 'group a': { source: 'group', lessons: [L(Q, true, false)] }, 'group b': { source: 'general', lessons: [L(P, true, true), L(Q, false, true)] } }); eq(r.general.lessons.length, 2);
     month(be, { group: 'Group A', clear: true }); eq(be.send('admin_req_month_get', { month: '2026-11' }, be.owner).effective['group a'].source, 'general'); eq(be.send('admin_req_month_get', { month: '2026-10' }, be.owner).effective['group a'], { source: 'none', lessons: [] });
   });
+  it('is still found when the sheet turned the month into a date, and is changed in place', () => {
+    const { be } = setup(), read = m => be.send('admin_req_month_get', { month: m || '2026-11' }, be.owner).effective['group a']; month(be, { lessons: [L(P, true, true)] }); eq(be.edit('MonthLessons', { group_key: '*' }, { month: new Date('2026-10-31T22:00:00Z') }), 1); eq(be.rows('MonthLessons')[0].month, 'DATE:2026-11-01 00:00:00');
+    eq(read(), { source: 'general', lessons: [L(P, true, true)] }); eq(read('2026-10').source, 'none'); month(be, { lessons: [L(Q, true, true)] }); eq(be.rows('MonthLessons').length, 1); eq(read().lessons, [L(Q, true, true)]);
+  });
   it('the monthly report counts exactly those lessons', () => {
     const { be, a } = setup(); lesson(be, P); lesson(be, Q); month(be, { month: '2026-12', lessons: [L(P, true, true), L(Q, false, true)] }); solveQuiz(be, a, P, 5, 5);
     const i = k => report(be, a, '2026-12').items.find(x => x.key === k); has(i('quiz'), { met: 1, expected: 2 }); has(i('homework'), { met: 0, expected: 1 });

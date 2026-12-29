@@ -58,4 +58,23 @@ const notTheOwner = (be, c) => [['nobody', undefined], ['a student', c.sara], ['
 /** Turns the messages to the owner on. */
 const TELEGRAM = { TELEGRAM_BOT_TOKEN: 'main-bot', TELEGRAM_ADMIN_CHAT_ID: '111' };
 
-module.exports = { S1, S2, SCI3, SCI1, MATH3, row, studentRow, paymentRow, holds, refusesAndSavesNothing, lockedVideos, canWatch, watchable, tag, proof, payLesson, paySub, decide, approve, cast, notTheOwner, TELEGRAM };
+// ---- when something goes wrong around a request
+const sheetOf = (be, tab) => { const s = Object.values(be.world.books).map(b => b.getSheetByName(tab)).find(Boolean); ok(s, 'no tab ' + tab); return s; };
+/** Google refuses every write to this tab, as when it is protected. Returns a function that lifts it. */
+const protect = (be, tab) => {
+  const s = sheetOf(be, tab), no = () => { throw new Error('You are trying to edit a protected cell or object.'); }, open = s.getRange;
+  s.getRange = (...a) => Object.assign(open.apply(s, a), { setValue: no, setValues: no, setNumberFormat: no, clearContent: no });
+  return () => { delete s.getRange; };
+};
+/** Somebody deletes a tab by hand. */
+const loseTab = (be, tab) => { const book = sheetOf(be, tab).getParent(); book.sheets = book.sheets.filter(s => s.name !== tab); };
+/** Somebody renames a column by hand. */
+const renameColumn = (be, tab, from, to) => { const at = be.columns(tab).indexOf(from); ok(at >= 0, 'no column ' + from); sheetOf(be, tab).getRange(1, at + 1).setValue(to); };
+/** Two requests at once: `other` gets in while the next request waits for its turn. Its answer comes in the returned object. */
+const getsInFirst = (be, other) => {
+  const seen = { answer: 'the next request never waited for its turn' }, plain = { value: false, writable: true, configurable: true, enumerable: true };
+  Object.defineProperty(be.world.lock, 'busy', { configurable: true, enumerable: true, get: () => { Object.defineProperty(be.world.lock, 'busy', plain); seen.answer = other(); return false; } });
+  return seen;
+};
+
+module.exports = { protect, loseTab, renameColumn, getsInFirst, S1, S2, SCI3, SCI1, MATH3, row, studentRow, paymentRow, holds, refusesAndSavesNothing, lockedVideos, canWatch, watchable, tag, proof, payLesson, paySub, decide, approve, cast, notTheOwner, TELEGRAM };

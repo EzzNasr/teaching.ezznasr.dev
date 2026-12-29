@@ -134,6 +134,13 @@ describe('locking a whole lesson', () => {
     lock(be, false); has(watch(be, null), { locked: false, embed_url: EMBED });
   });
 
+  it('a damaged lock tab, or a lock emptied by hand, closes the lesson instead of opening it', () => {
+    const be = withVideo({}, false), sara = be.student('Sara'); be.seed('Lessons', ['lesson', 'updated_at'], [{ lesson: L.prog }]);
+    [null, sara].forEach(who => { const r = watch(be, who); has(r, { found: true, locked: true }); hidden(r); });
+    const b2 = withVideo({}, false); b2.send('admin_set_lesson_lock', { lesson: L.prog, locked: false }, b2.owner); b2.edit('Lessons', { lesson: L.prog }, { locked: '' }); b2.wait({ seconds: 61 });
+    const r = watch(b2, null); has(r, { found: true, locked: true }); hidden(r);
+  });
+
   it('opening the lesson does not open a video that was locked on its own', () => {
     const be = withVideo({}, true); lock(be, true); lock(be, false);
     const r = watch(be, null); has(r, { locked: true, need: 'login' }); hidden(r);

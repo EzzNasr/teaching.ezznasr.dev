@@ -1,7 +1,7 @@
 // A student says "I paid" for a lesson, and the owner or the teacher decides: on the dashboard or by a tap in Telegram.
 'use strict';
 const { start, describe, it, eq, ok, has, refused, finish } = require('../_backend');
-const { S1, SCI1, holds, paymentRow, row, refusesAndSavesNothing, cast, notTheOwner, lockedVideos, canWatch, proof, payLesson, paySub, decide, approve, TELEGRAM } = require('./_people');
+const { S1, SCI1, holds, paymentRow, row, refusesAndSavesNothing, cast, notTheOwner, lockedVideos, canWatch, proof, payLesson, paySub, decide, approve, getsInFirst, TELEGRAM } = require('./_people');
 const A = S1 + '/loops', B = S1 + '/lists', SCI = SCI1 + '/chapter-1-lesson-1';
 const ask = (be, who, o) => be.send('request_access', Object.assign(proof(), { lesson: A }, o), who);
 
@@ -51,6 +51,14 @@ describe('deciding', () => {
     eq(be.rows('Entitlements'), [{ phone: sara.phone, scope: A, expires_at: '2026-12-31', granted_at: '2026-12-01 14:00:00', source: 'payment:' + id }]); eq([paymentRow(be, id).status, paymentRow(be, id).decided_at], ['approved', '2026-12-01 14:00:00']);
     eq([canWatch(be, sara, A), canWatch(be, sara, B), canWatch(be, omar, A)], [true, false, false]);
     ['approve', 'reject', 'free'].forEach(d => refusesAndSavesNothing(be, 'admin_decide_payment', { payment_id: id, decision: d, days: 30 }, be.owner, /already approved/));
+  });
+
+  it('two decisions at the same moment: the first one counts, the second changes nothing', () => {
+    ['approve', 'free', 'reject'].forEach(late => {
+      const be = start(), sara = be.student('Sara'), id = payLesson(be, sara, A); approve(be, payLesson(be, sara, B), { scope: A, days: 5 });     // five days already, so a double would show
+      const first = getsInFirst(be, () => decide(be, id, 'approve', { days: 10 })), second = decide(be, id, late, { days: 10 });
+      has(first.answer, { ok: true, status: 'approved', expires_at: '2026-12-16' }, late); refused(second, /already approved/, late); eq([holds(be, sara.phone), paymentRow(be, id).status], [{ [A]: '2026-12-16' }, 'approved'], late);
+    });
   });
 
   it('rejecting opens nothing; free opens it but is not a sale', () => {

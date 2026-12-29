@@ -71,6 +71,12 @@ describe('changing a package', () => {
     has(be.send('admin_package_list', {}, be.owner).packages, { length: 1 }); eq(be.send('admin_package_list', {}, be.owner).packages[0].sold, 2, 'both sales count for the one package');
   });
 
+  it('a lesson added later opens for the buyers of every older version', () => {
+    const be = world(), [sara, omar, nour] = ['Sara', 'Omar', 'Nour'].map(n => be.student(n)); made(be, { lessons: [A, B] }); approve(be, buy(be, sara, 1));
+    eq(made(be, { id: 1, lessons: [A] }).id, 2); approve(be, buy(be, omar, 2)); eq([sara, omar].map(p => watchable(be, p, ALL)), [[A, B], [A]]);
+    eq(made(be, { id: 2, lessons: [A, D] }).id, 2); approve(be, buy(be, nour, 2)); eq([sara, omar, nour].map(p => watchable(be, p, ALL)), [[A, B, D], [A, D], [A, D]]);
+  });
+
   it('when the owner says no, buyers of every older version stay as they were', () => {
     const be = world(), sara = be.student('Sara'); made(be, { lessons: [A, B] }); approve(be, buy(be, sara, 1)); made(be, { id: 1, lessons: [A] }); eq(made(be, { id: 2, lessons: [A, D], share_new: false }).id, 3); eq(watchable(be, sara, ALL), [A, B]);
   });

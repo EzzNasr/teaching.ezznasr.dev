@@ -1,7 +1,7 @@
 // The front door (health check, broken requests) and the functions the owner or a timer starts by name.
 'use strict';
 const { start, describe, it, eq, ok, has, refused, finish } = require('../_backend');
-const { S1, studentRow, refusesAndSavesNothing, cast, TELEGRAM } = require('./_people');
+const { S1, studentRow, refusesAndSavesNothing, cast, loseTab, renameColumn, TELEGRAM } = require('./_people');
 
 describe('the front door', () => {
   it('opening the address says it is alive and gives nothing away', () => {
@@ -29,6 +29,20 @@ describe('setting up and looking after the sheets', () => {
   it('the check finds a phone that lost its first 0, the repair puts it back, and she can sign in', () => {
     const be = start(), sara = be.student('Sara', { phone: '01000000002' }); be.runJob('setupSheets'); be.runJob('repairSheets'); const clean = be.runJob('auditSheets'); be.edit('Students', { phone: '01000000002' }, { phone: 1000000002 }); ok(be.runJob('auditSheets') > clean, 'the check sees it');
     has(be.signIn(sara).login, { ok: true }, 'even before the repair'); be.runJob('repairSheets'); eq(be.rows('Students').map(r => r.phone), [be.owner.phone, '01000000002']); eq(be.runJob('auditSheets'), clean);
+  });
+
+  const SIGN_UP = { phone: '01055556666', password_hash: 'x', display_name: 'New one' };
+  /** Nobody signs in or registers, nothing is written anywhere, and nobody is told that his account or his password is wrong. */
+  const standsStill = (be, sara, what) => {
+    [['login_student', { phone: sara.phone, password_hash: be.password(sara.password) }], ['register_student', SIGN_UP], ['check_student', { phone: sara.phone }]].forEach(([a, d]) => { const r = refusesAndSavesNothing(be, a, d, null, null, a + ', ' + what); ok(!/register first|already exists|incorrect/i.test(r.error), r.error); });
+  };
+
+  it('when the list of students is deleted by hand, no other tab is used in its place', () => {
+    const be = start(), sara = be.student('Sara'); be.send('admin_group_add', { group: 'G', phone: sara.phone }, be.owner); loseTab(be, 'Students'); ok(be.hasTab('Groups')); standsStill(be, sara, 'no Students tab'); eq(be.hasTab('Students'), false, 'and no new empty list hides the problem');
+  });
+
+  it('when a column of the list of students is renamed by hand, nothing is read or written wrongly, and putting it back is enough', () => {
+    ['phone', 'password_hash', 'display_name'].forEach(col => { const be = start(), sara = be.student('Sara'); renameColumn(be, 'Students', col, 'something else'); standsStill(be, sara, 'no column ' + col); renameColumn(be, 'Students', 'something else', col); has(be.signIn(sara).login, { ok: true, student_name: 'Sara' }, col); });
   });
 
   it('two accounts that are the same number are found', () => {

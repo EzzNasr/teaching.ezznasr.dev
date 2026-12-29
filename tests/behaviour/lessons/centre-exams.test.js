@@ -102,6 +102,15 @@ describe('correcting saved results after a question\'s marks change', () => {
     change(be, q => { q[1].marks = 3; }, L.sciSec, paper({ subject: 'science', lesson: last(L.sciSec), title: 'T' })); has(again(be, { apply: true }, null, L.sciSec), { changed: 1, unclear: 1 }); eq(scores(be), ['7.5/4.5', '8.5/5.5', '7.5/4.5']);
   });
 
+  it('an old result with only the short lesson name belongs to the exam of the student\'s own year', () => {
+    const be = start({ props: flags }), exam = l => paper({ subject: 'science', lesson: last(l), title: 'T' }); [L.sciPrep, L.sciSec].forEach(l => putQuiz(be, l, exam(l)));
+    const prep = be.student('Prep', { year: 'Prep 3' }), senior = be.student('Senior', { year: 'Senior 1' });
+    online(be, prep, 'attempt-full', RIGHT, { subject: 'science', lesson: last(L.sciPrep), lesson_path: L.sciPrep, quiz_title: 'T' }); const answers = be.rows('QuizResults')[0].questions_json;
+    [[prep, 'attempt-prep'], [senior, 'attempt-senior']].forEach(([who, id]) => { online(be, who, id, RIGHT, { subject: 'science', lesson: last(L.sciSec), lesson_path: undefined, quiz_title: 'T' }); be.edit('QuizResults', { dedupe_key: 'c:' + id }, { score: 7.5, total: 4.5, questions_json: answers }); });
+    change(be, q => { q[1].marks = 3; }, L.sciSec, exam(L.sciSec)); has(again(be, { apply: true }, null, L.sciSec), { changed: 1, unclear: 0 }); eq(scores(be), ['7.5/4.5', '7.5/4.5', '8.5/5.5']);
+    change(be, q => { q[1].marks = 4; }, L.sciPrep, exam(L.sciPrep)); has(again(be, { apply: true }, null, L.sciPrep), { changed: 2, unclear: 0 }); eq(scores(be), ['9.5/6.5', '9.5/6.5', '8.5/5.5']);
+  });
+
   it('is for the owner and the teacher of that subject only', () => {
     const be = start(), p = cast(be, 'math'); [L.math, L.prog].forEach(l => putQuiz(be, l, paper())); turnedAway(be, p, STRANGERS.concat('assistant', 'helper'), 'admin_remark_saved', { lesson: L.math, apply: true }); has(again(be, {}, p.teacher, L.math), { ok: true, checked: 0 }); turnedAway(be, p, ['teacher'], 'admin_remark_saved', { lesson: L.prog }); refusedQuietly(be, () => again(be, {}, null, L.prog2), /no questions/);
   });

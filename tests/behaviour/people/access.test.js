@@ -1,7 +1,7 @@
 // Access given by hand: to one student, to a group, to many at once; how long it lasts; taking it back.
 'use strict';
 const { start, describe, it, eq, ok, has, refused, finish } = require('../_backend');
-const { S1, S2, SCI1, row, holds, paymentRow, refusesAndSavesNothing, cast, notTheOwner, lockedVideos, canWatch, watchable, tag, payLesson, approve } = require('./_people');
+const { S1, S2, SCI1, row, holds, paymentRow, refusesAndSavesNothing, cast, notTheOwner, lockedVideos, canWatch, watchable, tag, payLesson, decide, approve } = require('./_people');
 const A = S1 + '/loops', B = S1 + '/lists', C = S2 + '/nets';
 const grant = (be, phone, scope, o) => be.send('admin_grant_access', Object.assign({ phone, scope }, o), be.owner);
 const revoke = (be, o, who) => be.send('admin_revoke_access', o, who || be.owner);
@@ -50,6 +50,12 @@ describe('giving one student access', () => {
     eq(grant(be, sara.phone, A).expires_at, '2026-12-31'); eq(grant(be, sara.phone, B, { never: true }).expires_at, ''); eq(grant(be, sara.phone, C, { days: '7' }).expires_at, '2026-12-08');
   });
 
+  it('access that ran out does not stand in the way of access that is still good', () => {
+    const be = start(), sara = be.student('Sara'); lockedVideos(be, A, B); grant(be, sara.phone, A, { days: 3 }); be.wait({ days: 10 }); ok(!canWatch(be, sara, A));
+    grant(be, sara.phone, S1 + '/*', { days: 5 }); eq(watchable(be, sara, [A, B]), [A, B]); be.wait({ days: 6 }); eq(watchable(be, sara, [A, B]), []);
+    has(be.send('get_video', { lesson: A, slot: 'lesson' }, sara), { locked: true, expired: '2026-12-16' }, 'she is told the later of the two days');
+  });
+
   it('wrong phones, lessons, days and dates are refused', () => {
     const be = start(), sara = be.student('Sara'); grant(be, sara.phone, A);
     [['12345', B], ['', B], [sara.phone, ''], [sara.phone, '../x'], [sara.phone, 'a b'], [sara.phone, S1 + '#x1'], [sara.phone, S1 + '#ch0'], [sara.phone, S1 + '#y1'], [sara.phone, 'english/x#ch1']].forEach(([p, s]) => { refused(grant(be, p, s), null, p + ' ' + s); });
@@ -87,6 +93,30 @@ describe('taking access back', () => {
     has(revoke(be, { payment_id: a }), { removed: 1, scope: A, payments_revoked: [a] }); has(revoke(be, { phone: sara.phone, scope: B }), { payments_revoked: [b] });
     eq([a, b].map(id => [paymentRow(be, id).status, paymentRow(be, id).decided_at]), [['revoked', '2026-12-01 13:00:00'], ['revoked', '2026-12-01 13:00:00']]);
     eq(watchable(be, sara, [A, B]), []); eq(be.send('get_video', { lesson: A, slot: 'lesson' }, sara).request, 'revoked');
+  });
+
+  // the three ways to take lesson A back from Sara
+  const WAYS = [['one student', (be, sara) => revoke(be, { phone: sara.phone, scope: A })],
+    ['her group', (be, sara) => { be.send('admin_group_add', { group: 'Only Sara', phone: sara.phone }, be.owner); return be.send('admin_group_revoke_access', { group: 'Only Sara', scope: A }, be.owner); }],
+    ['many at once', (be, sara) => be.send('p3_admin_bulk_revoke', { kind: 'lesson', lessons: [A], members: [sara.phone] }, be.owner)]];
+
+  it('free access that is taken back no longer shows as free, whichever way it is taken back', () => {
+    WAYS.concat([['by its request', (be, sara, id) => revoke(be, { payment_id: id })]]).forEach(([way, take]) => {
+      const be = start(), sara = be.student('Sara'); lockedVideos(be, A); const id = payLesson(be, sara, A); decide(be, id, 'free'); ok(canWatch(be, sara, A)); be.wait({ hours: 1 });
+      has(take(be, sara, id), { ok: true, payments_revoked: [id] }, way); has(paymentRow(be, id), { status: 'revoked', decided_at: '2026-12-01 13:00:00' }, way);
+      eq(be.send('admin_list_payments', { status: 'all' }, be.owner).payments.map(p => p.status), ['revoked'], way); has(be.send('get_video', { lesson: A, slot: 'lesson' }, sara), { locked: true, request: 'revoked' }, way);
+    });
+  });
+
+  it('a student with two rows for one lesson loses both, both payments are marked, and nobody else loses anything', () => {
+    WAYS.forEach(([way, take]) => {
+      const be = start({ props: { REV_LESSON_PRICE_EGP: '50' } }), [sara, omar, nour] = ['Sara', 'Omar', 'Nour'].map(n => be.student(n)); lockedVideos(be, A, B);
+      const one = payLesson(be, sara, A), two = payLesson(be, sara, B); approve(be, one); grant(be, omar.phone, A); approve(be, two); grant(be, omar.phone, B); grant(be, nour.phone, A);
+      eq([be.edit('Entitlements', { phone: sara.phone, scope: B }, { scope: A }), be.edit('Payments', { payment_id: two }, { scope: A })], [1, 1]);     // the older, doubled data
+      const r = take(be, sara); ok(r.ok, way); eq(r.payments_revoked.slice().sort(), [one, two].sort(), way); eq([one, two].map(id => paymentRow(be, id).status), ['revoked', 'revoked'], way);
+      eq([sara, omar, nour].map(p => watchable(be, p, [A, B])), [[], [A, B], [A]], way); eq(be.rows('Entitlements').map(x => [x.phone, x.scope]), [[omar.phone, A], [omar.phone, B], [nour.phone, A]], way);
+      eq(be.send('admin_revenue_report', {}, be.owner).totals.all_time, { amount: 0, count: 0 }, way + ': no longer income');
+    });
   });
 
   it('a payment marked revoked by hand in the sheet closes the lesson too; giving access again by hand opens it', () => {
@@ -174,6 +204,12 @@ describe('many at once', () => {
     eq(be.rows('QuizAccess').map(r => [r.phone, r.lesson, r.expires_at, r.source]), [[sara.phone, A, '2026-12-03', 'group:G'], [omar.phone, A, '2026-12-03', 'group:G']]);
     eq([be.rows('Entitlements'), locked(sara), locked(nour)], [[], false, true]);
     has(bulk(be, 'revoke', { kind: 'quiz', lessons: [A], groups: ['G'] }), { applied: 2, group_rules_removed: 1 }); eq([be.rows('QuizAccess'), locked(sara)], [[], true]);
+  });
+
+  it('a student with two rows for one quiz loses both, and nobody else loses anything', () => {
+    const { be, sara, omar, nour } = setup(), give = (p, lesson) => ok(be.send('admin_grant_quiz_access', { phone: p.phone, lesson }, be.owner).ok);
+    give(sara, A); give(omar, A); give(sara, B); give(omar, B); give(nour, A); eq(be.edit('QuizAccess', { phone: sara.phone, lesson: B }, { lesson: A }), 1);
+    has(bulk(be, 'revoke', { kind: 'quiz', lessons: [A], members: [sara.phone] }), { ok: true, applied: 1 }); eq(be.rows('QuizAccess').map(r => [r.phone, r.lesson]), [[omar.phone, A], [omar.phone, B], [nour.phone, A]]);
   });
 
   it('nothing chosen, a wrong kind, a typo or too many is refused as a whole', () => {
