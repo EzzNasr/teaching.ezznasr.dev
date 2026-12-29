@@ -100,6 +100,9 @@ class T:
                 return route.fulfill(status=200, headers=dict(CORS, **{"Content-Type": "application/json; charset=utf-8"}), body=body)
             except Exception:
                 return None          # the page was closed while waiting
+        if url.startswith("https://api.github.com/") and "/git/trees/" in url:     # the list of the site's files
+            with urllib.request.urlopen(self.base + "/__test/tree", timeout=10) as r:
+                return route.fulfill(status=200, content_type="application/json", headers=CORS, body=r.read())
         # nothing else leaves this computer: fonts, video players and the like get an empty answer
         kind = "text/css" if ".css" in url or "fonts.googleapis" in url else "text/html" if req.resource_type == "document" else "text/javascript"
         return route.fulfill(status=200, content_type=kind, headers=CORS, body="")
@@ -237,8 +240,9 @@ def photo():
 
 
 def button(where, name):
-    """A button by the words on it (a string means "contains", any case)."""
-    return where.get_by_role("button", name=re.compile(re.escape(name), re.I) if isinstance(name, str) else name).filter(visible=True).first
+    """A button or tab by the words on it (a string means "contains", any case)."""
+    name = re.compile(re.escape(name), re.I) if isinstance(name, str) else name
+    return where.get_by_role("button", name=name).or_(where.get_by_role("tab", name=name)).filter(visible=True).first
 
 
 def card(page, text, control):

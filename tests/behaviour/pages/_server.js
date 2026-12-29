@@ -121,6 +121,7 @@ const srv = http.createServer((req, res) => {
       if (url.pathname === '/__test/rows') return json(be.rows(url.searchParams.get('tab')));
       if (url.pathname === '/__test/tabs') return json(Object.keys(be.snapshot()));
       if (url.pathname === '/__test/telegram') return json(be.telegram().map(m => ({ chat: m.chat, text: m.text })));
+      if (url.pathname === '/__test/tree') return json({ tree: siteFiles.map(p => ({ type: 'blob', path: p })) });
       if (url.pathname === '/__test/missing') return json(missing);
       const f = fileFor(url.pathname);
       if (!f) { missing.push(url.pathname); const nf = path.join(ROOT, '404.html'); return reply(404, 'text/html', fs.readFileSync(nf)); }
