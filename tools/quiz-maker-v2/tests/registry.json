@@ -2615,6 +2615,17 @@
         "followup",
         "--all-actions"
       ]
+    },
+    {
+      "id": "R-DB-01",
+      "title": "The planned PostgreSQL tables and the import from Google Sheets, on a real PostgreSQL inside Node with invented people (server/schema/)",
+      "status": "active",
+      "needs": "node",
+      "owner": "migration",
+      "cmd": [
+        "node",
+        "../../server/schema/tests/run.js"
+      ]
     }
   ]
 }

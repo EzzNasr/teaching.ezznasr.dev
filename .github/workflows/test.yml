@@ -33,6 +33,7 @@ jobs:
       - name: "Test dependencies, pinned (package-lock.json for jsdom; requirements-dev.txt for Playwright and Pillow)"
         run: |
           npm ci --ignore-scripts
+          npm ci --ignore-scripts --prefix server/schema
           pip install -r requirements-dev.txt
           python -m playwright install --with-deps chromium
           # a virtual display: the Quiz Maker's window tests (tkinter) need one, and skip without it

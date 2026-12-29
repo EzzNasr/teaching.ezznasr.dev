@@ -16,7 +16,7 @@ It must say **ALL GREEN**.
 ## What GitHub Actions runs
 `.github/workflows/test.yml`, one **required** job on every push and pull request:
 
-1. installs the pinned test dependencies (`npm ci` from `package-lock.json`, `pip install -r requirements-dev.txt`) and Chromium;
+1. installs the pinned test dependencies (`npm ci` here and in `server/schema/`, `pip install -r requirements-dev.txt`) and Chromium;
 2. `python scripts/build_server_logic.py --check` (generated `FollowupLogic.gs` matches `assets/followup-events.js`);
 3. `bash scripts/test_all.sh --strict --e2e --require-all`: every registry entry, Node, Python, jsdom **and** browser.
 
