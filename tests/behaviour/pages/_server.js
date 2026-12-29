@@ -51,6 +51,8 @@ function school() {
   ['sara', 'omar', 'nour', 'hana'].forEach(k => own('admin_group_add', { group: 'Sunday Group', phone: people[k].phone }));
   own('admin_group_add', { group: 'Math Group', phone: people.ali.phone });
 
+  own('admin_followup_save_group', { group: 'Math Group', current_lesson: L.math, hw_lessons: [L.math], watch_deadline_override: '2026-11-25', hw_deadline_override: '2026-11-25' });
+
   // videos: one locked, one open, one in two parts, and math
   own('admin_set_video', { lesson: L.locked, slot: 'lesson', video_url: 'https://youtu.be/AAAAAAAAAAA', locked: true });
   own('admin_set_video', { lesson: L.locked, slot: 'quiz', video_url: 'https://youtu.be/BBBBBBBBBBB', locked: false });
