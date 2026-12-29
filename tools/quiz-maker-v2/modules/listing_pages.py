@@ -78,7 +78,7 @@ def create_group(site_root, subject_slug, group_relpath, group_title, group_lede
 
 def upsert_lesson_card(site_root, subject_slug, group_relpath, lesson_slug, lesson_title, lesson_desc,
                         question_count=None, section=None):
-    """Single entry point quiz_tab._generate() calls after writing a
+    """Single entry point the Lesson page calls after writing a
     lesson's files: figures out whether the target group index.html is
     grid-style or legacy-style and inserts/updates the card accordingly.
     Creates the group's index.html + style.css first if this is a brand

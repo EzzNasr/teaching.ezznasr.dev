@@ -168,10 +168,7 @@ def preview_site_assets_changes(site_root, drive_web_app_url):
 def sync_site_assets(site_root, drive_web_app_url):
     """Write auth.js / quiz.js / assign.js / attachments.js from
     assets_templates/ into <site_root>/assets/, substituting the Drive
-    bridge endpoint. Each engine carries its own el()/postToDrive() copy
-    (common.js was tried as a shared home for these and rolled back —
-    left in assets_templates/ unreferenced, not deleted, in case it's
-    revisited later).
+    bridge endpoint. Each engine carries its own el()/postToDrive() copy.
     Also copies the shared stylesheets (base.css, forms.css) the same
     way, kept in step with the shipped copy in assets_templates/.
     Call this after (re)configuring the Drive bridge or updating the

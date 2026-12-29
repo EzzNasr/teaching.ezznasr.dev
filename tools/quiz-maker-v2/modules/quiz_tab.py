@@ -100,8 +100,8 @@ class QuizTab(QuizForm, QuizLessons, QuizVideos, QuizLoad, QuizDrafts, QuizPubli
 
     @staticmethod
     def _write_lesson_files(inp):
-        """Worker thread: write the lesson's files and call the backend. Same steps, same output as before
-        this ran in the background; dialogs are collected in `res` and shown by _on_generated."""
+        """Write the lesson's files and call the server. Runs in a worker thread, so it shows no dialogs: what to
+        tell the user is collected in `res` and shown by _on_generated."""
         site_root, lesson_name = inp["site_root"], inp["lesson_name"]
         subject_slug, subject_title = inp["subject_slug"], inp["subject_title"]
         group_relpath, lesson_slug = inp["group_relpath"], inp["lesson_slug"]
@@ -150,7 +150,7 @@ class QuizTab(QuizForm, QuizLessons, QuizVideos, QuizLoad, QuizDrafts, QuizPubli
 
         # The solution-video lookups below (quiz, assignment) only READ the Videos sheet, so they start now and
         # run while the quiz content is sent, instead of one Apps Script round-trip after another. They read the
-        # pages as they are before this generate writes them, exactly as before.
+        # pages as they are before this generate writes them.
         quiz_path = os.path.join(lesson_dir, "quiz.html")
         bridge_on = bool(drive_cfg["web_app_url"] and drive_cfg["admin_token"])
         quiz_video_wait = background.call_soon(

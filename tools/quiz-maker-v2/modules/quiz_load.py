@@ -63,13 +63,9 @@ class QuizLoad:
         # user may cancel it. The form is only touched afterwards, in _apply_loaded_lesson().
         def fetch(job):
             out = {"questions": questions, "models_error": None}
-            # Once a lesson's quiz content has been synced (set_quiz_content, in
-            # _generate() below), quiz.html itself may only carry meta (title/
-            # subject/lesson) — the questions live server-side instead, same as
-            # a synced video's URL isn't baked into the page either. Prefer that
-            # stored copy here so re-opening a synced lesson for editing doesn't
-            # show an empty question list; falls back to whatever's already in
-            # the page (legacy pages, or no Drive bridge configured) otherwise.
+            # After "Generate lesson files" has sent a quiz to the server, quiz.html holds only its title, subject
+            # and lesson: the questions live on the server. Use that copy, so the list is not empty; keep what is in
+            # the page when there is no server copy (older pages, or no Drive bridge).
             if drive_cfg["web_app_url"] and drive_cfg["admin_token"]:
                 try:
                     synced_quiz = drive_bridge.get_quiz_content(
@@ -133,8 +129,7 @@ class QuizLoad:
         quiz_solution_video_url = out["quiz_solution_video_url"]
 
         # -- assignment prompt + whether one exists, from assignment.html --
-        # (submission mode itself is left alone here — see _generate(),
-        # which preserves it automatically when this lesson is saved)
+        # (the submission mode is not read here: saving the lesson keeps the one on the page)
         include_assignment = False
         assign_prompt = "Paste your completed assignment below."
         assignment_path = os.path.join(lesson_dir, "assignment.html")

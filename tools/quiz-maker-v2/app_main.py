@@ -59,7 +59,7 @@ class App(AppShell, AppNav, AppSiteTools, tk.Tk):
 
         self._build_shell()
 
-        # Teacher mode (Phase 4): a teacher token limits the subjects every tab offers. Must run BEFORE the tabs
+        # Teacher mode: a teacher token limits the subjects every tab offers. Must run BEFORE the tabs
         # are built (they read common.SUBJECTS once). Never raises; an unreachable server just means no filtering.
         # It pings the backend (up to ~8 s offline), so it runs in the background behind a small "checking"
         # panel, and the rest of the window is built when it answers (_finish_startup).
@@ -80,7 +80,7 @@ class App(AppShell, AppNav, AppSiteTools, tk.Tk):
         self._build_top_bar()
         self._install_busy_indicator()     # before the tabs: the Tags tab starts loading as it is built
         self._build_notebook()
-        # Teacher mode (Phase 2.5 step G): a teacher fills in the owner's lessons; nothing that renames, adds,
+        # Teacher mode: a teacher fills in the owner's lessons; nothing that renames, adds,
         # deletes or rewrites a lesson page is offered.
         self.quiz_tab.apply_teacher_lock(teacher_mode.locks_lessons())
         self.assignment_tab.apply_teacher_lock(teacher_mode.locks_lessons())
@@ -90,7 +90,7 @@ class App(AppShell, AppNav, AppSiteTools, tk.Tk):
         self.quiz_tab.on_dirty_changed = self._show_dirty
         last = self.config_data.get("ui_last_page", "lesson")
         self.show_page(last if last in PAGE_KEYS else "lesson")
-        widgets.enable_select_all_shortcut(self)
+        widgets.enable_clipboard_shortcuts(self)
         self._bind_shortcuts()
         self._toast = None
         self._toast_host = self._show_toast

@@ -246,7 +246,7 @@ class QuizForm:
             text += "   \u25cf unsaved"
         self.lesson_banner_var.set(text)
 
-    # -- teacher mode (Phase 2.5 step G): the owner makes lessons, the teacher fills them in --------------
+    # -- teacher mode: the owner makes lessons, the teacher fills them in --------------
 
     def apply_teacher_lock(self, locked):
         """Restricted teacher: no renaming (name/description read-only), no new/deleted/recovered lessons, no

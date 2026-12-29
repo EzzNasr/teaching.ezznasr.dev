@@ -34,7 +34,7 @@ class QuizPublish:
         subject_title = self.subject_var.get()
         group_relpath = self._group_relpath()
         lesson_slug = common.slugify(lesson_name)
-        # A loaded lesson keeps its folder when its name changes (Phase 2.5 step G): the owner's seeded lessons live
+        # A loaded lesson keeps its folder when its name changes: the owner's seeded lessons live
         # in neutral folders (chapter-1-lesson-2) under a topic name, and a new name must not fork a second lesson.
         if (self._editing and self._editing["subject_slug"] == self._subject_slug()
                 and self._editing["group_relpath"] == self._group_relpath()):

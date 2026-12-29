@@ -190,7 +190,7 @@ class AssignmentTab(AssignmentLoad, AssignmentVideos, AssignmentPublish, Questio
         self._refresh_groups()
 
     def apply_teacher_lock(self, locked):
-        """Restricted teacher (Phase 2.5 step G): hide everything that writes assignment.html; videos stay."""
+        """Restricted teacher: hide everything that writes assignment.html; videos stay."""
         locked = bool(locked)
         if locked == self.teacher_locked:
             return

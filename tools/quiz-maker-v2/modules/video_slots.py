@@ -103,17 +103,12 @@ def update_media_slot(html_path, raw_url, title, placeholder=None):
 # --------------------------------------------------------------------------
 # Drive-bridge-backed video slots.
 #
-# Going forward, a *new or changed* video should be registered with the
-# backend's Videos sheet (via drive_bridge.set_video) instead of being
-# baked into the page as a raw, public <iframe> — the Videos sheet is what
-# lets a video be locked behind entitlements (see Code.gs's "Videos"
-# section) and what video.js reads at view time. update_media_slot() /
-# video_block_for() above are unchanged and still used for CLEARING a slot
-# to the placeholder and for legacy (not-yet-migrated) pages — the change
-# is only in how a new video gets set.
+# A new or changed video is registered with the server (the Videos sheet, drive_bridge.set_video) instead of being
+# put in the page as a public <iframe>: that is what lets it be locked, and video.js reads it when the page is opened.
+# update_media_slot() still clears a box to the placeholder, and still writes the iframe when no Drive bridge is set.
 #
-# lesson here is a URL path like "programming/other/functions" (see
-# lesson_url_path()); slot is "lesson" | "quiz" | "assignment".
+# "lesson" here is a URL path like "programming/other/functions" (see lesson_paths.lesson_url_path);
+# "slot" is "lesson", "quiz" or "assignment".
 # --------------------------------------------------------------------------
 
 
@@ -143,7 +138,7 @@ def set_lesson_video(web_app_url, admin_token, lesson, slot, video_url, title, h
     embed_url = normalize_video_url(video_url)
     drive_bridge.set_video(web_app_url, admin_token, lesson, slot, embed_url)
     if teacher_mode.locks_lessons():
-        # A teacher never changes lesson pages (Phase 2.5 step G): the backend row is all video.js needs.
+        # A teacher never changes lesson pages: the backend row is all video.js needs.
         return embed_url, True
     # The video IS set now — just not fetched into this page yet — so bake
     # "Loading video…", not "add a YouTube embed URL to replace this box".

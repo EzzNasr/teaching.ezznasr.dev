@@ -39,7 +39,7 @@ class AppNav:
     # -- the hub: sidebar entries and the page area ------------------------------------------------------------
 
     def _build_notebook(self):
-        """Build every page (all at once, as before: each keeps its state while hidden) and the sidebar entries."""
+        """Build every page (all at once: each keeps its state while hidden) and the sidebar entries."""
         P = theme.P
         area = self.page_area = ttk.Frame(self.content)
         area.pack(fill="both", expand=True, padx=28, pady=(20, 28))

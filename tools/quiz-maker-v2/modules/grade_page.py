@@ -60,7 +60,7 @@ def _parse_grid_cards(cards_block):
 _CHAPTER_SLUG_RE = re.compile(r'^chapter-(\d+)-lesson-(\d+)(?:-|$)')
 _CHAPTER_TITLE_RE = re.compile(r'chap\w*\s*(\d+)', re.I)
 _LESSON_TITLE_RE = re.compile(r'lesson\s*(\d+)', re.I)
-# Sections that are not a chapter (Dec 2026): the owner picks one in the Quiz Maker's "Section" box and the lesson's card keeps
+# Sections that are not a chapter: the owner picks one in the Quiz Maker's "Section" box and the lesson's card keeps
 # it as data-section="...". They sit after the introduction and before chapter 1, in this order. id -> (English, Arabic).
 GRID_SECTIONS = {
     "revisions": ("Revisions", "\u0627\u0644\u0645\u0631\u0627\u062c\u0639\u0627\u062a"),
@@ -92,7 +92,7 @@ def _unit_quiz_link(chapter, href):
 
 
 def _chapter_heading(chapter, quiz_href=None):
-    # English first (big), the Arabic name small after it (Dec 2026).
+    # English first (big), the Arabic name small after it.
     if chapter is None:
         return ('<div class="chapter-head" role="heading" aria-level="3" id="intro">'
                 '<span>Introduction</span><i lang="ar">\u0645\u0642\u062f\u0645\u0629</i></div>')

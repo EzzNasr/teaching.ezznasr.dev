@@ -80,9 +80,6 @@ def enable_clipboard_shortcuts(win):
         win.bind_class(widget_class, "<Control-Shift-KeyPress>", _on_ctrl_shift_key)
 
 
-# Old name, kept so any existing call sites (or a main app.py not shown
-# here) keep working unchanged.
-enable_select_all_shortcut = enable_clipboard_shortcuts
 
 
 class ScrollableFrame(tk.Frame):
