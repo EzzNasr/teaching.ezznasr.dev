@@ -176,7 +176,7 @@ function pkg_rows_() {
 
 function pkg_find_(id) { return pkg_rows_().filter(function (p) { return p.id === Number(id); })[0] || null; }
 
-// Called by _scopeCovers (Code.gs) for a "#p<id>" scope.
+// Called by _scopeCovers (Access.gs) for a "#p<id>" scope.
 function pkg_covers_(id, lesson) {
   var p = pkg_find_(id);
   return !!p && p.lessons.some(function (item) { return _scopeCovers(item, lesson); });
