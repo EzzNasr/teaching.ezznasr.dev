@@ -34,7 +34,7 @@ class app:
 def key(d, sequence, tab=None):
     """Press the keys with the cursor on the page's question list."""
     tab = tab or d.q
-    press_keys(d.app, next(qm.find(tab, ttk.Treeview)), sequence)
+    press_keys(next(qm.find(tab, ttk.Treeview)), sequence)
 
 
 def reword(d, text):
@@ -90,11 +90,11 @@ def in_a_text_box():
         d.paste(d.q, tf("q"))
         d.fill(d.q, lesson_name="typed")
         d.app.show_page("lesson")
-        press_keys(d.app, d.q.lesson_name_entry, "<Control-z>")
+        press_keys(d.q.lesson_name_entry, "<Control-z>")
         check("Ctrl+Z in the lesson name box does not remove questions", names(d.q.questions) == ["q"], d.q.questions)
         d.app.show_page("assignment")
         d.paste(d.a, tf("homework"))
-        press_keys(d.app, d.a.prompt_text, "<Control-z>")
+        press_keys(d.a.prompt_text, "<Control-z>")
         check("Ctrl+Z in the assignment description does not remove questions",
               names(d.a.graded_items) == ["homework"], d.a.graded_items)
 

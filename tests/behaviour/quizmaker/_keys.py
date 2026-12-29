@@ -1,19 +1,25 @@
-"""Real key presses. Keys only reach a window that is on screen and has the keyboard, so the window is shown fully
-see-through for the rest of the test (Desk.close removes it)."""
+"""Key presses that need no visible window and no keyboard focus, so the tests also pass on a locked screen or while
+somebody types. Each runs what the app has bound to the key, in Tk's own order."""
 import re
+import tkinter
+from unittest import mock
 
 
-def press_keys(app, widget, sequence, **details):
+def press_keys(widget, sequence):
     """Press `sequence` (e.g. "<Control-z>") with the cursor in `widget`."""
-    app.attributes("-alpha", 0.0)
-    app.deiconify()
-    app.update()
-    widget.focus_force()
-    app.update()
-    if app.focus_get() is not widget:
-        raise AssertionError("the window could not get the keyboard")
-    widget.event_generate(sequence, **details)
-    app.update()
+    for tag in widget.bindtags():
+        script = widget.tk.call("bind", tag, sequence)
+        if not script:
+            continue
+        values = {"%W": str(widget)}
+        action = re.sub("%.", lambda m: values.get(m.group(0), "0"), str(script))
+        with mock.patch.object(tkinter.Misc, "focus_get", lambda _any: widget):     # where the app finds the cursor
+            ended = widget.tk.eval("catch {%s}" % action)
+        if ended == "1":
+            raise AssertionError("the key's action failed: " + widget.tk.eval("set ::errorInfo"))
+        if ended == "3":        # "break": the widgets around it do not get the key
+            break
+    widget.update()
 
 
 def press_control_key(widget, keycode, keysym):
