@@ -1,9 +1,15 @@
 """Editing what already exists: the grade list, reopening a lesson, saving again, delete and recover."""
+import contextlib
+import http.client
+import io
 import json
 import os
 import re
+import shutil
+import socket
 import tkinter as tk
 from tkinter import ttk
+import urllib.parse
 
 import _qm as qm
 from _check import check, run
@@ -417,6 +423,109 @@ def delete_and_recover():
               not any(k.startswith("_deleted-lessons/") for k in d.files()) and d.exists(qm.GRADE1 + "/chapter-1-lesson-1/quiz.html"))
 
 
+def refresh_keeps_the_choice():
+    """Refresh leaves the chosen lesson chosen"""
+    with qm.Desk(bridge=False) as d:
+        new_lesson(d, "Chapter 1 Lesson 1")
+        new_lesson(d, "Chapter 1 Lesson 2")
+        d.choose(d.quiz, lesson="chapter-1-lesson-2")
+        d.press(d.quiz, "Refresh")
+        check("after Refresh the same lesson is still chosen",
+              d.quiz.delete_lesson_var.get() == "chapter-1-lesson-2", d.quiz.delete_lesson_var.get())
+
+
+def recover_onto_a_new_lesson():
+    """recovering a lesson whose place was taken again says so"""
+    with qm.Desk(bridge=False) as d:
+        new_lesson(d, "Chapter 1 Lesson 1")
+
+        def delete(dlg):
+            next(qm.find(dlg, tk.Entry)).insert(0, "chapter-1-lesson-1")
+            d.button_in(dlg, "Delete")
+        d.press_with_dialog(d.quiz, "Delete lesson...", delete)
+        new_lesson(d, "Chapter 1 Lesson 1", "TF: the newer one\nCorrect: True\n")
+        before = d.files()
+
+        def recover(dlg):
+            next(qm.find(dlg, tk.Listbox)).selection_set(0)
+            d.button_in(dlg, "Recover")
+        d.press_with_dialog(d.quiz, "Recover deleted lesson...", recover)
+        check("told that a lesson is already there", d.heard("lesson already exists", kind="error"), d.said())
+        check("the newer lesson is left as it is", d.files() == before)
+
+
+def model_answers_not_read():
+    """loading says when the written questions' model answers could not be read"""
+    with qm.Desk() as d:
+        Stored(d.backend)
+        new_lesson(d, "Chapter 1 Lesson 1", QUESTIONS)
+        d.press(d.quiz, "New lesson / clear form")
+        d.backend.refuse("admin_get_written_models", "Busy, try later.")
+        qm.MESSAGES.clear()
+        load(d, "chapter-1-lesson-1")
+        check("Load for editing warns that the model answers are missing",
+              d.heard("Model answers not loaded", "Busy, try later.", kind="warning"), d.said())
+        d.choose(d.assign, subject=G1[0], group=G1[1], lesson="chapter-1-lesson-1")
+        d.paste(d.assign, QUESTIONS)
+        d.fill(d.assign, prompt="Answer these.")
+        d.press(d.assign, "Update assignment page")
+        qm.MESSAGES.clear()
+        d.press(d.assign, "Load current settings")
+        check("Load current settings warns that the model answers are missing",
+              d.heard("Model answers not loaded", "Busy, try later.", kind="warning"), d.said())
+
+
+def another_assignment():
+    """loading a lesson with no assignment page yet empties the assignment form"""
+    with qm.Desk(bridge=False) as d:
+        new_lesson(d, "Chapter 1 Lesson 1")
+        new_lesson(d, "Chapter 1 Lesson 2", include_assignment=False)
+        d.choose(d.assign, subject=G1[0], group=G1[1], lesson="chapter-1-lesson-1")
+        d.paste(d.assign, "TF: homework of lesson one\nCorrect: True\n")
+        d.fill(d.assign, prompt="Answer these.")
+        d.press(d.assign, "Update assignment page")
+        d.press(d.assign, "Load current settings")
+        check("lesson one's homework is in the form", len(d.assign.graded_items) == 1, d.assign.graded_items)
+        d.choose(d.assign, lesson="chapter-1-lesson-2")
+        d.press(d.assign, "Load current settings")
+        check("the other lesson's questions are no longer in the form", d.assign.graded_items == [],
+              d.assign.graded_items)
+
+
+def fetch(url):
+    """The text at a page served by this computer (every other connection stays blocked)."""
+    blocked = socket.socket.connect
+    del socket.socket.connect
+    try:
+        conn = http.client.HTTPConnection(urllib.parse.urlsplit(url).netloc, timeout=10)
+        conn.request("GET", urllib.parse.urlsplit(url).path)
+        text = conn.getresponse().read().decode("utf-8")
+        conn.close()
+        return text
+    finally:
+        socket.socket.connect = blocked
+
+
+def preview_after_changing_folder():
+    """Preview shows the site folder that is chosen now"""
+    with qm.Desk(bridge=False) as d:
+        new_lesson(d, "Chapter 1 Lesson 1", lesson_desc="from the first folder")
+        d.press(d.quiz, "Preview in browser")
+        other = os.path.join(d.tmp, "other")
+        shutil.copytree(d.site, other)
+        page = qm.GRADE1 + "/chapter-1-lesson-1/index.html"
+        qm.put(other, page, "<p>from the second folder</p>")
+        d.site_var.set(other)
+        d.press(d.quiz, "Preview in browser")
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):         # the small server prints each request
+                shown = fetch(qm.OPENED[-1])
+            check("the preview opened after changing the folder shows the new folder's page",
+                  "from the second folder" in shown, shown[:200])
+        finally:
+            qm.stop_preview()
+
+
 def subject_list_page():
     """a subject with no grades: one card per lesson however often it is saved, and delete removes it"""
     with qm.Desk(bridge=False) as d:
@@ -441,4 +550,5 @@ def subject_list_page():
 
 run([grade_list, rename_and_move, overwrite_is_asked, missing_things, question_dialogs_keep_everything,
      reopen_and_save_again, reopen_without_bridge, older_quiz, drafts, assignment_settings, assignment_added_later,
-     with_search_stamping, delete_and_recover, subject_list_page])
+     with_search_stamping, delete_and_recover, subject_list_page, refresh_keeps_the_choice, recover_onto_a_new_lesson,
+     model_answers_not_read, another_assignment, preview_after_changing_folder])
