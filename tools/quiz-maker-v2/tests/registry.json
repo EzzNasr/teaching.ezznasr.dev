@@ -2450,6 +2450,21 @@
         "python",
         "tests/test_video_parts_dialog.py"
       ]
+    },
+    {
+      "id": "R-BEH-01",
+      "title": "Behaviour tests: what the platform does for students, teachers and the owner, through the web app only (tests/behaviour/)",
+      "status": "active",
+      "needs": "node",
+      "owner": "behaviour",
+      "cmd": [
+        "node",
+        "../../tests/behaviour/run.js",
+        "people",
+        "lessons",
+        "followup",
+        "--all-actions"
+      ]
     }
   ]
 }
