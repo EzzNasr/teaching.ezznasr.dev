@@ -210,7 +210,6 @@ function _colLetter(n) {
   return s;
 }
 
-// Keys already stored in the sheet's dedupe_key column, as a lookup set.
 // Candidate keys for "have we already stored this?". The FIRST one is what
 // gets stored. With a client_id it's exact. Without one (a page still
 // running the old cached JS) a quiz falls back to student+lesson+start time

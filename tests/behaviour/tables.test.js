@@ -37,6 +37,23 @@ describe('the data layer', () => {
     eq(t.count(), 2);
   });
 
+  it('several columns of one row, side by side or not, text and number: each gets its own value', () => {
+    const be = start(), t = table(be, 'Payments');
+    const n = t.addAll([{ payment_id: 'P1', name: 'A', amount: 5 }, { payment_id: 'P2', name: 'B', amount: 6 }]);
+    t.update(n[0], { status: 'approved', phone: '01000000003', name: 'C', scope: '', amount: 70, reference: '009' });
+    eq(be.rows('Payments').map(r => [r.payment_id, r.phone, r.name, r.scope, r.reference, r.status, r.amount]),
+      [['P1', '01000000003', 'C', '', '009', 'approved', 70], ['P2', '', 'B', '', '', '', 6]]);
+  });
+
+  it('removing rows in any order, some side by side, one named twice: exactly those go', () => {
+    const be = start(), t = table(be, 'Payments');
+    const n = t.addAll([1, 2, 3, 4, 5, 6, 7].map(i => ({ payment_id: 'P' + i })));
+    t.remove([n[2], n[5], n[1], n[5], n[3]]);
+    eq(be.rows('Payments').map(r => r.payment_id), ['P1', 'P5', 'P7']);
+    t.remove(n[0]);
+    eq(be.rows('Payments').map(r => r.payment_id), ['P5', 'P7']);
+  });
+
   it('many rows changed at once: only those rows change, and text stays text', () => {
     const be = start(), t = table(be, 'Payments');
     const n = t.addAll([1, 2, 3, 4, 5].map(i => ({ payment_id: 'P' + i, status: 'pending', reference: '00' + i, amount: i })));

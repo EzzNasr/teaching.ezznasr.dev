@@ -6,7 +6,6 @@
 // LOCKED globally is opened only for a phone holding a live row here. Expiry works
 // exactly like video access (blank = never expires; past the date = expired = locked
 // again automatically, no manual re-lock needed).
-var QUIZ_ACCESS_HEADERS = ["phone", "lesson", "expires_at", "granted_at", "source"];   // still used by Followup.gs
 
 // The table ready for new access, with its rows read once: a whole group is then opened without reading it again per student.
 function _quizAccessToWrite_() {

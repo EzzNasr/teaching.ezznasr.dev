@@ -236,10 +236,18 @@ function dbSheetTable_(name, def, book) {
       Object.keys(changes).forEach(function (col) {
         if (!idx[col]) throw new Error("The " + name + ' sheet is missing the "' + col + '" column (renamed or deleted?).');
       });
+      // Written in the order given (a status that must come last stays last); columns side by side go in one write.
+      var runs = [];
       Object.keys(changes).forEach(function (col) {
-        var v = changes[col] === null || changes[col] === undefined ? "" : changes[col], cell = s.getRange(r, idx[col]);
-        if (isText(col)) cell.setNumberFormat("@");
-        cell.setValue(def.text === "all" ? String(v) : v);
+        var v = changes[col] === null || changes[col] === undefined ? "" : changes[col], run = runs[runs.length - 1];
+        if (def.text === "all") v = String(v);
+        if (run && run.first + run.values.length === idx[col] && run.text === isText(col)) run.values.push(v);
+        else runs.push({ first: idx[col], text: isText(col), values: [v] });
+      });
+      runs.forEach(function (run) {
+        var cells = s.getRange(r, run.first, 1, run.values.length);
+        if (run.text) cells.setNumberFormat("@");
+        cells.setValues([run.values]);
       });
     },
 
@@ -254,9 +262,14 @@ function dbSheetTable_(name, def, book) {
     },
 
     remove: function (rows) {
-      var s = tab(), seen = {};
-      [].concat(rows).filter(function (r) { var dup = seen[r]; seen[r] = true; return !dup; })
-        .sort(function (a, b) { return b - a; }).forEach(function (r) { s.deleteRows(r, 1); });
+      var s = tab(), runs = [];
+      [].concat(rows).sort(function (a, b) { return b - a; }).forEach(function (r) {      // from the bottom up, neighbours together
+        var run = runs[runs.length - 1];
+        if (run && run.first === r) return;                                                 // the same row twice
+        if (run && run.first === r + 1) { run.first = r; run.size++; }
+        else runs.push({ first: r, size: 1 });
+      });
+      runs.forEach(function (run) { s.deleteRows(run.first, run.size); });
     }
   };
   return table;

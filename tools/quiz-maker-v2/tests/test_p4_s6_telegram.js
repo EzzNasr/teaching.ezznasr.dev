@@ -163,7 +163,7 @@ function build(opts = {}) {
   const bm = b.addPay(MATH); b.ctx._notifyAdmin('x', bm);
   t('a teacher chat equal to the owner chat gets no duplicate', b.send('sendMessage', { chat_id: Number(OWNER_CHAT) }).length === 1);
   // a chat listed twice is deduplicated
-  const c = build(); c.link(T1, 1001, ['math']); c.ctx.p4tg_sheet_(true).appendRow([T2, '1001', 'x']); c.teacher(T2, ['math']); c.reset();
+  const c = build(); c.link(T1, 1001, ['math']); c.ctx.db_('TeacherTelegram').add({ teacher_id: T2, chat_id: '1001', linked_at: 'x' }); c.teacher(T2, ['math']); c.reset();
   const cm = c.addPay(MATH); c.ctx._notifyAdmin('x', cm);
   t('ambiguous chat (two teachers on one chat) gets at most one message', c.send('sendMessage', { chat_id: 1001 }).length <= 1);
 }
