@@ -7,6 +7,10 @@
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path');
 const { start, sha256, NOW } = require('../_backend');
+const { Folder } = require('../_google');
+// Drive ids are long on Google, and the site checks that; the stand-in's short ones are made as long here.
+const createFile = Folder.prototype.createFile;
+Folder.prototype.createFile = function (blob) { const f = createFile.call(this, blob); f.id = 'inventedDriveFile-' + f.id; return f; };
 
 const ROOT = path.join(__dirname, '..', '..', '..');
 const G1 = 'programming/baccalaureate/grade-1-secondary/';
@@ -65,10 +69,10 @@ function school() {
 
   // quizzes
   const quiz = (lesson, title, subject, questions) => own('admin_set_quiz_content', { lesson, content_json: JSON.stringify({ title, subject, lesson: lesson.split('/').pop(), questions }) });
-  const mcq = (qid, q, options, correct) => ({ qid, q, prompt: q, options, correct, answer: correct, marks: 1 });
+  const mcq = (qid, prompt, options, correct) => ({ qid, type: 'mcq', prompt, options, correct: [correct], marks: 1 });
   const three = [mcq('1', 'What does a web browser show?', ['Web pages', 'Printers', 'Cables'], 0), mcq('2', 'Which one is a web address?', ['A plug', 'A URL', 'A mouse'], 1), mcq('3', 'HTTPS means the connection is', ['slow', 'printed', 'encrypted'], 2)];
   quiz(L.locked, 'Web Applications', 'programming', three);
-  quiz(L.open, 'Information Security', 'programming', [mcq('1', 'A strong password is', ['long', 'your name'], 0), { qid: '2', type: 'written', q: 'Explain what a firewall does.', prompt: 'Explain what a firewall does.', marks: 5, max: 5 }]);
+  quiz(L.open, 'Information Security', 'programming', [mcq('1', 'A strong password is', ['long', 'your name'], 0), { qid: '2', type: 'written', prompt: 'Explain what a firewall does.', marks: 5, max: 5 }]);
   quiz(L.math, 'Math Quiz', 'math', [mcq('1', 'What is 2 + 3?', ['4', '5', '6'], 1)]);
   own('admin_set_written_models', { lesson: L.open, models: [{ qid: '2', question_id: '2', model_answer: 'It filters traffic.', max_marks: 5, max: 5 }] });
 
