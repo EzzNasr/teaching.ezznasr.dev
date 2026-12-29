@@ -4940,10 +4940,16 @@ function _lookupQuizContent(lesson) {
 function handleGetQuiz(payload) {
   var gateLesson = payload.lesson_path || payload.lesson;   // same convention as handleUploadQuizResult above
   var lesson = _lessonPath(gateLesson);
-  var locked = payload.student_id
-    ? _quizLockedForStudent(lesson, payload.student_id)
-    : _isQuizLocked(lesson);
-  if (locked) return { ok: true, locked: true };
+  if (_isQuizLocked(lesson)) {
+    // Opened for some students only: a phone number is not proof of who is asking, the live sign-in is.
+    if (_quizLockedForStudent(lesson, payload.student_id)) return { ok: true, locked: true };
+    var who = _sessionState(payload);
+    if (who !== "student" && who !== "admin") {
+      var refused = { ok: true, locked: true, need: "login" };
+      if (who === "stale") refused.session_replaced = true;   // the page says "signed in on another device"
+      return refused;
+    }
+  }
   var json = _lookupQuizContent(lesson);
   if (!json) return { ok: true, locked: false, quiz: null }; // this lesson hasn't been synced to the server yet
   try {
