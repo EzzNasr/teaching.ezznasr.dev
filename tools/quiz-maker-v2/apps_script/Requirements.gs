@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Requirements.gs — Follow-up v2 / Session 4: the global requirements catalogue.
+   Requirements.gs: the global requirements catalogue.
 
    WHAT IT DOES
    - A catalogue of requirements (watch, homework, quiz, attendance, written_answers + owner-made
@@ -9,7 +9,7 @@
      The per-lesson LessonRequirements tab is a separate, LOWER level and is never read or changed here.
    - Five admin_req_* actions, an overview hook, and helpers other files read (req_effective_ ...).
 
-   NEW SHEETS (in the DATA spreadsheet, like AuditLog; created on the first WRITE, never on a read)
+   TABLES (created on the first WRITE, never on a read)
      Requirements       key | label_ar | label_en | kind | scope | enabled | in_monthly_report | parent_message |
                         weight | rule_json | sort | edited | updated_at | updated_by
      GroupRequirements  group_key | req_key | mode | in_monthly_report | rule_json | note | updated_at | updated_by
@@ -18,30 +18,16 @@
                         group_key "*" = the GENERAL list for that month; any other key = that group's own list,
                         which REPLACES the general one for that group. lessons_json = [{lesson, homework, quiz}].
 
-   Until the owner edits anything the sheets may not exist, and every function answers from the built-in
+   Until the owner edits anything the tables may not exist, and every function answers from the built-in
    defaults below, which reproduce today's behaviour exactly.
 
-   FILE RULES: this file defines only req_* / REQ_* names; it edits no existing sheet and no existing
-   function. Routing and the assistant allow-list are Session 5's job (Code.gs + FollowupRouter.gs):
-   they call req_routes_() and req_overviewHook_(). Written against the frozen contract (guide 3.3 to 3.5).
+   FollowupRouter.gs calls req_routes_() and req_overviewHook_().
    The same rules exist client-side in assets/requirements-logic.js; tests/test_req_parity.js keeps them equal.
    ========================================================================== */
 
 var REQ_BUILTIN_KEYS = ["watch", "homework", "quiz", "attendance", "written_answers"];
 var REQ_MAX_CUSTOM = 30;
 var REQ_MODES = ["inherit", "on", "off", "custom"];
-var REQ_HEADERS = {
-  Requirements: ["key", "label_ar", "label_en", "kind", "scope", "enabled", "in_monthly_report", "parent_message",
-                 "weight", "rule_json", "sort", "edited", "updated_at", "updated_by"],
-  GroupRequirements: ["group_key", "req_key", "mode", "in_monthly_report", "rule_json", "note", "updated_at", "updated_by"],
-  RequirementChecks: ["student_key", "req_key", "month", "met", "note", "updated_at", "updated_by"],
-  MonthLessons: ["month", "group_key", "lessons_json", "updated_at", "updated_by"]
-};
-// columns that must stay plain text (a month like 2026-11 or a phone key must not turn into a date / number)
-var REQ_TEXT_COLS = {
-  Requirements: ["key"], GroupRequirements: ["group_key", "req_key"], RequirementChecks: ["student_key", "req_key", "month"],
-  MonthLessons: ["month", "group_key"]
-};
 
 function req_defaults_() {
   return [
@@ -135,47 +121,10 @@ function req_resolve_(catalog, groupOverrides) {
   return out;
 }
 
-// ---- sheets ----------------------------------------------------------------------------------------
-// Opens (creating on first use) one of the three tabs. WRITE paths only.
-function req_sheet_(name) {
-  var ss = _dataSs();
-  var existed = !!ss.getSheetByName(name);
-  var sh = _sheetByName(ss, name, REQ_HEADERS[name]);
-  if (!existed) {
-    var idx = _headerIndex(sh);
-    REQ_TEXT_COLS[name].forEach(function (h) {
-      try { sh.getRange(1, idx[h], Math.max(sh.getMaxRows(), 2), 1).setNumberFormat("@"); } catch (e) { /* cosmetic */ }
-    });
-  }
-  return sh;
-}
-
-// All rows of a tab as objects ({_row, header: value ...}); [] when the tab does not exist. Never creates.
-function req_rows_(name) {
-  var sh = _dataSs().getSheetByName(name);
-  if (!sh || sh.getLastRow() < 2) return [];
-  var vals = sh.getDataRange().getValues(), hd = vals[0], out = [];
-  for (var i = 1; i < vals.length; i++) {
-    var o = { _row: i + 1 };
-    hd.forEach(function (h, j) { if (h !== "") o[h] = vals[i][j]; });
-    out.push(o);
-  }
-  return out;
-}
-
-function req_rowArray_(name, rec) {
-  return REQ_HEADERS[name].map(function (h) { return rec[h] === undefined || rec[h] === null ? "" : rec[h]; });
-}
-// The text-only columns (a month like 2026-11, a key) are set to Plain Text on EVERY write, not only when the tab is made:
-// Sheets turns "2026-11" into a date otherwise (a trimmed grid or a hand-made tab has no format on the new row).
-function req_writeRow_(sh, name, row, rec) {
-  var arr = req_rowArray_(name, rec), r = row || sh.getLastRow() + 1;
-  if (r > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), Math.max(20, r - sh.getMaxRows()));
-  try {
-    var idx = _headerIndex(sh);
-    (REQ_TEXT_COLS[name] || []).forEach(function (h) { if (idx[h]) sh.getRange(r, idx[h]).setNumberFormat("@"); });
-  } catch (e) { /* cosmetic: the read side copes with a date */ }
-  sh.getRange(r, 1, 1, arr.length).setValues([arr]);
+// ---- tables ----------------------------------------------------------------------------------------
+// Changes the row found before (`existing`), or adds a new one when there is none. Call inside the lock.
+function req_save_(table, existing, rec) {
+  if (existing) table.update(existing._row, rec); else table.add(rec);
 }
 
 function req_globalRow_(r) {
@@ -190,9 +139,9 @@ function req_globalRow_(r) {
 
 // {catalog, overrides} from the two tabs, one read each. overrides = {group_key: {req_key: {mode,rule?,in_monthly_report?,note,updated_at,by}}}
 function req_load_() {
-  var catalog = req_normalizeCatalog_(req_rows_("Requirements").map(req_globalRow_));
+  var catalog = req_normalizeCatalog_(db_("Requirements").rows().map(req_globalRow_));
   var overrides = {};
-  req_rows_("GroupRequirements").forEach(function (r) {
+  db_("GroupRequirements").rows().forEach(function (r) {
     var gk = _groupKey(r.group_key), rk = req_str_(r.req_key).trim(), mode = req_str_(r.mode).trim();
     if (!gk || !rk || REQ_MODES.indexOf(mode) < 0 || mode === "inherit") return;
     var o = { mode: mode, note: req_str_(r.note), updated_at: req_str_(r.updated_at), by: req_str_(r.updated_by) };
@@ -219,7 +168,7 @@ function req_effective_(groupKey) {
 function req_checks_for_(phoneKey, month) {
   var pk = _phoneKey(phoneKey), mo = req_str_(month).trim(), out = {};
   req_load_().catalog.forEach(function (c) { if (c.kind === "manual") out[c.key] = { met: null, note: "" }; });
-  req_rows_("RequirementChecks").forEach(function (r) {
+  db_("RequirementChecks").rows().forEach(function (r) {
     if (req_str_(r.student_key).trim() !== pk || req_str_(r.month).trim() !== mo) return;
     var k = req_str_(r.req_key).trim();
     if (!out.hasOwnProperty(k)) return;
@@ -296,7 +245,7 @@ function req_actionGet_(payload) {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mo)) req_fail_("month must be yyyy-MM");
     var manual = {}; L.catalog.forEach(function (c) { if (c.kind === "manual") manual[c.key] = true; });
     var checks = {};
-    req_rows_("RequirementChecks").forEach(function (r) {
+    db_("RequirementChecks").rows().forEach(function (r) {
       if (req_str_(r.month).trim() !== mo) return;
       var k = req_str_(r.req_key).trim(), pk = req_str_(r.student_key).trim(), m = req_str_(r.met).trim();
       if (!manual[k] || !pk) return;
@@ -327,14 +276,13 @@ function req_actionSaveGlobal_(payload) {
   });
 
   var result = _withLock(function () {
-    var sh = req_sheet_("Requirements");
-    var rows = req_rows_("Requirements");
+    var table = db_("Requirements"), rows = table.rows();
     if (!rows.length) {           // lazy seed: the five built-ins, unedited
-      req_defaults_().forEach(function (d, i) {
-        req_writeRow_(sh, "Requirements", 0, { key: d.key, label_ar: d.label_ar, label_en: d.label_en, kind: d.kind, scope: d.scope, enabled: true,
-          in_monthly_report: true, parent_message: d.parent_message, weight: 1, rule_json: JSON.stringify(d.rule), sort: i + 1, edited: false });
-      });
-      rows = req_rows_("Requirements");
+      table.addAll(req_defaults_().map(function (d, i) {
+        return { key: d.key, label_ar: d.label_ar, label_en: d.label_en, kind: d.kind, scope: d.scope, enabled: true,
+          in_monthly_report: true, parent_message: d.parent_message, weight: 1, rule_json: JSON.stringify(d.rule), sort: i + 1, edited: false };
+      }));
+      rows = table.rows();
     }
     var existing = null;
     rows.forEach(function (r) { if (!existing && req_str_(r.key).trim() === key) existing = r; });
@@ -352,7 +300,7 @@ function req_actionSaveGlobal_(payload) {
               weight: patch.weight === undefined ? 1 : patch.weight, rule: {}, edited: true };
       if (patch.rule !== undefined) { var vr0 = req_validateRule_(key, patch.rule); if (!vr0.ok) req_fail_(vr0.error); }
       var maxSort = 0; rows.forEach(function (r) { maxSort = Math.max(maxSort, Number(r.sort) || 0); });
-      req_writeRow_(sh, "Requirements", 0, { key: key, label_ar: cur.label_ar, label_en: cur.label_en, kind: "manual", scope: "per_month", enabled: cur.enabled,
+      table.add({ key: key, label_ar: cur.label_ar, label_en: cur.label_en, kind: "manual", scope: "per_month", enabled: cur.enabled,
         in_monthly_report: cur.in_monthly_report, parent_message: cur.parent_message, weight: cur.weight, rule_json: "{}", sort: maxSort + 1, edited: true,
         updated_at: req_now_(), updated_by: req_who_(caller) });
       req_audit_(caller, "req_save_global", key, "", cur);
@@ -377,7 +325,7 @@ function req_actionSaveGlobal_(payload) {
     var rec = { key: key, label_ar: cur.label_ar, label_en: cur.label_en, kind: cur.kind, scope: cur.scope, enabled: cur.enabled,
                 in_monthly_report: cur.in_monthly_report, parent_message: cur.parent_message, weight: cur.weight, rule_json: JSON.stringify(cur.rule),
                 sort: sort, edited: true, updated_at: req_now_(), updated_by: req_who_(caller) };
-    if (existing) req_writeRow_(sh, "Requirements", existing._row, rec); else req_writeRow_(sh, "Requirements", 0, rec);
+    req_save_(db_("Requirements"), existing, rec);
     req_audit_(caller, "req_save_global", key, req_pick_(before), req_pick_(cur));
     return cur;
   });
@@ -419,17 +367,16 @@ function req_actionSaveGroup_(payload) {
         rule = vr.rule;
       }
     }
-    var rows = req_rows_("GroupRequirements"), existing = null;
+    var table = db_("GroupRequirements"), rows = table.rows(), existing = null;
     rows.forEach(function (r) { if (!existing && _groupKey(r.group_key) === gk && req_str_(r.req_key).trim() === key) existing = r; });
     var beforeO = existing ? { mode: req_str_(existing.mode), rule: req_parseJson_(existing.rule_json), in_monthly_report: req_str_(existing.in_monthly_report) === "" ? null : req_bool_(existing.in_monthly_report, true), note: req_str_(existing.note) } : null;
     if (mode === "inherit") {
-      if (existing) { _dataSs().getSheetByName("GroupRequirements").deleteRows(existing._row, 1); }
+      if (existing) { table.remove(existing._row); }
       if (existing) req_audit_(caller, "req_save_group", gk + "|" + key, beforeO, { mode: "inherit", rule: null, in_monthly_report: null, note: "" });
     } else {
-      var sh = req_sheet_("GroupRequirements");
       var rec = { group_key: gk, req_key: key, mode: mode, in_monthly_report: patch.in_monthly_report === undefined ? "" : patch.in_monthly_report,
                   rule_json: rule ? JSON.stringify(rule) : "", note: note, updated_at: req_now_(), updated_by: req_who_(caller) };
-      req_writeRow_(sh, "GroupRequirements", existing ? existing._row : 0, rec);
+      req_save_(table, existing, rec);
       var afterO = { mode: mode, rule: rule, in_monthly_report: patch.in_monthly_report === undefined ? null : patch.in_monthly_report, note: note };
       if (!beforeO || JSON.stringify(beforeO) !== JSON.stringify(afterO)) req_audit_(caller, "req_save_group", gk + "|" + key, beforeO || "", afterO);
     }
@@ -455,16 +402,15 @@ function req_actionCheck_(payload) {
     req_load_().catalog.forEach(function (c) { if (c.key === key) cat = c; });
     if (!cat) req_fail_("Unknown requirement \"" + key + "\".");
     if (cat.kind !== "manual") req_fail_("Only manual requirements are ticked by hand.");
-    var rows = req_rows_("RequirementChecks"), existing = null;
+    var table = db_("RequirementChecks"), rows = table.rows(), existing = null;
     rows.forEach(function (r) { if (!existing && req_str_(r.student_key).trim() === pk && req_str_(r.req_key).trim() === key && req_str_(r.month).trim() === month) existing = r; });
     var beforeO = existing ? { met: req_str_(existing.met) === "" ? null : req_bool_(existing.met, false), note: req_str_(existing.note) } : null;
     var afterO = { met: met, note: note };
     if (met === null && note === "") {
-      if (existing) { _dataSs().getSheetByName("RequirementChecks").deleteRows(existing._row, 1); req_audit_(caller, "req_check", pk + "|" + key + "|" + month, beforeO, afterO); }
+      if (existing) { table.remove(existing._row); req_audit_(caller, "req_check", pk + "|" + key + "|" + month, beforeO, afterO); }
       return;
     }
-    var sh = req_sheet_("RequirementChecks");
-    req_writeRow_(sh, "RequirementChecks", existing ? existing._row : 0,
+    req_save_(table, existing,
       { student_key: pk, req_key: key, month: month, met: met === null ? "" : met, note: note, updated_at: req_now_(), updated_by: req_who_(caller) });
     if (!beforeO || JSON.stringify(beforeO) !== JSON.stringify(afterO)) req_audit_(caller, "req_check", pk + "|" + key + "|" + month, beforeO || "", afterO);
   });
@@ -474,16 +420,12 @@ function req_actionCheck_(payload) {
 // admin_req_history {limit?<=50} -> {ok, items:[{at, by, role, what}]}  newest first, only this feature's rows
 function req_actionHistory_(payload) {
   var limit = Number(payload.limit); if (!isFinite(limit) || limit < 1) limit = 30; limit = Math.min(Math.floor(limit), 50);
-  var sh = _dataSs().getSheetByName("AuditLog"), items = [];
-  if (sh && sh.getLastRow() >= 2) {
-    var last = sh.getLastRow(), from = Math.max(2, last - 999);
-    var vals = sh.getRange(from, 1, last - from + 1, 6).getValues();
-    for (var i = vals.length - 1; i >= 0 && items.length < limit; i--) {
-      var act = req_str_(vals[i][2]);
-      if (act.indexOf("req_") !== 0) continue;
-      var who = req_str_(vals[i][1]), m = /^(.*) \[(admin|assistant)\]$/.exec(who);
-      items.push({ at: req_str_(vals[i][0]), by: m ? m[1] : who, role: m ? m[2] : "", what: req_what_(act, req_str_(vals[i][3]), vals[i][4], vals[i][5]) });
-    }
+  var log = db_("AuditLog").rows({ last: 1000 }), items = [];
+  for (var i = log.length - 1; i >= 0 && items.length < limit; i--) {
+    var r = log[i], act = req_str_(r.action);
+    if (act.indexOf("req_") !== 0) continue;
+    var who = req_str_(r.who), m = /^(.*) \[(admin|assistant)\]$/.exec(who);
+    items.push({ at: req_str_(r.at), by: m ? m[1] : who, role: m ? m[2] : "", what: req_what_(act, req_str_(r.target), r.before, r.after) });
   }
   return { ok: true, items: items };
 }
@@ -537,7 +479,7 @@ function req_month_resolve_(plans, group) {
 // Every month's lists, one read: {"2026-11": {general:{lessons,updated_at,by}|null, groups:{gk:{...}}}}. Never creates the tab.
 function req_month_all_() {
   var out = {};
-  req_rows_("MonthLessons").forEach(function (r) {
+  db_("MonthLessons").rows().forEach(function (r) {
     var mo = req_monthCell_(r.month), gk0 = req_str_(r.group_key).trim();
     if (!req_isMonth_(mo) || !gk0) return;
     var arr = null; try { arr = JSON.parse(req_str_(r.lessons_json) || "[]"); } catch (e) { arr = null; }
@@ -577,8 +519,8 @@ function req_actionMonthSave_(payload) {
   }
   var cell = gk || REQ_MONTH_GENERAL, target = mo + "|" + (gk || "general");
   _withLock(function () {
-    var existing = null;
-    req_rows_("MonthLessons").forEach(function (r) {
+    var table = db_("MonthLessons"), existing = null;
+    table.rows().forEach(function (r) {
       if (existing || req_monthCell_(r.month) !== mo) return;
       var g0 = req_str_(r.group_key).trim();
       if ((g0 === REQ_MONTH_GENERAL ? REQ_MONTH_GENERAL : _groupKey(g0)) === cell) existing = r;
@@ -587,13 +529,12 @@ function req_actionMonthSave_(payload) {
     if (existing) { var b = null; try { b = JSON.parse(req_str_(existing.lessons_json) || "[]"); } catch (e) { b = null; } before = { lessons: b }; }
     if (clear) {
       if (existing) {
-        _dataSs().getSheetByName("MonthLessons").deleteRows(existing._row, 1);
+        table.remove(existing._row);
         req_audit_(caller, "req_month_save", target, before, { lessons: null });
       }
       return;
     }
-    var sh = req_sheet_("MonthLessons");
-    req_writeRow_(sh, "MonthLessons", existing ? existing._row : 0,
+    req_save_(table, existing,
       { month: mo, group_key: cell, lessons_json: JSON.stringify(lessons), updated_at: req_now_(), updated_by: req_who_(caller) });
     if (!before || JSON.stringify(before.lessons) !== JSON.stringify(lessons)) req_audit_(caller, "req_month_save", target, before || "", { lessons: lessons });
   });
@@ -601,7 +542,7 @@ function req_actionMonthSave_(payload) {
   return { ok: true, month: mo, general: plans.general, groups: plans.groups };
 }
 
-// {actionName: function(payload)} for Session 5's router (contract 3.5)
+// {actionName: function(payload)} for FollowupRouter.gs
 function req_routes_() {
   return {
     admin_req_get: req_wrap_(req_actionGet_),

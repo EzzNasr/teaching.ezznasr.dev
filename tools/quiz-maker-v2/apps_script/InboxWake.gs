@@ -31,7 +31,7 @@ function iw_pending_(nowMs) {
   var ses = fu2_wa_inboxSession_();
   if (!ses) return [];
   var cut = _fmt(new Date(nowMs - FU2_WA_INBOX_MEDIA_WAIT_H * 3600000), TZ, true);
-  return fu2_wa_inboxRows_(_dataSs().getSheetByName(FU2_WA_INBOX_SHEET)).filter(function (r) {
+  return fu2_wa_inboxRows_().filter(function (r) {
     return r.session === ses && r.calendar_state === "" && !fu2_wa_inboxMediaWaiting_(r, cut);
   });
 }

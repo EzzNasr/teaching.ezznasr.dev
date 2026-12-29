@@ -19,12 +19,10 @@
 // SUPPORT_WA_SESSION = the phone app's session name for that number; empty = manual requests only.
 //
 // Never here: staff accounts (is_admin or any role), the same rule as the old reset (R-SEC04). The secret is stored hashed;
-// the code is never in an answer to the browser or on the dashboard, and is wiped from the sheet when the request ends.
+// the code is never in an answer to the browser or on the dashboard, and is wiped when the request ends.
 // Actions: support_info, reset_start, reset_status, reset_manual, reset_finish (public, routed by Code.gs), admin_fu2_sr_*.
 // =====================================================================================
 
-var SR_SHEET = "ResetRequests";
-var SR_HEADERS = ["id", "code", "phone", "name", "status", "created_at", "created_ms", "decided_ms", "by", "note", "kind", "to", "tries"];
 var SR_NAME_EN = "Platform Technical Support";
 var SR_NAME_AR = "الدعم الفني";
 var SR_CODES_DAY = 2;               // codes per student per day (a code that was never sent does not count)
@@ -49,23 +47,13 @@ function sr_digits_(n) {
   var low = Math.pow(10, n - 1);
   return String(low + parseInt(Utilities.getUuid().replace(/-/g, "").slice(0, 10), 16) % (9 * low));
 }
-function sr_sheet_() {
-  var sh = _sheetByName(_dataSs(), SR_SHEET, SR_HEADERS);
-  if (sh.getLastColumn() < SR_HEADERS.length) sh.getRange(1, 1, 1, SR_HEADERS.length).setValues([SR_HEADERS]);   // made before the last columns existed
-  return sh;
-}
-function sr_rows_(sh) {
-  if (!sh || sh.getLastRow() < 2) return [];
-  return sh.getRange(2, 1, sh.getLastRow() - 1, SR_HEADERS.length).getValues().map(function (v, i) {
-    var o = { _row: i + 2 };
-    SR_HEADERS.forEach(function (k, j) { o[k] = v[j] === null || v[j] === undefined ? "" : String(v[j]); });
+/** Every request, oldest first, all values as text. */
+function sr_rows_() {
+  return db_("ResetRequests").rows().map(function (r) {
+    var o = { _row: r._row };
+    DB_TABLES.ResetRequests.columns.forEach(function (k) { o[k] = r[k] === null || r[k] === undefined ? "" : String(r[k]); });
     return o;
   }).filter(function (o) { return o.id; });
-}
-function sr_write_(sh, row, o) {
-  var rng = sh.getRange(row, 1, 1, SR_HEADERS.length);
-  rng.setNumberFormat("@");
-  rng.setValues([SR_HEADERS.map(function (k) { return o[k] === undefined || o[k] === null ? "" : String(o[k]); })]);
 }
 /** code:   queued -> sending -> sent -> used ; failed (never sent), locked (wrong codes), expired
  *  manual: pending -> verified -> used ; rejected, expired */
@@ -77,10 +65,10 @@ function sr_state_(r, now) {
   if (r.status === "verified" && since > SR_OPEN_MS) return "expired";
   return r.status;
 }
-function sr_decide_(sh, r, status, by, note) {
+function sr_decide_(r, status, by, note) {
   r.status = status; r.decided_ms = String(Date.now()); r.by = by; if (note !== undefined) r.note = note;
   if (status !== "verified" && status !== "sending" && status !== "sent") r.code = "";
-  sr_write_(sh, r._row, r);
+  db_("ResetRequests").update(r._row, { status: r.status, decided_ms: r.decided_ms, by: r.by, note: r.note, code: r.code });
 }
 /** The parent's number when there is a full one that is not the student's own, else "". */
 function sr_parent_(found) {
@@ -118,12 +106,12 @@ function sr_account_(payload) {
   return found;
 }
 /** Deletes the leading rows past their time (oldest first) and returns the rest. */
-function sr_tidy_(sh, now) {
-  var rows = sr_rows_(sh), old = 0;
+function sr_tidy_(now) {
+  var rows = sr_rows_(), old = 0;
   while (old < rows.length && now - (+rows[old].created_ms || 0) > SR_KEEP_MS) old++;
   if (!old) return rows;
-  sh.deleteRows(2, old);
-  return sr_rows_(sh);
+  db_("ResetRequests").remove(rows.slice(0, old).map(function (r) { return r._row; }));
+  return sr_rows_();
 }
 /** Digits with the country code, as WhatsApp needs them; "" when it is not a full number. */
 function sr_waNumber_(v) {
@@ -131,9 +119,9 @@ function sr_waNumber_(v) {
   return /^01[0125]\d{8}$/.test(d) ? "2" + d : /^[1-9]\d{9,14}$/.test(d) ? d : "";
 }
 /** Adds a row and returns the browser's secret. */
-function sr_add_(sh, found, o) {
+function sr_add_(found, o) {
   var request = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, "");
-  sr_write_(sh, sh.getLastRow() + 1, Object.assign({ id: sr_hash_(request), phone: _normalizePhone(found.phone),
+  db_("ResetRequests").add(Object.assign({ id: sr_hash_(request), phone: _normalizePhone(found.phone),
     name: String(found.display_name == null ? "" : found.display_name), created_at: _fmt(new Date(), TZ, true), created_ms: Date.now() }, o));
   return request;
 }
@@ -148,15 +136,15 @@ function sr_start(payload) {
   var to = String(payload.to || "");
   if (to !== "own" && to !== "parent") throw new Error("Please refresh the page and try again.");   // a page from before this version
   return _withLock(function () {
-    var found = sr_account_(payload), sh = sr_sheet_(), now = Date.now(), rows = sr_tidy_(sh, now);
+    var found = sr_account_(payload), now = Date.now(), rows = sr_tidy_(now);
     var why = sr_block_(rows, found.phone, now);
     if (why) return { ok: true, manual: why };
     var number = sr_waNumber_(to === "own" ? found.phone : sr_parent_(found));
     if (!number) throw new Error(to === "own" ? "This account's number can't get WhatsApp messages. Use the parent's WhatsApp." : "There is no parent's number on this account. Use your own WhatsApp.");
     sr_bump_("rs:" + _phoneKey(found.phone), SR_PER_PHONE_HOUR);
     sr_bump_("rs:all", SR_ALL_HOUR);
-    var request = sr_add_(sh, found, { kind: "code", to: to, code: sr_digits_(6), status: "queued", tries: 0 });
-    CacheService.getScriptCache().put("rs:work", "1", 600);   // the phone's next question reads the sheet
+    var request = sr_add_(found, { kind: "code", to: to, code: sr_digits_(6), status: "queued", tries: 0 });
+    CacheService.getScriptCache().put("rs:work", "1", 600);   // the phone's next question reads the table
     var used = sr_today_(rows, "code", found.phone).filter(function (r) { return sr_counts_(r, now); }).length + 1;
     return { ok: true, request: request, minutes: Math.round(SR_CODE_MS / 60000), left: SR_CODES_DAY - used };
   });
@@ -166,7 +154,7 @@ function sr_start(payload) {
 function sr_manual(payload) {
   if (!sr_on_()) return { ok: true, off: true };
   var info = _withLock(function () {
-    var found = sr_account_(payload), sh = sr_sheet_(), now = Date.now(), rows = sr_tidy_(sh, now), mine = sr_today_(rows, "code", found.phone);
+    var found = sr_account_(payload), now = Date.now(), rows = sr_tidy_(now), mine = sr_today_(rows, "code", found.phone);
     var why = sr_block_(rows, found.phone, now);
     if (!why && mine.some(function (r) { return sr_state_(r, now) === "failed"; })) why = "not_sent";
     if (!why) throw new Error("Ask for a code on WhatsApp first.");
@@ -175,7 +163,7 @@ function sr_manual(payload) {
     var taken = {}, ref;
     rows.forEach(function (r) { if (r.kind === "manual" && sr_state_(r, now) === "pending") taken[r.code] = 1; });
     do { ref = sr_digits_(4); } while (taken[ref]);
-    var request = sr_add_(sh, found, { kind: "manual", code: ref, status: "pending", note: why });
+    var request = sr_add_(found, { kind: "manual", code: ref, status: "pending", note: why });
     return { request: request, ref: ref, why: why, name: String(found.display_name == null ? "" : found.display_name), phone: _restoreLeadingZero(found.phone), parent: sr_parent_(found) ? _restoreLeadingZero(found.parent_phone) : "" };
   });
   var id = sr_hash_(info.request).slice(0, 32);   // Telegram allows 64 bytes in a button
@@ -191,7 +179,7 @@ function sr_whyAr_(why) {
 
 /** {request} -> {status, note}. An unknown request reads as expired. */
 function sr_status(payload) {
-  var r = sr_find_(sr_rows_(_dataSs().getSheetByName(SR_SHEET)), payload.request);
+  var r = sr_find_(sr_rows_(), payload.request);
   return { ok: true, status: r ? sr_state_(r, Date.now()) : "expired", note: r && r.kind === "code" ? r.note : "" };
 }
 
@@ -200,24 +188,23 @@ function sr_finish(payload) {
   var hash = String(payload.new_password_hash || "");
   if (!/^[0-9a-f]{64}$/i.test(hash)) throw new Error("Missing new password.");
   return _withLock(function () {
-    var sh = sr_sheet_(), r = sr_find_(sr_rows_(sh), payload.request), state = r ? sr_state_(r, Date.now()) : "expired";
+    var r = sr_find_(sr_rows_(), payload.request), state = r ? sr_state_(r, Date.now()) : "expired";
     if (r && r.kind === "code") {
       if (state === "queued") throw new Error("The code hasn't been sent yet.");
       if (state === "locked") throw new Error("Too many wrong codes. Start again.");
       if (state !== "sending" && state !== "sent") throw new Error("This code has ended. Start again.");
       if (!p4_safeEq_(r.code, String(payload.code || "").trim())) {
         r.tries = String((+r.tries || 0) + 1);
-        if (+r.tries >= SR_TRIES) { sr_decide_(sh, r, "locked", "auto"); throw new Error("Too many wrong codes. Start again."); }
-        sr_write_(sh, r._row, r);
+        if (+r.tries >= SR_TRIES) { sr_decide_(r, "locked", "auto"); throw new Error("Too many wrong codes. Start again."); }
+        db_("ResetRequests").update(r._row, { tries: r.tries });
         throw new Error("Wrong code. Check the WhatsApp message and try again.");
       }
     } else if (state !== "verified") throw new Error(state === "pending" ? "Your request hasn't been approved yet." : "This request has ended. Start again.");
-    var sheet = _students(), found = _findStudentRow(sheet, r.phone);
+    var found = _findStudentRow(_students(), r.phone);
     if (!found || _isStaffRow(found)) throw new Error(SR_STAFF_MSG);
-    sr_decide_(sh, r, "used", r.kind === "code" ? "auto" : r.by);
-    sheet.getRange(found.row, found.cols.password_hash).setNumberFormat("@").setValue(hash);
+    sr_decide_(r, "used", r.kind === "code" ? "auto" : r.by);
     var token = Utilities.getUuid();                 // signs out every older session
-    sheet.getRange(found.row, found.cols.session_token).setValue(token);
+    db_("Students").update(found.row, { password_hash: hash, session_token: token });
     var cache = CacheService.getScriptCache(), k = _phoneKey(found.phone);
     cache.remove("lg:" + k); cache.remove("rp:" + k); cache.remove("rs:" + k);
     return { ok: true, student_id: _normalizePhone(found.phone), student_name: String(found.display_name == null ? "" : found.display_name),
@@ -233,7 +220,7 @@ function sr_text_(r) {
     "\n\nالكود شغال " + Math.round(SR_CODE_MS / 60000) + " دقيقة. متديش الكود لأي حد، حتى لو قال إنه من الدعم الفني." +
     "\nلو إنت مطلبتش الكود، تجاهل الرسالة وكلمة السر هتفضل زي ما هي.";
 }
-/** {session, results: [{id, ok, error}]} -> {items: [{id, to, text}]}. Asked every few seconds: it reads the sheet only when
+/** {session, results: [{id, ok, error}]} -> {items: [{id, to, text}]}. Asked every few seconds: it reads the table only when
  *  there is something to do. An item is handed out once; it is never handed out again, so no code is ever sent twice. */
 function sr_out_(payload) {
   var allowed = fu2_wa_requireSender_(payload), ses = sr_session_(), n = String(payload.session || "").trim().toLowerCase();
@@ -242,19 +229,19 @@ function sr_out_(payload) {
   cache.put("rs:alive", "1", SR_ALIVE_SEC);
   if (!results.length && cache.get("rs:work") !== "1") return { ok: true, items: [] };
   return _withLock(function () {
-    var sh = sr_sheet_(), rows = sr_rows_(sh), now = Date.now(), items = [];
+    var rows = sr_rows_(), now = Date.now(), items = [];
     results.forEach(function (x) {
       var r = rows.filter(function (y) { return y.kind === "code" && y.id === String((x && x.id) || ""); })[0];
       if (!r || r.status !== "sending") return;
-      if (x.ok === true) sr_decide_(sh, r, "sent", "auto");
-      else sr_decide_(sh, r, "failed", "auto", /not on WhatsApp/i.test(String(x.error || "")) ? "no_whatsapp" : "not_sent");
+      if (x.ok === true) sr_decide_(r, "sent", "auto");
+      else sr_decide_(r, "failed", "auto", /not on WhatsApp/i.test(String(x.error || "")) ? "no_whatsapp" : "not_sent");
     });
     rows.forEach(function (r) {
       if (r.kind !== "code" || r.status !== "queued" || sr_state_(r, now) !== "queued" || items.length >= 5) return;
       var found = _findStudentRow(_students(), r.phone);
       var number = found && !_isStaffRow(found) ? sr_waNumber_(r.to === "parent" ? sr_parent_(found) : found.phone) : "";
-      if (!number) return sr_decide_(sh, r, "failed", "auto", "not_sent");
-      sr_decide_(sh, r, "sending", "auto");
+      if (!number) return sr_decide_(r, "failed", "auto", "not_sent");
+      sr_decide_(r, "sending", "auto");
       items.push({ id: r.id, to: number, text: sr_text_(r) });
     });
     if (!rows.some(function (r) { return r.kind === "code" && sr_state_(r, now) === "queued"; })) cache.remove("rs:work");
@@ -265,7 +252,7 @@ function sr_out_(payload) {
 // ---- the owner (Telegram, dashboard/support.html) -------------------------------------------------
 function sr_list_() {
   var now = Date.now(), ses = sr_session_(), sheet = _students();
-  var rows = sr_rows_(_dataSs().getSheetByName(SR_SHEET)).reverse().slice(0, 60).map(function (r) {
+  var rows = sr_rows_().reverse().slice(0, 60).map(function (r) {
     var st = sr_state_(r, now), o = { id: r.id, kind: r.kind, name: r.name, status: st, created_at: r.created_at, by: r.by, note: r.note };
     if (st === "pending") {
       var f = _findStudentRow(sheet, r.phone);
@@ -278,9 +265,9 @@ function sr_list_() {
 /** Approves or denies one waiting manual request; id = the whole id or its first 32 characters. */
 function sr_decideOne_(id, approve, by) {
   return _withLock(function () {
-    var sh = sr_sheet_(), r = /^[0-9a-f]{32,64}$/.test(id) ? sr_rows_(sh).filter(function (x) { return x.id.indexOf(id) === 0; })[0] : null;
+    var r = /^[0-9a-f]{32,64}$/.test(id) ? sr_rows_().filter(function (x) { return x.id.indexOf(id) === 0; })[0] : null;
     if (!r || r.kind !== "manual" || sr_state_(r, Date.now()) !== "pending") throw new Error("This request is no longer waiting.");
-    sr_decide_(sh, r, approve ? "verified" : "rejected", "owner");
+    sr_decide_(r, approve ? "verified" : "rejected", "owner");
     if (typeof p2_audit === "function") try { p2_audit(by, "admin_fu2_sr_decide", r.phone, "", r.status); } catch (e) {}
     return r;
   });

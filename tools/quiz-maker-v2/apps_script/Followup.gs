@@ -1,17 +1,8 @@
 // Followup: the follow-up page. One round trip of raw facts per group (the rules for "late" and "done" live in
 // assets/followup-events.js), attendance, group settings and message templates.
 
-// -- Follow-up dashboard -----------------------------------------------------------
-// See the "Follow-up dashboard" note at the top of this file. The overview returns RAW
-// FACTS; every verdict ("hasn't watched", "homework missing"...) is decided in the page's
+// The overview returns RAW FACTS; every verdict ("hasn't watched", "homework missing"...) is decided in the page's
 // followup-logic.js so the rules can change without redeploying this file.
-var ATTENDANCE_HEADERS = ["lesson", "phone", "mode", "marked_at"];
-// parts (lessons in several parts only): {"<video id>": [pct, duration_s]}; pct is then the whole lesson, weighted by length.
-var WATCH_HEADERS = ["phone", "lesson", "pct", "duration_s", "first_at", "updated_at", "parts"];
-var GROUPSETTINGS_HEADERS = ["group_key", "group", "weekday", "time", "current_lesson", "review_lessons", "note",
-                             "parents_contacted", "watch_deadline_override", "hw_deadline_override", "updated_at",
-                             "hw_lessons", "quiz_lessons"];   // Oct 22: homework and quiz lessons chosen separately; blank cell = follow review_lessons
-var FOLLOWUP_TEMPLATE_HEADERS = ["key", "body", "updated_at"];
 var ATTENDANCE_MODES = { center: 1, online: 1 };
 var ATTENDANCE_SOURCE = "attendance";
 var MAX_ATTENDANCE_ITEMS = 500;
@@ -68,6 +59,12 @@ function _readColumns(sheet, required, optional, tabName) {
   return out;
 }
 
+// Some columns of a table. A missing `required` column stops the request when there are rows; a missing `optional` one reads "".
+function _followupRows(name, required, optional) {
+  var table = db_(name);
+  return table.count() ? table.need(required).rows({ columns: required.concat(optional || []) }) : [];
+}
+
 function _lastSegment(path) {
   var parts = String(path).split("/");
   return parts[parts.length - 1];
@@ -88,7 +85,7 @@ function _cairoIso(d) {
   return local.replace(" ", "T") + sign + ("0" + Math.floor(mins / 60)).slice(-2) + ":" + ("0" + (mins % 60)).slice(-2);
 }
 
-// "HH:MM" from a GroupSettings cell (Sheets may have turned it into a time cell), else "".
+// "HH:MM" from a saved group time (the sheet may have turned it into a Date), else "".
 function _hhmmOf(v) {
   if (v instanceof Date) return _fmt(v, TZ, true).slice(11, 16);
   var s = String(v == null ? "" : v).trim();
@@ -108,7 +105,7 @@ function _jsonArrayOfPaths(v) {
   return out;
 }
 
-// {group_key: settings} from the GroupSettings tab. Missing = defaults (weekday null = not set yet).
+// Settings of a group that has none saved (weekday null = not set yet).
 function _emptyGroupSettings() {
   return { weekday: null, time: "", current_lesson: "", review_lessons: [], hw_lessons: null, quiz_lessons: null, note: "", parents_contacted: false,
            watch_deadline_override: "", hw_deadline_override: "" };
@@ -133,21 +130,18 @@ function _groupSettingsFromRow(r) {
 }
 
 // ---- access, evaluated in memory (mirrors _accessState / _hasActiveQuizAccess) ------------------
-// {byPhone: {phoneKey: [{scope, ymd, pid, source}]}}. A damaged tab reads as "no access" (fails closed).
-function _entitlementIndex(ss) {
-  var idx = { byPhone: {} };
-  var sheet = ss.getSheetByName("Entitlements");
-  if (!sheet || sheet.getLastRow() < 2) return idx;
-  var c;
-  try { c = _needCols(sheet, "Entitlements", ["phone", "scope", "expires_at"]); } catch (e) { return idx; }
-  var srcCol = _headerIndex(sheet)["source"] || 0;
-  var tz = sheet.getParent().getSpreadsheetTimeZone() || TZ;
-  sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues().forEach(function (r) {
-    var k = _phoneKey(r[c.phone - 1]);
+// {byPhone: {phoneKey: [{scope, ymd, pid, source}]}}. A damaged table reads as "no access" (fails closed).
+function _entitlementIndex() {
+  var idx = { byPhone: {} }, table = db_("Entitlements");
+  if (!table.count()) return idx;
+  try { table.need(["phone", "scope", "expires_at"]); } catch (e) { return idx; }
+  var tz = table.timeZone();
+  table.rows().forEach(function (r) {
+    var k = _phoneKey(r.phone);
     if (!k) return;
-    var src = srcCol ? String(r[srcCol - 1] == null ? "" : r[srcCol - 1]).trim() : "";
+    var src = String(r.source == null ? "" : r.source).trim();
     (idx.byPhone[k] = idx.byPhone[k] || []).push({
-      scope: _canonKey(String(r[c.scope - 1]).trim().toLowerCase()), ymd: _ymdOf(r[c.expires_at - 1], tz),
+      scope: _canonKey(String(r.scope).trim().toLowerCase()), ymd: _ymdOf(r.expires_at, tz),
       pid: _sourcePayment(src), source: src });
   });
   return idx;
@@ -167,47 +161,44 @@ function _entitlementCovers(idx, statuses, key, lesson, ss, today) {
 }
 
 // {phoneKey: {lesson: true}} of live QuizAccess rows (exact lesson, like _hasActiveQuizAccess).
-function _quizAccessIndex(ss) {
-  var map = {};
-  var sheet = ss.getSheetByName("QuizAccess");
-  if (!sheet || sheet.getLastRow() < 2) return map;
-  var c;
-  try { c = _needCols(sheet, "QuizAccess", ["phone", "lesson", "expires_at"]); } catch (e) { return map; }
-  var tz = sheet.getParent().getSpreadsheetTimeZone() || TZ;
+function _quizAccessIndex() {
+  var map = {}, table = db_("QuizAccess");
+  if (!table.count()) return map;
+  try { table.need(["phone", "lesson", "expires_at"]); } catch (e) { return map; }
+  var tz = table.timeZone();
   var today = _todayCairo();
-  sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues().forEach(function (r) {
-    var k = _phoneKey(r[c.phone - 1]);
+  table.rows().forEach(function (r) {
+    var k = _phoneKey(r.phone);
     if (!k) return;
-    var ymd = _ymdOf(r[c.expires_at - 1], tz);
+    var ymd = _ymdOf(r.expires_at, tz);
     if (ymd === null || !(ymd === "" || ymd >= today)) return;
-    (map[k] = map[k] || {})[_canonKey(String(r[c.lesson - 1]).trim().toLowerCase())] = true;
+    (map[k] = map[k] || {})[_canonKey(String(r.lesson).trim().toLowerCase())] = true;
   });
   return map;
 }
 
 // Locks as the student sees them: {lessons: {path: bool}, videos: {path: {locked}}, quizzes: {path: bool}}
-// plus "damaged" flags (a broken tab locks everything, same as _lessonLockedNow / _quizLockedNow).
-function _lockIndex(ss) {
+// plus "damaged" flags (a broken table locks everything, same as _lessonLockedNow / _quizLockedNow).
+function _lockIndex() {
   var out = { lessons: {}, lessonsDamaged: false, videos: {}, videosDamaged: false, quizzes: {}, quizzesDamaged: false };
-  function eachRow(tab, need, fn, flag) {
-    var sheet = ss.getSheetByName(tab);
-    if (!sheet || sheet.getLastRow() < 2) return;
-    var c;
-    try { c = _needCols(sheet, tab, need); } catch (e) { out[flag] = true; return; }
-    sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues().forEach(function (r) { fn(r, c); });
+  function eachRow(name, need, fn, flag) {
+    var table = db_(name);
+    if (!table.count()) return;
+    try { table.need(need); } catch (e) { out[flag] = true; return; }
+    table.rows().forEach(fn);
   }
-  eachRow("Lessons", ["lesson", "locked"], function (r, c) {
-    var l = _canonKey(String(r[c.lesson - 1]).trim().toLowerCase());
-    if (l && !out.lessons.hasOwnProperty(l)) out.lessons[l] = _isLockedCell(r[c.locked - 1]);
+  eachRow("Lessons", ["lesson", "locked"], function (r) {
+    var l = _canonKey(String(r.lesson).trim().toLowerCase());
+    if (l && !out.lessons.hasOwnProperty(l)) out.lessons[l] = _isLockedCell(r.locked);
   }, "lessonsDamaged");
-  eachRow("Videos", ["lesson", "slot", "embed_url", "locked"], function (r, c) {
-    if (String(r[c.slot - 1]).trim().toLowerCase() !== "lesson") return;
-    var l = _canonKey(String(r[c.lesson - 1]).trim().toLowerCase());
-    if (l && !out.videos.hasOwnProperty(l)) out.videos[l] = { has: !!String(r[c.embed_url - 1]).trim(), locked: _isLockedCell(r[c.locked - 1]) };
+  eachRow("Videos", ["lesson", "slot", "embed_url", "locked"], function (r) {
+    if (String(r.slot).trim().toLowerCase() !== "lesson") return;
+    var l = _canonKey(String(r.lesson).trim().toLowerCase());
+    if (l && !out.videos.hasOwnProperty(l)) out.videos[l] = { has: !!String(r.embed_url).trim(), locked: _isLockedCell(r.locked) };
   }, "videosDamaged");
-  eachRow("Quizzes", ["lesson", "locked"], function (r, c) {
-    var l = _canonKey(String(r[c.lesson - 1]).trim().toLowerCase());
-    if (l && !out.quizzes.hasOwnProperty(l)) out.quizzes[l] = _isLockedCell(r[c.locked - 1]);
+  eachRow("Quizzes", ["lesson", "locked"], function (r) {
+    var l = _canonKey(String(r.lesson).trim().toLowerCase());
+    if (l && !out.quizzes.hasOwnProperty(l)) out.quizzes[l] = _isLockedCell(r.locked);
   }, "quizzesDamaged");
   return out;
 }
@@ -225,20 +216,19 @@ function _lessonLockState(locks, path) {
 function handleAdminFollowupOverview(payload) {
   _requireAdminAny(payload);
   var ss = _ss();
-  var dataSs = _dataSs();
   var now = new Date();
   var today = _fmt(now, TZ, false);
   var settings = _followupSettings();
 
-  // The four tabs appear in the spreadsheet the first time the page is opened.
-  var gsSheet = _followupSheet(ss, "GroupSettings", GROUPSETTINGS_HEADERS);
-  var attSheet = _followupSheet(ss, "Attendance", ATTENDANCE_HEADERS);
-  var watchSheet = _followupSheet(ss, "WatchProgress", WATCH_HEADERS);
-  var tplSheet = _followupSheet(ss, "FollowupTemplates", FOLLOWUP_TEMPLATE_HEADERS);
+  // These four tables are made the first time the page is opened.
+  ["GroupSettings", "Attendance", "WatchProgress", "FollowupTemplates"].forEach(function (name) {
+    var table = db_(name);
+    if (!table.exists()) table.prepare();
+  });
 
   // Students (registered), keyed by phone key. Admin accounts are not "students".
   var students = {}, registeredOrder = [];
-  _sheetValuesAsObjects(_students()).forEach(function (r) {
+  db_("Students").objects().forEach(function (r) {
     var k = _phoneKey(r.phone);
     if (!k || students.hasOwnProperty(k)) return;
     students[k] = { phone: _restoreLeadingZero(String(r.phone == null ? "" : r.phone).trim()),
@@ -250,10 +240,9 @@ function handleAdminFollowupOverview(payload) {
   });
 
   // Groups + their settings.
-  var gSheet = ss.getSheetByName("Groups");
   var spellings = _groupSpellings();
   var byKey = {}, inGroup = {};
-  (gSheet && gSheet.getLastRow() >= 2 ? _sheetValuesAsObjects(gSheet) : []).forEach(function (m) {
+  db_("Groups").objects().forEach(function (m) {
     var gk = _groupKey(m.group), pk = _phoneKey(m.phone);
     if (!gk || !pk) return;
     var g = byKey[gk] = byKey[gk] || { group: spellings[gk] || String(m.group), key: gk, members: [], seen: {} };
@@ -267,7 +256,7 @@ function handleAdminFollowupOverview(payload) {
     g.members.push({ phone: students[pk].phone, name: students[pk].name || gName });
   });
   var settingsByKey = {};
-  _sheetValuesAsObjects(gsSheet).forEach(function (r) {
+  db_("GroupSettings").objects().forEach(function (r) {
     var k = _groupKey(r.group_key || r.group);
     if (k && !settingsByKey.hasOwnProperty(k)) settingsByKey[k] = _groupSettingsFromRow(r);
   });
@@ -309,7 +298,7 @@ function handleAdminFollowupOverview(payload) {
     lessonsError = String(e.message || e);
   }
 
-  var locks = _lockIndex(ss);
+  var locks = _lockIndex();
   var lessonsOut = {};
   var subjectSlugPaths = {};
   function noteSlug(path) {
@@ -346,24 +335,22 @@ function handleAdminFollowupOverview(payload) {
   // Per-student facts. Everything below is loaded once and looked up in memory.
   var facts = {};
   if (used.length && factKeys.length) {
-    var ent = _entitlementIndex(ss);
+    var ent = _entitlementIndex();
     var statuses = _paymentStatuses(ss);
-    var qaccess = _quizAccessIndex(ss);
+    var qaccess = _quizAccessIndex();
 
     var att = {};     // phoneKey|lesson -> mode
-    var aCols = _readColumns(attSheet, ["lesson", "phone", "mode"], [], "Attendance");
-    for (var i = 0; i < aCols.n; i++) {
-      var am = String(aCols.col.mode[i]).trim().toLowerCase();
-      if (ATTENDANCE_MODES.hasOwnProperty(am)) att[_phoneKey(aCols.col.phone[i]) + "|" + _canonKey(String(aCols.col.lesson[i]).trim().toLowerCase())] = am;
-    }
+    _followupRows("Attendance", ["lesson", "phone", "mode"]).forEach(function (r) {
+      var am = String(r.mode).trim().toLowerCase();
+      if (ATTENDANCE_MODES.hasOwnProperty(am)) att[_phoneKey(r.phone) + "|" + _canonKey(String(r.lesson).trim().toLowerCase())] = am;
+    });
     var wp = {};      // phoneKey|lesson -> pct
-    var wCols = _readColumns(watchSheet, ["phone", "lesson", "pct"], [], "WatchProgress");
-    for (i = 0; i < wCols.n; i++) {
-      var pct = parseFloat(wCols.col.pct[i]);
-      if (!isFinite(pct)) continue;
-      var wk = _phoneKey(wCols.col.phone[i]) + "|" + _canonKey(String(wCols.col.lesson[i]).trim().toLowerCase());
+    _followupRows("WatchProgress", ["phone", "lesson", "pct"]).forEach(function (r) {
+      var pct = parseFloat(r.pct);
+      if (!isFinite(pct)) return;
+      var wk = _phoneKey(r.phone) + "|" + _canonKey(String(r.lesson).trim().toLowerCase());
       if (!wp.hasOwnProperty(wk) || pct > wp[wk]) wp[wk] = pct;
-    }
+    });
 
     var usedSlugs = {};
     used.forEach(function (p) { usedSlugs[_lastSegment(p)] = true; });
@@ -371,31 +358,21 @@ function handleAdminFollowupOverview(payload) {
     var quizBy = {}, hwBy = {};      // phoneKey|slug -> [{subject, exam, ...}]; exam = which of two same-named lessons ("" = the only one, or can't tell)
     var examOf = _examOf_(allLessons.map(function (l) { return l.lesson; }).concat(used));
     var tell = used.some(examOf.shared);   // the columns that tell two lessons apart are read only when a lesson in use shares its name
-    var examIn = function (cols, i, pk) {
-      return !tell ? "" : examOf({ subject: cols.subject[i], lesson: cols.lesson[i], quiz_title: cols.quiz_title ? cols.quiz_title[i] : "", dedupe_key: cols.dedupe_key[i], lesson_path: cols.lesson_path[i] },
-        (students[pk] || {}).year).lesson;
-    };
+    var examIn = function (r, pk) { return !tell ? "" : examOf(r, (students[pk] || {}).year).lesson; };
     function slugOfCell(v) { return _lastSegment(_canonKey(String(v == null ? "" : v).trim().toLowerCase().replace(/\/+$/, ""))); }
 
-    var qrSheet = dataSs.getSheetByName("QuizResults");
-    var qCols = _readColumns(qrSheet, ["student_id", "lesson"], ["subject", "date", "start_time", "score", "total"].concat(tell ? ["quiz_title", "dedupe_key", "lesson_path"] : []), "QuizResults");
-    for (i = 0; i < qCols.n; i++) {
-      var qs = slugOfCell(qCols.col.lesson[i]);
-      if (!usedSlugs[qs]) continue;
-      var qk = _phoneKey(qCols.col.student_id[i]) + "|" + qs;
-      (quizBy[qk] = quizBy[qk] || []).push({ idx: i, exam: examIn(qCols.col, i, _phoneKey(qCols.col.student_id[i])), subject: String(qCols.col.subject[i] || "").trim().toLowerCase(),
-        at: _cairoDate(qCols.col.date[i]), time: _cairoTime(qCols.col.start_time[i]),
-        score: qCols.col.score[i], total: qCols.col.total[i] });
-    }
-    var sbSheet = dataSs.getSheetByName("Submissions");
-    var sCols = _readColumns(sbSheet, ["student_id", "lesson"], ["subject", "date", "score", "total"].concat(tell ? ["dedupe_key", "lesson_path"] : []), "Submissions");
-    for (i = 0; i < sCols.n; i++) {
-      var hSlug = slugOfCell(sCols.col.lesson[i]);
-      if (!usedSlugs[hSlug]) continue;
-      var sk = _phoneKey(sCols.col.student_id[i]) + "|" + hSlug;
-      (hwBy[sk] = hwBy[sk] || []).push({ idx: i, exam: examIn(sCols.col, i, _phoneKey(sCols.col.student_id[i])), subject: String(sCols.col.subject[i] || "").trim().toLowerCase(),
-        at: _cairoDate(sCols.col.date[i]), score: sCols.col.score[i], total: sCols.col.total[i] });
-    }
+    _followupRows("QuizResults", ["student_id", "lesson"], ["subject", "date", "start_time", "score", "total"].concat(tell ? ["quiz_title", "dedupe_key", "lesson_path"] : [])).forEach(function (r) {
+      var slug = slugOfCell(r.lesson), pk = _phoneKey(r.student_id), qk = pk + "|" + slug;
+      if (!usedSlugs[slug]) return;
+      (quizBy[qk] = quizBy[qk] || []).push({ idx: r._row, exam: examIn(r, pk), subject: String(r.subject || "").trim().toLowerCase(),
+        at: _cairoDate(r.date), time: _cairoTime(r.start_time), score: r.score, total: r.total });
+    });
+    _followupRows("Submissions", ["student_id", "lesson"], ["subject", "date", "score", "total"].concat(tell ? ["dedupe_key", "lesson_path"] : [])).forEach(function (r) {
+      var slug = slugOfCell(r.lesson), pk = _phoneKey(r.student_id), sk = pk + "|" + slug;
+      if (!usedSlugs[slug]) return;
+      (hwBy[sk] = hwBy[sk] || []).push({ idx: r._row, exam: examIn(r, pk), subject: String(r.subject || "").trim().toLowerCase(),
+        at: _cairoDate(r.date), score: r.score, total: r.total });
+    });
     function matching(rows, lessonPath, source) {
       var subj = _firstSegment(lessonPath), out = [];
       (rows || []).forEach(function (r) {
@@ -448,10 +425,10 @@ function handleAdminFollowupOverview(payload) {
 
   var templates = {};
   if (typeof p4_tplView_ === "function") {
-    // Phase 4: a teacher sees their own templates over the owner's; the owner sees exactly what they saw before.
-    templates = p4_tplView_(_sheetValuesAsObjects(tplSheet), (typeof p4_tplSuffix_ === "function") ? p4_tplSuffix_(payload) : "");
+    // A teacher sees their own templates over the owner's; the owner sees exactly what they saw before.
+    templates = p4_tplView_(db_("FollowupTemplates").objects(), (typeof p4_tplSuffix_ === "function") ? p4_tplSuffix_(payload) : "");
   } else {
-    _sheetValuesAsObjects(tplSheet).forEach(function (r) {
+    db_("FollowupTemplates").objects().forEach(function (r) {
       var key = String(r.key || "").trim();
       var body = String(r.body == null ? "" : r.body);
       if (key && body.trim() !== "" && !templates.hasOwnProperty(key)) templates[key] = body;
@@ -490,40 +467,27 @@ function handleAdminFollowupSetAttendance(payload) {
     var now = _fmt(new Date(), TZ, true);
 
     // 1. Attendance rows.
-    var aSheet = _followupSheet(ss, "Attendance", ATTENDANCE_HEADERS);
-    _ensureColumns(aSheet, ATTENDANCE_HEADERS);
-    var ac = _needCols(aSheet, "Attendance", ATTENDANCE_HEADERS);
-    var rowOf = {}, deleteAtt = [];
-    if (aSheet.getLastRow() >= 2) {
-      aSheet.getRange(2, 1, aSheet.getLastRow() - 1, aSheet.getLastColumn()).getValues().forEach(function (r, i) {
-        if (_canonKey(String(r[ac.lesson - 1]).trim().toLowerCase()) !== lesson) return;
-        var k = _phoneKey(r[ac.phone - 1]);
-        if (!wanted.hasOwnProperty(k)) return;
-        if (rowOf.hasOwnProperty(k)) deleteAtt.push(i + 2);        // a duplicate row from a hand edit
-        else rowOf[k] = i + 2;
-      });
-    }
-    var clearRows = [];
+    var attendance = db_("Attendance").prepare();
+    var rowOf = {}, gone = [], changed = [], added = [];
+    attendance.rows().forEach(function (r) {
+      if (_canonKey(String(r.lesson).trim().toLowerCase()) !== lesson) return;
+      var k = _phoneKey(r.phone);
+      if (!wanted.hasOwnProperty(k)) return;
+      if (rowOf.hasOwnProperty(k)) gone.push(r._row);        // a duplicate row from a hand edit
+      else rowOf[k] = r._row;
+    });
     order.forEach(function (k) {
       var w = wanted[k];
-      if (w.mode === "") { if (rowOf.hasOwnProperty(k)) clearRows.push(rowOf[k]); return; }
-      if (rowOf.hasOwnProperty(k)) {
-        aSheet.getRange(rowOf[k], ac.mode).setNumberFormat("@").setValue(w.mode);
-        aSheet.getRange(rowOf[k], ac.marked_at).setNumberFormat("@").setValue(now);
-      } else {
-        _appendByHeader(aSheet, { lesson: lesson, phone: w.phone, mode: w.mode, marked_at: now });
-      }
+      if (w.mode === "") { if (rowOf.hasOwnProperty(k)) gone.push(rowOf[k]); return; }
+      if (rowOf.hasOwnProperty(k)) changed.push({ _row: rowOf[k], mode: w.mode, marked_at: now });
+      else added.push({ lesson: lesson, phone: w.phone, mode: w.mode, marked_at: now });
     });
-    deleteAtt.concat(clearRows).sort(function (a, b) { return b - a; }).forEach(function (r) { aSheet.deleteRows(r, 1); });
+    attendance.updateAll(changed);
+    attendance.addAll(added);
+    attendance.remove(gone);   // last: removing rows moves the ones below them
 
     // 2. Free access for center students; take it back for online / cleared ones.
     var today = _todayCairo();
-    var eSheet = _sheetByName(ss, "Entitlements", ENT_HEADERS);
-    _ensureColumns(eSheet, ENT_HEADERS);
-    var qSheet = _sheetByName(ss, "QuizAccess", QUIZ_ACCESS_HEADERS);
-    _ensureColumns(qSheet, QUIZ_ACCESS_HEADERS);
-    var ec = _needCols(eSheet, "Entitlements", ENT_HEADERS), qc = _needCols(qSheet, "QuizAccess", QUIZ_ACCESS_HEADERS);
-
     var undo = {};     // phoneKeys whose attendance rows go
     var give = {};     // phoneKeys that should get the free access
     order.forEach(function (k) {
@@ -531,42 +495,31 @@ function handleAdminFollowupSetAttendance(payload) {
       else undo[k] = true;
     });
 
-    var delEnt = [], delQuiz = [];
     if (Object.keys(undo).length) {
-      if (eSheet.getLastRow() >= 2) {
-        eSheet.getRange(2, 1, eSheet.getLastRow() - 1, eSheet.getLastColumn()).getValues().forEach(function (r, i) {
-          if (String(r[ec.source - 1]).trim() !== ATTENDANCE_SOURCE) return;
-          if (_canonKey(String(r[ec.scope - 1]).trim().toLowerCase()) !== lesson) return;
-          if (undo[_phoneKey(r[ec.phone - 1])]) delEnt.push(i + 2);
-        });
-      }
-      if (qSheet.getLastRow() >= 2) {
-        qSheet.getRange(2, 1, qSheet.getLastRow() - 1, qSheet.getLastColumn()).getValues().forEach(function (r, i) {
-          if (String(r[qc.source - 1]).trim() !== ATTENDANCE_SOURCE) return;
-          if (_canonKey(String(r[qc.lesson - 1]).trim().toLowerCase()) !== lesson) return;
-          if (undo[_phoneKey(r[qc.phone - 1])]) delQuiz.push(i + 2);
-        });
-      }
-      delEnt.sort(function (a, b) { return b - a; }).forEach(function (r) { eSheet.deleteRows(r, 1); });
-      delQuiz.sort(function (a, b) { return b - a; }).forEach(function (r) { qSheet.deleteRows(r, 1); });
-    }
-
-    if (Object.keys(give).length) {
-      var ent = _entitlementIndex(ss), statuses = _paymentStatuses(ss), qidx = _quizAccessIndex(ss);
-      order.forEach(function (k) {
-        if (!give[k]) return;
-        if (!_entitlementCovers(ent, statuses, k, lesson, ss, today)) {
-          _appendByHeader(eSheet, { phone: wanted[k].phone, scope: lesson, expires_at: "", granted_at: now, source: ATTENDANCE_SOURCE });
-        }
-        if (!(qidx[k] && qidx[k][lesson])) {
-          _appendByHeader(qSheet, { phone: wanted[k].phone, lesson: lesson, expires_at: "", granted_at: now, source: ATTENDANCE_SOURCE });
-        }
+      [["Entitlements", "scope"], ["QuizAccess", "lesson"]].forEach(function (t) {
+        var table = db_(t[0]);
+        table.remove(table.rows().filter(function (r) {
+          return String(r.source).trim() === ATTENDANCE_SOURCE && _canonKey(String(r[t[1]]).trim().toLowerCase()) === lesson && undo[_phoneKey(r.phone)];
+        }).map(function (r) { return r._row; }));
       });
     }
 
+    if (Object.keys(give).length) {
+      var video = [], quiz = [];
+      var ent = _entitlementIndex(), statuses = _paymentStatuses(ss), qidx = _quizAccessIndex();
+      order.forEach(function (k) {
+        if (!give[k]) return;
+        var row = { phone: wanted[k].phone, expires_at: "", granted_at: now, source: ATTENDANCE_SOURCE };
+        if (!_entitlementCovers(ent, statuses, k, lesson, ss, today)) video.push(Object.assign({ scope: lesson }, row));
+        if (!(qidx[k] && qidx[k][lesson])) quiz.push(Object.assign({ lesson: lesson }, row));
+      });
+      db_("Entitlements").addAll(video);
+      db_("QuizAccess").addAll(quiz);
+    }
+
     // 3. Fresh values for the students just touched.
-    var ent2 = _entitlementIndex(ss), statuses2 = _paymentStatuses(ss), qidx2 = _quizAccessIndex(ss);
-    var locks = _lockIndex(ss), st = _lessonLockState(locks, lesson);
+    var ent2 = _entitlementIndex(), statuses2 = _paymentStatuses(ss), qidx2 = _quizAccessIndex();
+    var locks = _lockIndex(), st = _lessonLockState(locks, lesson);
     var results = order.map(function (k) {
       return { phone: wanted[k].phone, mode: wanted[k].mode,
                can_watch: !st.video_locked || _entitlementCovers(ent2, statuses2, k, lesson, ss, today),
@@ -637,27 +590,14 @@ function handleAdminFollowupSaveGroup(payload) {
   }
 
   return _withLock(function () {
-    var ss = _ss();
     var spellings = _groupSpellings();
     if (!spellings.hasOwnProperty(gkey)) throw new Error("No such group.");
-    var sheet = _followupSheet(ss, "GroupSettings", GROUPSETTINGS_HEADERS);
-    _ensureColumns(sheet, GROUPSETTINGS_HEADERS);
-    var c = _needCols(sheet, "GroupSettings", GROUPSETTINGS_HEADERS);
+    var table = db_("GroupSettings").prepare();
     var rec = { group_key: gkey, group: spellings[gkey], weekday: weekday === null ? "" : weekday, time: time,
                 current_lesson: current, review_lessons: JSON.stringify(review), hw_lessons: hwLessons === null ? "" : JSON.stringify(hwLessons), quiz_lessons: quizLessons === null ? "" : JSON.stringify(quizLessons), note: note, parents_contacted: contacted,
                 watch_deadline_override: watchOverride, hw_deadline_override: hwOverride, updated_at: _fmt(new Date(), TZ, true) };
-    var row = 0;
-    if (sheet.getLastRow() >= 2) {
-      var keys = sheet.getRange(2, c.group_key, sheet.getLastRow() - 1, 1).getValues();
-      for (var i = 0; i < keys.length; i++) if (_groupKey(keys[i][0]) === gkey) { row = i + 2; break; }
-    }
-    if (row) {
-      GROUPSETTINGS_HEADERS.forEach(function (h) {
-        sheet.getRange(row, c[h]).setNumberFormat(PLAIN_TEXT_HEADERS[h] ? "@" : "General").setValue(rec[h]);
-      });
-    } else {
-      _appendByHeader(sheet, rec);
-    }
+    var saved = table.rows({ columns: ["group_key"] }).filter(function (r) { return _groupKey(r.group_key) === gkey; })[0];
+    if (saved) table.update(saved._row, rec); else table.add(rec);
     var out = { ok: true, settings: { weekday: weekday, time: time, current_lesson: current, review_lessons: review, hw_lessons: hwLessons, quiz_lessons: quizLessons, note: note,
                 parents_contacted: contacted, watch_deadline_override: watchOverride, hw_deadline_override: hwOverride } };
     if (warnings.length) out.warnings = warnings;
@@ -668,7 +608,7 @@ function handleAdminFollowupSaveGroup(payload) {
 // ---- admin_followup_save_templates -------------------------------------------------------------
 function handleAdminFollowupSaveTemplates(payload) {
   _requireAdminAny(payload);
-  // Phase 4: a teacher's templates are stored under their own key suffix (":<id>"); the owner's stay as they were.
+  // A teacher's templates are stored under their own key suffix (":<id>"); the owner's stay as they were.
   var sfx = (typeof p4_tplSuffix_ === "function") ? p4_tplSuffix_(payload) : "";
   if (sfx === null) throw new Error("Not authorized.");
   var t = payload.templates;
@@ -683,37 +623,29 @@ function handleAdminFollowupSaveTemplates(payload) {
   });
 
   return _withLock(function () {
-    var ss = _ss();
-    var sheet = _followupSheet(ss, "FollowupTemplates", FOLLOWUP_TEMPLATE_HEADERS);
-    _ensureColumns(sheet, FOLLOWUP_TEMPLATE_HEADERS);
-    var c = _needCols(sheet, "FollowupTemplates", FOLLOWUP_TEMPLATE_HEADERS);
+    var table = db_("FollowupTemplates").prepare();
     var now = _fmt(new Date(), TZ, true);
-    var rowOf = {};
-    if (sheet.getLastRow() >= 2) {
-      sheet.getRange(2, c.key, sheet.getLastRow() - 1, 1).getValues().forEach(function (r, i) {
-        var k = String(r[0]).trim();
-        if (k && !rowOf.hasOwnProperty(k)) rowOf[k] = i + 2;
-      });
-    }
-    var toDelete = [];
+    var rowOf = {}, changed = [], added = [], gone = [];
+    table.rows({ columns: ["key"] }).forEach(function (r) {
+      var k = String(r.key).trim();
+      if (k && !rowOf.hasOwnProperty(k)) rowOf[k] = r._row;
+    });
     keys.forEach(function (k) {
       var body = t[k];
-      var sk = k + sfx;   // Phase 4: "" for the owner (unchanged), ":<id>" for a teacher
-      if (body === null || String(body).trim() === "") { if (rowOf.hasOwnProperty(sk)) toDelete.push(rowOf[sk]); return; }
-      if (rowOf.hasOwnProperty(sk)) {
-        sheet.getRange(rowOf[sk], c.body).setNumberFormat("@").setValue(body);
-        sheet.getRange(rowOf[sk], c.updated_at).setNumberFormat("@").setValue(now);
-      } else {
-        _appendByHeader(sheet, { key: sk, body: body, updated_at: now });
-      }
+      var sk = k + sfx;   // "" for the owner (unchanged), ":<id>" for a teacher
+      if (body === null || String(body).trim() === "") { if (rowOf.hasOwnProperty(sk)) gone.push(rowOf[sk]); return; }
+      if (rowOf.hasOwnProperty(sk)) changed.push({ _row: rowOf[sk], body: body, updated_at: now });
+      else added.push({ key: sk, body: body, updated_at: now });
     });
-    toDelete.sort(function (a, b) { return b - a; }).forEach(function (r) { sheet.deleteRows(r, 1); });
+    table.updateAll(changed);
+    table.addAll(added);
+    table.remove(gone);   // last: removing rows moves the ones below them
 
     var saved = {};
     if (typeof p4_tplView_ === "function") {
-      saved = p4_tplView_(_sheetValuesAsObjects(sheet), sfx);
+      saved = p4_tplView_(table.objects(), sfx);
     } else {
-      _sheetValuesAsObjects(sheet).forEach(function (r) {
+      table.objects().forEach(function (r) {
         var k = String(r.key || "").trim(), b = String(r.body == null ? "" : r.body);
         if (k && b.trim() !== "" && !saved.hasOwnProperty(k)) saved[k] = b;
       });
