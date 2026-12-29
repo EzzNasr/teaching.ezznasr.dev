@@ -52,7 +52,7 @@ function _rowLessonPath_(payload) {
  * quizzes on the server; left out, the site's own lesson list is used (skipped when GitHub is down).
  */
 function _examOf_(extra) {
-  var sh = _ss().getSheetByName("QuizContent"), cols = _readColumns(sh, ["lesson"], [], "QuizContent"), by = {}, rowOf = {}, seen = {}, titles = null;
+  var table = db_("QuizContent"), by = {}, at = {}, seen = {}, titles = null;
   var add = function (l) {
     if (l.indexOf("/") === -1 || seen.hasOwnProperty(l)) return false;
     seen[l] = true;
@@ -60,15 +60,15 @@ function _examOf_(extra) {
     (by[key] = by[key] || []).push(l);
     return true;
   };
-  for (var i = 0; i < cols.n; i++) { var p = _resultKey_(cols.col.lesson[i]); if (add(p)) rowOf[p] = i; }
+  if (table.count()) table.need(["lesson"]).rows({ columns: ["lesson"] }).forEach(function (r, i) { var p = _resultKey_(r.lesson); if (add(p)) at[p] = i; });
   if (!extra) { try { extra = _allLessonsFromGithub().lessons.map(function (l) { return l.lesson; }); } catch (e) { extra = []; } }
   extra.forEach(function (l) { add(_resultKey_(l)); });
   var norm = function (t) { return String(t == null ? "" : t).replace(/\s+/g, " ").trim().toLowerCase(); };
   var titleOf = function (path) {
     if (!titles) {   // the big column, read once and only when two exams really share a name
       titles = {};
-      var json = _readColumns(sh, ["content_json"], [], "QuizContent").col.content_json || [];
-      Object.keys(by).forEach(function (k) { if (by[k].length > 1) by[k].forEach(function (p) { try { titles[p] = String(JSON.parse(String(json[rowOf[p]] || "")).title || "").trim(); } catch (e) { titles[p] = ""; } }); });
+      var quizzes = table.count() ? table.need(["content_json"]).rows({ columns: ["content_json"] }) : [];
+      Object.keys(by).forEach(function (k) { if (by[k].length > 1) by[k].forEach(function (p) { try { titles[p] = String(JSON.parse(String(quizzes[at[p]].content_json || "")).title || "").trim(); } catch (e) { titles[p] = ""; } }); });
     }
     return titles[path];
   };
@@ -92,17 +92,18 @@ function _examOf_(extra) {
 }
 /** {phoneKey: Students.year} */
 function _studentYears_() {
-  var c = _readColumns(_students(), ["phone"], ["year"], "Students"), out = {};
-  for (var i = 0; i < c.n; i++) { var k = _phoneKey(c.col.phone[i]); if (k && !out[k]) out[k] = String(c.col.year[i] == null ? "" : c.col.year[i]).trim(); }
+  var table = db_("Students"), out = {};
+  if (table.count()) table.need(["phone"]).rows({ columns: ["phone", "year"] }).forEach(function (r) {
+    var k = _phoneKey(r.phone);
+    if (k && !out[k]) out[k] = String(r.year == null ? "" : r.year).trim();
+  });
   return out;
 }
 
 
 /**
- * Phase2_Keys.gs  (S1)  — paste into Apps Script as its own file, next to Code.gs.
- *
  * admin_migrate_lesson_keys
- *   Rewrites old/typo'd lesson keys (see LESSON_ALIASES in Code.gs) to the current ones in the
+ *   Rewrites old/typo'd lesson keys (see LESSON_ALIASES above) to the current ones in the
  *   access tabs. DRY RUN BY DEFAULT: nothing changes unless the request has  apply: true.
  *   Safe to run twice (second run finds nothing). QuizResults / Submissions are never touched:
  *   they keep their history under the old bare slug and are matched through the alias map.
@@ -134,28 +135,20 @@ function handleAdminMigrateLessonKeys(payload) {
   _requireAdminAny(payload);
   var apply = payload.apply === true;
   return _withLock(function () {
-    var ss = _ss();
-    var changes = [], conflicts = [], plans = {};   // plans[tab] = [{col, row, to}]
+    var changes = [], conflicts = [], plans = {};   // plans[tab] = [{_row, <column>: new key}]
 
     MIGRATE_TARGETS.forEach(function (t) {
-      var sheet = ss.getSheetByName(t.tab);
-      if (!sheet || sheet.getLastRow() < 2) return;
-      var idx = _headerIndex(sheet);
-      if (!idx[t.column]) return;
-      var n = sheet.getLastRow() - 1;
-      var col = sheet.getRange(2, idx[t.column], n, 1).getValues().map(function (r) { return r[0]; });
-      var keyCol = t.alsoKey && idx[t.alsoKey]
-        ? sheet.getRange(2, idx[t.alsoKey], n, 1).getValues().map(function (r) { return String(r[0]).trim().toLowerCase(); })
-        : null;
+      var table = db_(t.tab);
+      if (!table.count() || !table.has(t.column)) return;
+      var rows = table.rows({ columns: t.alsoKey ? [t.column, t.alsoKey] : [t.column] });
+      var also = function (r) { return t.alsoKey ? String(r[t.alsoKey]).trim().toLowerCase() : ""; };
 
       // rows already holding a current key (for the duplicate check)
       var have = {};
-      if (t.unique) col.forEach(function (v, i) {
-        have[String(v).trim().toLowerCase() + "|" + (keyCol ? keyCol[i] : "")] = true;
-      });
+      if (t.unique) rows.forEach(function (r) { have[String(r[t.column]).trim().toLowerCase() + "|" + also(r)] = true; });
 
-      col.forEach(function (raw, i) {
-        var from = String(raw == null ? "" : raw), to;
+      rows.forEach(function (r) {
+        var raw = r[t.column], from = String(raw == null ? "" : raw), to;
         if (t.json) {
           var arr; try { arr = JSON.parse(from || "[]"); } catch (e) { return; }
           if (!Array.isArray(arr)) return;
@@ -171,31 +164,23 @@ function handleAdminMigrateLessonKeys(payload) {
           var low = from.trim().toLowerCase();
           to = _canonKey(low);
           if (to === low) return;
-          if (t.unique && have[to + "|" + (keyCol ? keyCol[i] : "")]) {
-            conflicts.push({ tab: t.tab, column: t.column, row: i + 2, from: from, to: to,
+          if (t.unique && have[to + "|" + also(r)]) {
+            conflicts.push({ tab: t.tab, column: t.column, row: r._row, from: from, to: to,
                              why: "a row for the current key already exists" });
             return;
           }
         }
-        changes.push({ tab: t.tab, column: t.column, row: i + 2, from: from, to: to });
-        (plans[t.tab] = plans[t.tab] || []).push({ col: idx[t.column], row: i + 2, to: to });
+        changes.push({ tab: t.tab, column: t.column, row: r._row, from: from, to: to });
+        var change = { _row: r._row };
+        change[t.column] = to;
+        (plans[t.tab] = plans[t.tab] || []).push(change);
       });
     });
 
     var backups = [], tabsChanged = Object.keys(plans);
-    if (apply && tabsChanged.length) {
-      var stamp = _todayCairo().replace(/-/g, "") + "_" + (Date.now() % 100000);
-      tabsChanged.forEach(function (tab) {
-        var src = ss.getSheetByName(tab);
-        var bak = ss.insertSheet("bak_" + tab + "_" + stamp);
-        var vals = src.getDataRange().getValues();
-        bak.getRange(1, 1, vals.length, vals[0].length).setValues(vals);
-        backups.push(bak.getName());
-      });
-      tabsChanged.forEach(function (tab) {
-        var sheet = ss.getSheetByName(tab);
-        plans[tab].forEach(function (p) { sheet.getRange(p.row, p.col).setValue(p.to); });
-      });
+    if (apply) {
+      tabsChanged.forEach(function (tab) { backups.push(db_(tab).backup()); });      // every copy before the first change
+      tabsChanged.forEach(function (tab) { db_(tab).updateAll(plans[tab]); });
     }
     return { ok: true, dry_run: !apply, changes: changes, conflicts: conflicts,
              tabs_changed: apply ? tabsChanged : [], backups: backups };
@@ -204,10 +189,9 @@ function handleAdminMigrateLessonKeys(payload) {
 
 
 // =====================================================================================
-// Integration glue (S5, Oct 21): the contract surface from docs/contract.md section 2 and 4.
-// S1 built the resolver inside Code.gs (_canonKey / LESSON_ALIASES). The contract wants it here
-// too, with no load-order dependence, so this is a literal MIRROR of that map. tests R-001b and
-// test_keys.js fail if the three copies (this, Code.gs, assets/lesson-aliases.json) differ.
+// The names from docs/contract.md sections 2 and 4. P2_LESSON_ALIASES is a literal copy of LESSON_ALIASES, so it does not
+// depend on which file loads first. test_R001b_alias_sync.js and test_keys.js fail if the copies (this one, the one above,
+// assets/lesson-aliases.json) differ.
 // =====================================================================================
 var P2_LESSON_ALIASES = {
   "programming/baccalaureate/grade-2-secondary/lesson-1-development-of-information-technology-and-social-transformation": "programming/baccalaureate/grade-2-secondary/chapter-1-lesson-1-development-of-information-technology-and-social-transformation",
