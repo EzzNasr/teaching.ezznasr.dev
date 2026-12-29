@@ -145,10 +145,10 @@
   function closeOpenPickers(except) {
     Array.prototype.forEach.call(document.querySelectorAll("details.ac-pick[open]"), function (d) { if (d !== except) d.open = false; });
   }
-  Access.pickersWatched = false;
+  var pickersWatched = false;
   function watchPickers() {
-    if (Access.pickersWatched) return;
-    Access.pickersWatched = true;
+    if (pickersWatched) return;
+    pickersWatched = true;
     document.addEventListener("click", function (e) {
       var inside = e.target && e.target.closest ? e.target.closest("details.ac-pick") : null;
       closeOpenPickers(inside);

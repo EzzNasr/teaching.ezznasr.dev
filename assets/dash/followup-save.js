@@ -44,15 +44,15 @@
   }
 
   // ---- toast / dialog / sheet ------------------------------------------------------------------
-  Followup.toastTimer = null;
+  var toastTimer = null;
   function toast(text, opt) {
     opt = opt || {};
     var host = clear($("fu-toast-host"));
     var n = el("div", { class: "fu-toast" + (opt.err ? " err" : ""), role: opt.err ? "alert" : "status" }, [el("span", {}, [text])]);
     if (opt.undo) n.appendChild(el("button", { type: "button", onclick: function () { clear(host); opt.undo(); } }, ["تراجع"]));
     host.appendChild(n);
-    clearTimeout(Followup.toastTimer);
-    Followup.toastTimer = setTimeout(function () { clear(host); }, opt.undo ? 8000 : (opt.err ? 7000 : 3500));
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { clear(host); }, opt.undo ? 8000 : (opt.err ? 7000 : 3500));
   }
   function confirmDialog(text, okLabel, opts) {
     opts = opts || {};

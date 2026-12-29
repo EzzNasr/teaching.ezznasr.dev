@@ -11,17 +11,17 @@
   // assets/lesson-aliases.json maps renamed keys ("lesson-1-...", "chaper-1-lesson-3-...") to the current
   // "chapter-N-lesson-M-..." key. The server already does this; doing it here too means a grant, quiz or
   // video stored under the old spelling can never show up as a second row for the same lesson.
-  Access.ALIASES = null;
+  var ALIASES = null;
   function loadAliases() {
-    if (Access.ALIASES) return Promise.resolve(Access.ALIASES);
+    if (ALIASES) return Promise.resolve(ALIASES);
     return fetch("/assets/lesson-aliases.json", { cache: "no-cache" })
       .then(function (r) { return r.ok ? r.json() : {}; })
       .catch(function () { return {}; })
-      .then(function (j) { Access.ALIASES = j && typeof j === "object" ? j : {}; delete Access.ALIASES._comment; return Access.ALIASES; });
+      .then(function (j) { ALIASES = j && typeof j === "object" ? j : {}; delete ALIASES._comment; return ALIASES; });
   }
   function canonKey(k) {
     var s = String(k == null ? "" : k), l = s.toLowerCase();
-    return Access.ALIASES && Object.prototype.hasOwnProperty.call(Access.ALIASES, l) ? Access.ALIASES[l] : s;
+    return ALIASES && Object.prototype.hasOwnProperty.call(ALIASES, l) ? ALIASES[l] : s;
   }
   function canonOverview(d) {
     (d.access || []).forEach(function (a) { if (a.scope) a.scope = canonKey(a.scope); });
