@@ -228,4 +228,12 @@ def cannot_tell():
                       d.app.teacher_badge_var.get())
 
 
-run([as_owner, as_teacher, teacher_fills_a_lesson, another_subject, two_subjects, cannot_tell])
+def nameless_refusal():
+    """a token check that fails without saying why still opens the app"""
+    with start({"ok": False, "error": ""}) as d:
+        check("the pages are there, not only the checking panel", hasattr(d.app, "quiz_tab"))
+        check("and it says the token could not be checked",
+              "Could not check" in getattr(d.app, "teacher_problem", ""), getattr(d.app, "teacher_problem", None))
+
+
+run([nameless_refusal, as_owner, as_teacher, teacher_fills_a_lesson, another_subject, two_subjects, cannot_tell])
