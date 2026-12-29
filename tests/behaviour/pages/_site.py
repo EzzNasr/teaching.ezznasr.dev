@@ -23,7 +23,8 @@ from contextlib import contextmanager
 from playwright.sync_api import sync_playwright, expect
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SIZES = {"desktop": {"width": 1280, "height": 800}, "phone": {"width": 390, "height": 844}}
+SIZES = {"desktop": {"width": 1280, "height": 800}, "phone": {"width": 390, "height": 844},
+         "small phone": {"width": 320, "height": 568}}
 BACKEND = "https://script.google.com/"
 CORS = {"Access-Control-Allow-Origin": "*"}
 TIMEOUT = 7000
@@ -76,7 +77,7 @@ class T:
             items["teaching_session"] = json.dumps(self.login(who))
         ctx = self.browser.new_context(
             viewport=SIZES[size], service_workers="block", locale="en-GB", timezone_id="Africa/Cairo",
-            has_touch=size == "phone",
+            has_touch=size != "desktop",
             storage_state={"cookies": [], "origins": [{"origin": self.base, "localStorage": [
                 {"name": k, "value": v} for k, v in items.items()]}]})
         ctx.set_default_timeout(TIMEOUT)

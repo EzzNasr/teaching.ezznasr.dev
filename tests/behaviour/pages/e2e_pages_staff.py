@@ -33,9 +33,7 @@ def every(size):
                 page.get_by_role("heading", name=heading).first.wait_for()
                 page.wait_for_load_state("networkidle")
                 page.wait_for_timeout(200)
-                # The grading page's width on a phone depends on the longest lesson name; it is left unchecked.
-                if not (size == "phone" and address == "grading.html"):
-                    t.no_sideways_scroll(page)
+                t.no_sideways_scroll(page)
     test.__name__ = size
     return test
 
