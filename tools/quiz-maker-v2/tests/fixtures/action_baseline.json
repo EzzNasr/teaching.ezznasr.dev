@@ -12,9 +12,6 @@
     "tools/quiz-maker-v2/tests/test_p3_roles.js"
   ],
   "authz_only": [
-    "p3_admin_diagnose_submissions",
-    "p3_admin_flag_status",
-    "p3_admin_restore_submissions"
   ],
   "not_in_p4_actions": [
     "admin_fu2_group_duplicates",
