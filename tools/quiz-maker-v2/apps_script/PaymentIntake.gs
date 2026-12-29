@@ -46,9 +46,7 @@ var PI_MAX_TEXT = 1000;
 //    Returns {ok, wallet: "vf"|"orange"|"instapay"|"", direction: "in"|"out", amount, from_phone, txn_id, balance} or {ok:false, why}.
 // ---------------------------------------------------------------------------------------------------------
 function pi_parseSms_(text) {
-  var t = String(text == null ? "" : text)
-    .replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })   // Arabic-Indic digits
-    .replace(/[۰-۹]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); })
+  var t = pi_latinDigits_(text)
     .replace(/(\d),(?=\d{3}\b)/g, "$1")                                                       // 1,250.00 -> 1250.00
     .replace(/\s+/g, " ").trim();
   var wallet = /تحويل لحظي|19888/.test(t) ? "instapay" : /vodafone|فودافون|vf\.eg/i.test(t) ? "vf"
@@ -92,8 +90,15 @@ function pi_sourceFor_(key) {
 }
 
 // What a student typed as the transaction ID: letters/digits only, upper case, at most 40 chars.
+// Latin digits for Arabic-Indic and Persian ones, as an Arabic keyboard types them.
+function pi_latinDigits_(v) {
+  return String(v == null ? "" : v)
+    .replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+    .replace(/[۰-۹]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); });
+}
+
 function pi_cleanTxnRef_(v) {
-  return String(v == null ? "" : v).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 40);
+  return pi_latinDigits_(v).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 40);
 }
 
 // IDs are compared by key: the sheet may have turned "026573323383" into the number 26573323383 (leading 0 lost).
@@ -148,9 +153,7 @@ function pi_studentClaims_(row) {
   var typed = pi_cleanTxnRef_(row.pay_txn_id);
   if (typed.length >= 6) txns[typed] = true;
   [row.pay_txn_id, row.reference].forEach(function (field) {
-    var s = String(field == null ? "" : field)
-      .replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
-      .replace(/[۰-۹]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); });
+    var s = pi_latinDigits_(field);
     var whole = pi_asPhone_(s.replace(/[^0-9]/g, ""));   // "010 1234 5678", "+20 10-1234-5678"
     if (whole) phones[whole] = true;
     (s.toUpperCase().match(/[A-Z0-9+]{6,}/g) || []).forEach(function (tok) {
@@ -218,7 +221,10 @@ function pi_warnings_(t, r) {
 // Every logged SMS, oldest first: {table, rows}. Read it inside the lock when a row is going to change.
 function pi_ledger_() {
   var table = db_("PayTxns").prepare(), rows = table.rows();
-  rows.forEach(function (r) { r.txn_id = String(r.txn_id); r.status = String(r.status).trim().toLowerCase(); });
+  rows.forEach(function (r) {
+    r.txn_id = String(r.txn_id); r.status = String(r.status).trim().toLowerCase();
+    if (r.logged_at instanceof Date) r.logged_at = _fmt(r.logged_at, TZ, true);   // older rows were saved as a date
+  });
   return { table: table, rows: rows };
 }
 

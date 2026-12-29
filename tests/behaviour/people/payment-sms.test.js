@@ -62,6 +62,13 @@ describe('writing the SMS down', () => {
 });
 
 describe('approving by itself', () => {
+  it('a transaction ID typed with Arabic digits is the same ID', () => {
+    ['٠٢٥٥١٢٣٤٥٦٧٨', '۰۲۵۵۱۲۳۴۵۶۷۸'].forEach(typed => {
+      const be = shop('on'), sara = be.student('Sara'); first(be); arrives(be, 250, '01012345678', '025512345678');
+      const r = be.send('request_subscription', { grade: S1, item_type: 'chapter', chapter: 1, reference: '01012345678', txn_id: typed }, sara);
+      has(r, { ok: true, auto_approved: true }, typed); eq(paymentRow(be, r.payment_id).pay_txn_id, '025512345678', typed);
+    });
+  });
   it('money for one request opens exactly that request, whichever came first', () => {
     [true, false].forEach(requestFirst => {
       const be = shop('on'), sara = be.student('Sara'), omar = be.student('Omar'); first(be); let id, r;
@@ -164,6 +171,14 @@ describe('with a person deciding', () => {
 });
 
 describe('the evening summary and closing old SMS', () => {
+  it('an SMS nobody claimed is reported after a day, also one the sheet saved as a date', () => {
+    [false, true].forEach(asDate => {
+      const be = shop('shadow'); first(be); arrives(be, 250, '01012345678', '025512345678');
+      if (asDate) be.edit('PayTxns', { txn_id: '025512345678' }, { logged_at: new Date('2026-12-01T10:00:00Z') });
+      const n = be.telegram().length; be.wait({ hours: 23 }); be.runJob('pi_dailySummary'); eq(be.telegram().length, n, 'nothing is old yet');
+      be.wait({ hours: 2 }); be.runJob('pi_dailySummary'); eq(be.telegram().length, n + 1, 'saved as a date: ' + asDate); ok(/SMS with no request \(1\)/.test(lastMessage(be).text) && /2026-12-01 12:00/.test(lastMessage(be).text), lastMessage(be).text);
+    });
+  });
   it('tells which requests have waited a day without money', () => {
     const be = shop('shadow'), sara = be.student('Sara'); chapter(be, sara, 1); be.wait({ hours: 23 }); let n = be.telegram().length; be.runJob('pi_dailySummary'); eq(be.telegram().length, n, 'nothing is old yet');
     be.wait({ hours: 2 }); be.runJob('pi_dailySummary'); eq(be.telegram().length, n + 1); ok(/Sara/.test(lastMessage(be).text) && /24 h/.test(lastMessage(be).text), lastMessage(be).text); has(paymentRow(be, be.rows('Payments')[0].payment_id), { status: 'pending' });
