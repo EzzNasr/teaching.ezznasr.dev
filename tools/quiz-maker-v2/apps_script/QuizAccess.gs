@@ -6,27 +6,20 @@
 // LOCKED globally is opened only for a phone holding a live row here. Expiry works
 // exactly like video access (blank = never expires; past the date = expired = locked
 // again automatically, no manual re-lock needed).
-var QUIZ_ACCESS_HEADERS = ["phone", "lesson", "expires_at", "granted_at", "source"];
+var QUIZ_ACCESS_HEADERS = ["phone", "lesson", "expires_at", "granted_at", "source"];   // still used by Followup.gs
 
-function _grantQuizRaw(ss, phone, lesson, explicitYmd, days, source) {
-  var sheet = _sheetByName(ss, "QuizAccess", QUIZ_ACCESS_HEADERS);
-  _ensureColumns(sheet, QUIZ_ACCESS_HEADERS);
-  var c = _needCols(sheet, "QuizAccess", QUIZ_ACCESS_HEADERS);
-  var tz = sheet.getParent().getSpreadsheetTimeZone() || TZ;
-  var today = _todayCairo();
-  var now = _fmt(new Date(), TZ, true);
+// The table ready for new access, with its rows read once: a whole group is then opened without reading it again per student.
+function _quizAccessToWrite_() {
+  var table = db_("QuizAccess").prepare();
+  return { table: table, rows: table.rows(), zone: table.timeZone() };
+}
 
-  var found = null;
-  if (sheet.getLastRow() >= 2) {
-    var values = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
-    for (var i = 0; i < values.length; i++) {
-      if (_phonesMatch(values[i][c.phone - 1], phone) && _canonKey(String(values[i][c.lesson - 1]).trim().toLowerCase()) === lesson) {
-        found = { row: i + 2, ymd: _ymdOf(values[i][c.expires_at - 1], tz) };
-        break;
-      }
-    }
-  }
-  var existing = found ? found.ymd : null;
+// Opens a quiz for one phone, or extends the access it has. Access that ends later, or never ends, is not shortened.
+// explicitYmd: the last day; else days from today (or from the present end); neither: no end. Call it inside a lock.
+function _grantQuizIn_(qa, phone, lesson, explicitYmd, days, source) {
+  var today = _todayCairo(), now = _fmt(new Date(), TZ, true);
+  var found = qa.rows.filter(function (r) { return _isQuizAccessRow_(r, phone, lesson); })[0];
+  var existing = found ? _ymdOf(found.expires_at, qa.zone) : null;
   var target;
   if (explicitYmd) target = explicitYmd;
   else if (days) target = _addDays(existing && existing > today ? existing : today, days);
@@ -34,32 +27,36 @@ function _grantQuizRaw(ss, phone, lesson, explicitYmd, days, source) {
   if (found && existing === "") target = "";
   else if (found && existing && target !== "" && existing > target) target = existing;
 
+  var saved = { expires_at: target, granted_at: now, source: source };
   if (found) {
-    sheet.getRange(found.row, c.expires_at).setNumberFormat("@").setValue(target);
-    sheet.getRange(found.row, c.granted_at).setNumberFormat("@").setValue(now);
-    sheet.getRange(found.row, c.source).setNumberFormat("@").setValue(source);
+    qa.table.update(found._row, saved);
+    Object.assign(found, saved);
   } else {
-    _appendByHeader(sheet, { phone: phone, lesson: lesson, expires_at: target, granted_at: now, source: source });
+    saved.phone = phone; saved.lesson = lesson;
+    saved._row = qa.table.add(saved);
+    qa.rows.push(saved);
   }
   return { lesson: lesson, expires_at: target, extended: !!found };
+}
+function _isQuizAccessRow_(r, phone, lesson) {
+  return _phonesMatch(r.phone, phone) && _canonKey(String(r.lesson).trim().toLowerCase()) === lesson;
+}
+
+// The same for one phone. Groups.gs and BulkAccess.gs call it with the spreadsheet as first argument, which is not used.
+function _grantQuizRaw(ss, phone, lesson, explicitYmd, days, source) {
+  return _grantQuizIn_(_quizAccessToWrite_(), phone, lesson, explicitYmd, days, source);
 }
 
 // Does this phone currently hold a live QuizAccess row for this exact lesson?
 function _hasActiveQuizAccess(lesson, phone) {
-  var sheet = _ss().getSheetByName("QuizAccess");
-  if (!sheet || sheet.getLastRow() < 2) return false;
-  var c = _needCols(sheet, "QuizAccess", ["phone", "lesson", "expires_at"]);
-  var tz = sheet.getParent().getSpreadsheetTimeZone() || TZ;
-  var today = _todayCairo();
-  var values = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
-  for (var i = 0; i < values.length; i++) {
-    if (!_phonesMatch(values[i][c.phone - 1], phone)) continue;
-    if (_canonKey(String(values[i][c.lesson - 1]).trim().toLowerCase()) !== lesson) continue;
-    var ymd = _ymdOf(values[i][c.expires_at - 1], tz);
-    if (ymd === null) continue;               // unreadable date -> doesn't count as access
-    if (ymd === "" || ymd >= today) return true;
-  }
-  return false;
+  var table = db_("QuizAccess");
+  if (!table.count()) return false;
+  var rows = table.need(["phone", "lesson", "expires_at"]).rows(), zone = table.timeZone(), today = _todayCairo();
+  return rows.some(function (r) {
+    if (!_isQuizAccessRow_(r, phone, lesson)) return false;
+    var ymd = _ymdOf(r.expires_at, zone);     // null = an unreadable date: does not count as access
+    return ymd !== null && (ymd === "" || ymd >= today);
+  });
 }
 
 // What quiz.js / handleUploadQuizResult actually enforce: locked globally AND (no
@@ -77,7 +74,7 @@ function handleAdminGrantQuizAccess(payload) {
   var lesson = _lessonPath(payload.lesson);
   var explicit = payload.expires_at ? _cleanYmd(payload.expires_at) : "";
   var days = explicit || payload.never === true ? 0 : _accessDays(payload);
-  var g = _withLock(function () { return _grantQuizRaw(_ss(), phone, lesson, explicit, days, "manual"); });
+  var g = _withLock(function () { return _grantQuizIn_(_quizAccessToWrite_(), phone, lesson, explicit, days, "manual"); });
   var stu = _findStudentRow(_students(), phone);
   return { ok: true, phone: phone, lesson: g.lesson, expires_at: g.expires_at, extended: g.extended,
            known_student: !!stu, name: stu ? String(stu.display_name == null ? "" : stu.display_name) : "" };
@@ -89,16 +86,11 @@ function handleAdminRevokeQuizAccess(payload) {
   var phone = _canonicalPhone(payload.phone);
   var lesson = _lessonPath(payload.lesson);
   return _withLock(function () {
-    var sheet = _ss().getSheetByName("QuizAccess");
-    if (!sheet || sheet.getLastRow() < 2) throw new Error("No matching quiz access to revoke.");
-    var c = _needCols(sheet, "QuizAccess", ["phone", "lesson"]);
-    var values = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
-    var rows = [];
-    for (var i = 0; i < values.length; i++) {
-      if (_phonesMatch(values[i][c.phone - 1], phone) && _canonKey(String(values[i][c.lesson - 1]).trim().toLowerCase()) === lesson) rows.push(i + 2);
-    }
+    var table = db_("QuizAccess");
+    if (!table.count()) throw new Error("No matching quiz access to revoke.");
+    var rows = table.need(["phone", "lesson"]).rows().filter(function (r) { return _isQuizAccessRow_(r, phone, lesson); });
     if (!rows.length) throw new Error("No matching quiz access to revoke.");
-    rows.sort(function (a, b) { return b - a; }).forEach(function (r) { sheet.deleteRows(r, 1); });
+    table.remove(rows.map(function (r) { return r._row; }));
     return { ok: true, phone: phone, lesson: lesson, removed: rows.length };
   });
 }
@@ -113,15 +105,12 @@ function handleAdminGroupGrantQuizAccess(payload) {
 
   return _withLock(function () {
     var ss = _ss();
-    var gsheet = ss.getSheetByName("Groups");
     var spelling = _groupSpellings()[key];
     var members = _groupMembers(key);
     if (!members.length) throw new Error("That group has no members yet.");
-    var who = _nameLookup(ss);
-    var expiresAt = "";
+    var who = _nameLookup(), qa = _quizAccessToWrite_();
     var granted = members.map(function (m) {
-      var g = _grantQuizRaw(ss, m.phone, lesson, explicit, days, "group:" + (spelling || payload.group));
-      expiresAt = g.expires_at;
+      _grantQuizIn_(qa, m.phone, lesson, explicit, days, "group:" + (spelling || payload.group));
       return { phone: m.phone, name: who(m.phone).name };
     });
     var groupEndsQ = _rememberGroupGrant(ss, key, spelling || payload.group, "quiz", lesson, explicit, days);
@@ -139,24 +128,18 @@ function handleAdminGroupRevokeQuizAccess(payload) {
 
   return _withLock(function () {
     var ss = _ss();
-    var gsheet = ss.getSheetByName("Groups");
     var spelling = _groupSpellings()[key];
     var members = _groupMembers(key);
     if (!members.length) throw new Error("That group has no members yet.");
-    var qaSheet = ss.getSheetByName("QuizAccess");
-    var removed = 0;
+    var table = db_("QuizAccess"), left = table.count() ? table.need(["phone", "lesson"]).rows() : [], gone = [], removed = 0;
     members.forEach(function (m) {
-      if (!qaSheet || qaSheet.getLastRow() < 2) return;
-      var c = _needCols(qaSheet, "QuizAccess", ["phone", "lesson"]);
-      var values = qaSheet.getRange(2, 1, qaSheet.getLastRow() - 1, qaSheet.getLastColumn()).getValues();
-      var rows = [];
-      for (var i = 0; i < values.length; i++) {
-        if (_phonesMatch(values[i][c.phone - 1], m.phone) && _canonKey(String(values[i][c.lesson - 1]).trim().toLowerCase()) === lesson) rows.push(i + 2);
-      }
-      if (!rows.length) return;
-      rows.sort(function (a, b) { return b - a; }).forEach(function (r) { qaSheet.deleteRows(r, 1); });
+      var his = left.filter(function (r) { return _isQuizAccessRow_(r, m.phone, lesson); });
+      if (!his.length) return;
       removed++;
+      gone = gone.concat(his.map(function (r) { return r._row; }));
+      left = left.filter(function (r) { return his.indexOf(r) === -1; });
     });
+    table.remove(gone);
     var forgotQ = _forgetGroupGrants(ss, key, "quiz", lesson);
     return { ok: true, group: spelling || payload.group, lesson: lesson, removed_students: removed, group_rule_removed: forgotQ > 0 };
   });

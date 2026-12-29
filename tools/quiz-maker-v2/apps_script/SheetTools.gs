@@ -211,17 +211,6 @@ function _colLetter(n) {
 }
 
 // Keys already stored in the sheet's dedupe_key column, as a lookup set.
-function _existingKeys(sheet) {
-  var col = _headerIndex(sheet)["dedupe_key"];
-  var last = sheet.getLastRow();
-  var set = {};
-  if (!col || last < 2) return set;
-  sheet.getRange(2, col, last - 1, 1).getValues().forEach(function (r) {
-    if (r[0]) set[String(r[0])] = true;
-  });
-  return set;
-}
-
 // Candidate keys for "have we already stored this?". The FIRST one is what
 // gets stored. With a client_id it's exact. Without one (a page still
 // running the old cached JS) a quiz falls back to student+lesson+start time
@@ -243,10 +232,6 @@ function _submissionKeys(p) {
   if (isNaN(t)) return [base];
   var bucket = Math.floor(t / 120000);
   return [base + "|" + bucket, base + "|" + (bucket - 1)];
-}
-
-function _anySeen(seen, keys) {
-  return keys.some(function (k) { return seen[k]; });
 }
 
 // One cell coming OUT to the dashboards. Date cells (Sheets auto-converted

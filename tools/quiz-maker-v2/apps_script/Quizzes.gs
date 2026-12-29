@@ -2,23 +2,18 @@
 
 // -- Quiz gate: lock/unlock a lesson's quiz, separate from its video ---------------
 // A lesson with no row here is OPEN (unchanged behaviour). Once explicitly gated,
-// a new row starts LOCKED. See the "Quiz gate" note at the top of this file.
+// a new row starts LOCKED.
 
-var QUIZ_HEADERS = ["lesson", "locked", "updated_at"];
 var QUIZ_CACHE_SECONDS = 30;
 function _quizCacheKey(lesson) { return "qlk:" + _md5(lesson); }
 
-function _findQuizRow(sheet, lesson) {
-  var last = sheet.getLastRow();
-  if (last < 2) return null;
-  var c = _needCols(sheet, "Quizzes", ["lesson", "locked"]);
-  var values = sheet.getRange(2, 1, last - 1, sheet.getLastColumn()).getValues();
-  for (var i = 0; i < values.length; i++) {
-    if (_canonKey(String(values[i][c.lesson - 1]).trim().toLowerCase()) === lesson) {
-      return { row: i + 2, cols: c, locked: _isLockedCell(values[i][c.locked - 1]) };
-    }
-  }
-  return null;
+function _findQuizRow(table, lesson) {
+  if (!table.count()) return null;
+  return table.need(["lesson", "locked"]).rows().filter(function (r) {
+    return _canonKey(String(r.lesson).trim().toLowerCase()) === lesson;
+  }).map(function (r) {
+    return { row: r._row, locked: _isLockedCell(r.locked), dated: r.hasOwnProperty("updated_at") };
+  })[0] || null;
 }
 
 // True/false, straight from the sheet — used by admin_set_quiz_lock and the dashboard,
@@ -26,10 +21,10 @@ function _findQuizRow(sheet, lesson) {
 // renamed/deleted column) FAILS CLOSED, same as the video lock and entitlements: the
 // quiz is treated as locked until the sheet is fixed, rather than quietly opening it.
 function _quizLockedNow(lesson) {
-  var sheet = _ss().getSheetByName("Quizzes");
-  if (!sheet) return false;
+  var table = db_("Quizzes");
+  if (!table.exists()) return false;
   try {
-    var found = _findQuizRow(sheet, lesson);
+    var found = _findQuizRow(table, lesson);
     return !!(found && found.locked);
   } catch (e) {
     return true;
@@ -69,18 +64,9 @@ function handleAdminSetQuizLock(payload) {
   var wantLocked = _isLockedCell(payload.locked);
 
   var result = _withLock(function () {
-    var ss = _ss();
-    var sheet = ss.getSheetByName("Quizzes");
-    var found = sheet ? _findQuizRow(sheet, lesson) : null;
-    var now = _fmt(new Date(), TZ, true);
-    if (found) {
-      sheet.getRange(found.row, found.cols.locked).setValue(wantLocked);
-      if (found.cols.updated_at) sheet.getRange(found.row, found.cols.updated_at).setNumberFormat("@").setValue(now);
-      return { ok: true, lesson: lesson, locked: wantLocked };
-    }
-    sheet = _sheetByName(ss, "Quizzes", QUIZ_HEADERS);
-    _ensureColumns(sheet, QUIZ_HEADERS);
-    _appendByHeader(sheet, { lesson: lesson, locked: wantLocked, updated_at: now });
+    var table = db_("Quizzes"), found = _findQuizRow(table, lesson), now = _fmt(new Date(), TZ, true);
+    if (found) table.update(found.row, found.dated ? { locked: wantLocked, updated_at: now } : { locked: wantLocked });
+    else table.add({ lesson: lesson, locked: wantLocked, updated_at: now });
     return { ok: true, lesson: lesson, locked: wantLocked };
   });
   CacheService.getScriptCache().remove(_quizCacheKey(lesson));
@@ -95,21 +81,16 @@ function handleAdminSetQuizLock(payload) {
 // lives here instead, and get_quiz only puts it in a response when this viewer
 // is actually allowed to see it. A locked (or not-yet-synced) quiz never has its
 // questions leave the server.
-var QUIZ_CONTENT_HEADERS = ["lesson", "content_json", "updated_at"];
 var QUIZ_CONTENT_CACHE_SECONDS = 30;
 function _quizContentCacheKey(lesson) { return "qct:" + _md5(lesson); }
 
-function _findQuizContentRow(sheet, lesson) {
-  var last = sheet.getLastRow();
-  if (last < 2) return null;
-  var c = _needCols(sheet, "QuizContent", ["lesson", "content_json"]);
-  var values = sheet.getRange(2, 1, last - 1, sheet.getLastColumn()).getValues();
-  for (var i = 0; i < values.length; i++) {
-    if (_canonKey(String(values[i][c.lesson - 1]).trim().toLowerCase()) === lesson) {
-      return { row: i + 2, cols: c, content_json: String(values[i][c.content_json - 1] || "") };
-    }
-  }
-  return null;
+// The row number of a lesson's quiz, or 0. Looks at the lesson names only: the questions of all quizzes are a lot of text.
+function _findQuizContentRow(table, lesson) {
+  if (!table.count()) return 0;
+  var hit = table.need(["lesson", "content_json"]).rows({ columns: ["lesson"] }).filter(function (r) {
+    return _canonKey(String(r.lesson).trim().toLowerCase()) === lesson;
+  })[0];
+  return hit ? hit._row : 0;
 }
 
 function _lookupQuizContent(lesson) {
@@ -117,9 +98,8 @@ function _lookupQuizContent(lesson) {
   var ck = _quizContentCacheKey(lesson);
   var hit = cache.get(ck);
   if (hit !== null) return hit === "" ? null : hit;
-  var sheet = _ss().getSheetByName("QuizContent");
-  var found = sheet ? _findQuizContentRow(sheet, lesson) : null;
-  var json = found ? found.content_json : null;
+  var table = db_("QuizContent"), row = _findQuizContentRow(table, lesson);
+  var json = row ? String(table.row(row).content_json || "") : null;
   // Cache stores "" for "nothing synced yet" so that case doesn't re-read every time either.
   cache.put(ck, json || "", QUIZ_CONTENT_CACHE_SECONDS);
   return json;
@@ -200,18 +180,9 @@ function handleAdminSetQuizContent(payload) {
   var json = _safeQuizContentJson(String(payload.content_json)); // throws on malformed input, before anything is written
 
   var result = _withLock(function () {
-    var ss = _ss();
-    var sheet = ss.getSheetByName("QuizContent");
-    var found = sheet ? _findQuizContentRow(sheet, lesson) : null;
-    var now = _fmt(new Date(), TZ, true);
-    if (found) {
-      sheet.getRange(found.row, found.cols.content_json).setValue(json);
-      if (found.cols.updated_at) sheet.getRange(found.row, found.cols.updated_at).setNumberFormat("@").setValue(now);
-      return { ok: true, lesson: lesson };
-    }
-    sheet = _sheetByName(ss, "QuizContent", QUIZ_CONTENT_HEADERS);
-    _ensureColumns(sheet, QUIZ_CONTENT_HEADERS);
-    _appendByHeader(sheet, { lesson: lesson, content_json: json, updated_at: now });
+    var table = db_("QuizContent"), row = _findQuizContentRow(table, lesson), now = _fmt(new Date(), TZ, true);
+    if (row) table.update(row, table.has("updated_at") ? { content_json: json, updated_at: now } : { content_json: json });
+    else table.add({ lesson: lesson, content_json: json, updated_at: now });
     return { ok: true, lesson: lesson };
   });
   CacheService.getScriptCache().remove(_quizContentCacheKey(lesson));

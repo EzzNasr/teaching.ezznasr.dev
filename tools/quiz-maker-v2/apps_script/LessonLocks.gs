@@ -8,30 +8,25 @@
 // was locked on its own). This exists so a lesson can be locked before any video
 // has been added to it: handleAdminSetVideo's "new videos start locked" rule and
 // this combine to mean a freshly-added video to a locked lesson is born locked.
-var LESSON_HEADERS = ["lesson", "locked", "updated_at"];
 var LESSON_CACHE_SECONDS = 30;
 function _lessonCacheKey(lesson) { return "llk:" + _md5(lesson); }
 
-function _findLessonRow(sheet, lesson) {
-  var last = sheet.getLastRow();
-  if (last < 2) return null;
-  var c = _needCols(sheet, "Lessons", ["lesson", "locked"]);
-  var values = sheet.getRange(2, 1, last - 1, sheet.getLastColumn()).getValues();
-  for (var i = 0; i < values.length; i++) {
-    if (_canonKey(String(values[i][c.lesson - 1]).trim().toLowerCase()) === lesson) {
-      return { row: i + 2, cols: c, locked: _isLockedCell(values[i][c.locked - 1]) };
-    }
-  }
-  return null;
+function _findLessonRow(table, lesson) {
+  if (!table.count()) return null;
+  return table.need(["lesson", "locked"]).rows().filter(function (r) {
+    return _canonKey(String(r.lesson).trim().toLowerCase()) === lesson;
+  }).map(function (r) {
+    return { row: r._row, locked: _isLockedCell(r.locked), dated: r.hasOwnProperty("updated_at") };
+  })[0] || null;
 }
 
 // Fails closed, same as the video lock and quiz gate: a damaged Lessons tab is
 // treated as locked until fixed, rather than quietly opening every lesson.
 function _lessonLockedNow(lesson) {
-  var sheet = _ss().getSheetByName("Lessons");
-  if (!sheet) return _teacherLessonDefaultLocked_(lesson);
+  var table = db_("Lessons");
+  if (!table.exists()) return _teacherLessonDefaultLocked_(lesson);
   try {
-    var found = _findLessonRow(sheet, lesson);
+    var found = _findLessonRow(table, lesson);
     return found ? !!found.locked : _teacherLessonDefaultLocked_(lesson);
   } catch (e) {
     return true;
@@ -84,18 +79,9 @@ function handleAdminSetLessonLock(payload) {
   var wantLocked = _isLockedCell(payload.locked);
 
   var result = _withLock(function () {
-    var ss = _ss();
-    var sheet = ss.getSheetByName("Lessons");
-    var found = sheet ? _findLessonRow(sheet, lesson) : null;
-    var now = _fmt(new Date(), TZ, true);
-    if (found) {
-      sheet.getRange(found.row, found.cols.locked).setValue(wantLocked);
-      if (found.cols.updated_at) sheet.getRange(found.row, found.cols.updated_at).setNumberFormat("@").setValue(now);
-      return { ok: true, lesson: lesson, locked: wantLocked };
-    }
-    sheet = _sheetByName(ss, "Lessons", LESSON_HEADERS);
-    _ensureColumns(sheet, LESSON_HEADERS);
-    _appendByHeader(sheet, { lesson: lesson, locked: wantLocked, updated_at: now });
+    var table = db_("Lessons"), found = _findLessonRow(table, lesson), now = _fmt(new Date(), TZ, true);
+    if (found) table.update(found.row, found.dated ? { locked: wantLocked, updated_at: now } : { locked: wantLocked });
+    else table.add({ lesson: lesson, locked: wantLocked, updated_at: now });
     return { ok: true, lesson: lesson, locked: wantLocked };
   });
   CacheService.getScriptCache().remove(_lessonCacheKey(lesson));

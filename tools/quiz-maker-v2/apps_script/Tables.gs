@@ -95,19 +95,21 @@ function db_book_(book) {
 /** One tab as a table. `book` is an open spreadsheet. */
 function dbSheetTable_(name, def, book) {
   var sheet;                                    // undefined = not looked up yet, null = there is no such tab
+  var header;                                   // columns(), remembered until prepare() may have added one
   function tab() {
     if (sheet === undefined) sheet = name === "Students" ? _students() : book.getSheetByName(name);
     return sheet;
   }
   function count() { var s = tab(); return s ? Math.max(0, s.getLastRow() - 1) : 0; }
   function columns() {                          // name -> column number; the first one wins when a name is there twice
+    if (header) return header;
     var s = tab(), idx = {};
     if (!s || !s.getLastColumn()) return idx;
     s.getRange(1, 1, 1, s.getLastColumn()).getValues()[0].forEach(function (h, i) {
       h = String(h).trim();
       if (h !== "" && !idx.hasOwnProperty(h)) idx[h] = i + 1;
     });
-    return idx;
+    return (header = idx);
   }
   function isText(col) { return def.text === "all" || !!PLAIN_TEXT_HEADERS[col] || (def.text || []).indexOf(col) !== -1; }
 
@@ -127,6 +129,7 @@ function dbSheetTable_(name, def, book) {
 
     /** Creates the tab and any missing column. `extra`: names from the table's `later` list that this caller needs. */
     prepare: function (extra) {
+      header = null;
       if (name !== "Students") {
         try { sheet = _sheetByName(book, name, def.columns); }
         catch (e) { sheet = book.getSheetByName(name); if (!sheet) throw e; }      // another request created it at the same moment
