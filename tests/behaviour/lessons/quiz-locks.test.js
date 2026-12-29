@@ -152,8 +152,9 @@ describe('loading a locked quiz that is open for some students only', () => {
   }));
 
   it('a wrong sign-in, or her number with another student\'s sign-in, does not', () => each((be, sara, mona) => {
-    ['made-up', sara.creds.session_token.slice(0, -1), sara.creds.session_token + 'x', mona.creds.session_token, be.owner.creds.session_token, true].forEach(token => isClosed(quietly(be, () => get(be, as(sara.phone, token)), String(token))));
+    ['made-up', sara.creds.session_token.slice(0, -1), sara.creds.session_token + 'x', mona.creds.session_token, be.owner.creds.session_token].forEach(token => isClosed(quietly(be, () => get(be, as(sara.phone, token)), String(token))));
     isClosed(get(be, as('', sara.creds.session_token))); isClosed(get(be, as(undefined, sara.creds.session_token)));
+    [true, [], {}].forEach(token => refused(get(be, as(sara.phone, token))));   // a session is always text
   }));
 
   it('another student\'s own sign-in does not, not even with a word about her', () => each((be, sara, mona) => {
