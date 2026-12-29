@@ -72,15 +72,15 @@ def results(t):
         t.see(page, re.compile("Web Applications", re.I))
         t.not_see(page, "No assignment.html files found")
 
-    with t.step("a programming teacher's results page lists the students who bought his lessons, and nobody else's"):
+    with t.step("a programming teacher's results page lists the students who bought or solved his lessons, with their work"):
         page = t.open("/dashboard/master.html", who="code")
         t.see(page, "Signed in as Karim Teacher")
-        t.wait_until(page, lambda: stat(page, "Students") == "3", "three students")
+        t.wait_until(page, lambda: stat(page, "Students") == "4", "four students")
+        assert (stat(page, "Quiz attempts"), stat(page, "Submissions")) == ("2", "1")
         button(page, re.compile("^Students$")).click()
-        for name in ["Omar Adel", "Nour Samir", "Hana Tarek"]:
+        for name in ["Omar Adel", "Nour Samir", "Hana Tarek", "Sara Mahmoud"]:
             t.see(page, name)
         t.not_see(page, "Ali Fathy")
-        t.not_see(page, "Sara Mahmoud")
 
     with t.step("a math teacher's results page has no programming student work"):
         page = t.open("/dashboard/master.html", who="math")
