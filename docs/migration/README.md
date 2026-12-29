@@ -43,9 +43,9 @@ What each table holds: [tables.md](tables.md).
   writer at a time **(C)**. It also undoes half-finished work after an error, which Sheets cannot. Keep it until everything runs.
 - When that works, replace the slow spots with SQL (`questions.js`): today a check of access reads whole tabs.
 
-Before you start, everything must go through `db_()`. On this branch only `Audit.gs` and `WatchProgress.gs` do **(C)**; the rest
-still opens the sheets itself. Finish that on Apps Script first: it can be tested and deployed there, in small steps.
-QR attendance has its own small set of functions (`att_rows_`, `att_append_`, `att_update_`) that need the same treatment.
+Everything already goes through `db_()` **(C)**: a test fails if a file outside the layer opens a sheet. The exceptions are the Students
+tab (`Students.gs`) and the repair tools, which are not needed on a database. QR attendance has its own small set of
+functions (`att_rows_`, `att_append_`, `att_update_`) that need the same treatment.
 
 ### Code that moves, code that depends on Google **(C)**
 
@@ -70,7 +70,7 @@ Each stage ends with something that works, and nothing before stage 6 touches th
 
 | Stage | Do | Done when | Going back |
 |---|---|---|---|
-| 0 | Finish `db_()` on Apps Script | all tests pass, live for two quiet weeks | redeploy the previous version |
+| 0 | Put the `db_()` version of the backend live | all tests pass, live for two quiet weeks | redeploy the previous version |
 | 1 | Server skeleton: one route, `ping`, `db.js`, a nightly dump that you have restored once | the restored copy opens | delete it |
 | 2 | QR attendance on the new server (own tabs, own page address in `contract/att_config.js`) | one real lecture went well | point `att_config.js` back; bring that lecture over by hand |
 | 3 | The other tables, in the order below, each with its behaviour tests | all behaviour tests pass on the new server | nothing to undo |

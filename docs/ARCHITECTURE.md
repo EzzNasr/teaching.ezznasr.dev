@@ -1,17 +1,18 @@
 # Architecture
 
-*Written 2026-11-04. Short on purpose: the rules here apply to every feature. Details live in each feature's own docs.*
+*Written 2026-11-04, updated 2026-12-30. Short on purpose: the rules here apply to every feature. Details live in each feature's own
+docs. To change something yourself, start with [CHANGING-BY-HAND.md](CHANGING-BY-HAND.md).*
 
 ## 1. Three systems, three deploys
 
 | System | What | Where it runs | How a change goes live |
 |---|---|---|---|
 | **Site** | Static HTML / CSS / JS: lessons, quizzes, dashboards, the attendance pages | GitHub Pages, from this repo's `main` (`tools/` is not published, see `_config.yml`) | `git push`, then the Pages build (a few minutes) |
-| **Backend** | Google Apps Script web app: `Code.gs` (accounts, quizzes, homework, follow-up, payments) + `AttendanceAll.gs` (attendance) in **one** project, with Google Sheets as the database and Drive for files | script.google.com, one deployment, one `/exec` URL | Paste the changed files into the editor, then **Deploy > Manage deployments > Edit > New version** (never "New deployment": it changes the URL baked into the site) |
+| **Backend** | Google Apps Script web app: about 50 `.gs` files, one per topic, in **one** project, with Google Sheets as the database and Drive for files | script.google.com, one deployment, one `/exec` URL | `npm run deploy:backend -- --yes` or the Quiz Maker's *Deploy backend* button ([runbook](runbooks/backend-deploy.md)). Never "New deployment": it changes the URL baked into the pages |
 | **App** | Quiz Maker, a local desktop app that generates lesson pages | the owner's computer only (`tools/quiz-maker-v2/`) | Run it, then push what it generated |
 
-None of them updates the others. `tools/quiz-maker-v2/apps_script/*.gs` in the repo is the **source of truth for review**, and
-must be pasted to go live; each deploy is recorded with the commit it came from (for attendance: `docs/attendance/decisions.md`).
+None of them updates the others. `tools/quiz-maker-v2/apps_script/*.gs` in the repo is the **source of truth**; each deploy is
+recorded with the commit it came from ([backend-deploys.md](runbooks/backend-deploys.md)).
 
 **Deploy order: backend first, then the site.** A new page calling an old backend gets `UNKNOWN_ACTION`; an old page calling a
 new backend keeps working, because changes are additive (section 3).
@@ -20,12 +21,16 @@ new backend keeps working, because changes are additive (section 3).
 
 ```
 phone / browser ──POST {action, ...}──▶ /exec (doPost in Code.gs)
-                                          ├─ att_* ─▶ att_route_ ─▶ att_dispatch_ (AttendanceAll.gs)
-                                          └─ other ─▶ Code.gs router
-                                                       │
-                       Google Sheets (one tab per record type) ◀┘   Drive (files)   Telegram (notifications)
+                     ├─ att_* ───────────▶ AttendanceAll.gs (its own spreadsheet and its own small data layer)
+                     ├─ a Telegram bot ──▶ TelegramNotify.gs
+                     └─ everything else ─▶ p4_gate (Permissions.gs): may this person do this?
+                                            └▶ Routes.gs: which function answers
+                                                └▶ the topic's file, for example Payments.gs
+                                                    └▶ db_("Payments") (Tables.gs) ─▶ Google Sheets
 ```
 
+- **Only `Tables.gs` (with `SheetTools.gs`, `Students.gs` and the repair tools) touches Google Sheets.** A test fails when
+  another file does. Moving to a real database means writing that one layer again: [migration/](migration/README.md).
 - The site calls one function per backend: `contract/att_api.js` `call(action, payload)` for attendance (3 tries on network errors).
 - The backend answers JSON `{ok: true, ...}` or `{ok: false, code, error}`. **Codes are the contract** (`BUSY`, `TICKET_EXPIRED`,
   `UNAUTHORIZED`...); pages map codes to wording, never parse error text.
@@ -66,8 +71,8 @@ phone / browser ──POST {action, ...}──▶ /exec (doPost in Code.gs)
 **Code**
 14. **Generated files are generated.** `FollowupLogic.gs` comes from `assets/followup-events.js` (`scripts/build_server_logic.py`),
     `docs/REGRESSION.md` from the registry; the gate checks they are current. Edit the source, never the output.
-15. **One backend file per product area**, plain ES5-style Apps Script, no build step for the backend. The site has no framework:
-    each page is HTML + one script, shared code in `assets/` or `contract/`.
+15. **One file per topic**, plain ES5-style JavaScript, no build step. The site has no framework: a page is HTML and its own scripts,
+    the big dashboard pages have one file per topic in `assets/dash/`, shared code is in `assets/` or `contract/`.
 16. **Every string from the server is rendered with `textContent`**, never `innerHTML` (tested).
 
 ## 4. Tests
@@ -76,6 +81,8 @@ phone / browser ──POST {action, ...}──▶ /exec (doPost in Code.gs)
   every push; do not merge red.
 - Backend logic runs in Node against the **real** `.gs` files (`tests/attendance/gas_emulator.js`); pages run in a fake DOM or
   jsdom; end-to-end tests drive real Chromium (Playwright) against the emulated backend.
+- **Behaviour tests** (`tests/behaviour/`) send requests as a page does and check the answer and what was saved, never how the code
+  does it. They must keep passing when code is reorganised, and they decide when a new server is ready.
 - Every test is registered in `tools/quiz-maker-v2/tests/registry.json` (the gate fails on an unregistered test file).
 - Things only the real Apps Script shows (locks under load, Google's limits) are tested from the editor: `att_selfTest`,
   `att_scriptedRun`, the load tests ([attendance/load-testing.md](attendance/load-testing.md)).
@@ -91,7 +98,23 @@ phone / browser ──POST {action, ...}──▶ /exec (doPost in Code.gs)
 6. **Docs**: update the feature's page (and runbook if deploying changes), screenshots if the UI changed.
 7. **Ship**: gate green → backend (new version, record it) → `att_selfTest` / `att_scriptedRun` → push the site → check live.
 
-## 6. Known structural limits
+## 6. The backend, file by file
+
+The first lines of each file say what it is for.
+
+| Topic | Files |
+|---|---|
+| The door | `Code` (doPost), `Routes`, `Permissions`, `Flags`, `Audit`, `Core` |
+| Saved data | `Tables` (the data layer), `SheetTools`, `Maintenance` and `Recovery` (tools run by hand) |
+| People | `Accounts`, `Students`, `Roles`, `Teachers`, `TeacherScope`, `TeacherStats`, `SupportReset` |
+| Money and access | `Access`, `AccessOverview`, `BulkAccess`, `Subscriptions`, `Packages`, `Payments`, `PaymentIntake`, `Revenue` |
+| Lessons | `LessonKeys`, `LessonLocks`, `Videos`, `WatchProgress`, `Attachments`, `Quizzes`, `QuizAccess` |
+| Marks | `Uploads`, `WrittenAnswers`, `Grading`, `CentreExams`, `Results` |
+| Groups and follow-up | `Groups`, `Followup`, `StudentSummary`, `Requirements`, `FollowupRouter`, `FollowupLogic` (generated), `FollowupNotify`, `FollowupTeacher` |
+| Messages | `FollowupWhatsApp`, `InboxWake`, `TelegramNotify`, `TeacherTelegram` |
+| QR attendance | `AttendanceAll` |
+
+## 7. Known structural limits
 
 - Attendance and quizzes share one Apps Script project: one lock and about 30 concurrent requests for both. Splitting attendance
   out is planned (attendance F1).

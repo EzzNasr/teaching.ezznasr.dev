@@ -1,6 +1,6 @@
 # Testing: how a patch gets shipped
 
-*Updated 2026-11-03.* One command: `bash scripts/test_all.sh` (or **Run tests** in the Quiz Maker app, next to Browse).
+*Updated 2026-12-30.* One command: `bash scripts/test_all.sh` (or **Run tests** in the Quiz Maker app, next to Browse).
 It must say **ALL GREEN**.
 
 | Command | When |
@@ -9,7 +9,7 @@ It must say **ALL GREEN**.
 | `scripts/test_all.sh --e2e` | before a release: also the Playwright browser tests (`pip install -r requirements-dev.txt` + `python -m playwright install chromium`, about 6 min) |
 | `scripts/test_all.sh --strict` | release gate: also fails on pending / TODO entries and on test files missing from the registry |
 | `scripts/test_all.sh --require-all` | nothing may be skipped: a browser test without Playwright, a DOM test without jsdom (`npm ci`) or a test that skipped itself FAILS |
-| `scripts/test_all.sh --live` | right after **Deploy > New version**: read-only smoke test of the real Apps Script endpoint |
+| `scripts/test_all.sh --live` | right after a backend deploy (the deploy script runs it too): read-only smoke test of the real Apps Script endpoint |
 | `scripts/test_all.sh --install-hook` | makes `git push` run the gate first (skip once: `git push --no-verify`) |
 | `scripts/test_all.sh --only R-E1` | one id or prefix while working |
 
@@ -17,9 +17,8 @@ It must say **ALL GREEN**.
 `.github/workflows/test.yml`, one **required** job on every push and pull request:
 
 1. installs the pinned test dependencies (`npm ci` from `package-lock.json`, `pip install -r requirements-dev.txt`) and Chromium;
-2. `python scripts/sync_phase2.py --check` (Phase 2 sections of `Code.gs`);
-3. `python scripts/build_server_logic.py --check` (generated `FollowupLogic.gs` matches `assets/followup-events.js`);
-4. `bash scripts/test_all.sh --strict --e2e --require-all`: every registry entry, Node, Python, jsdom **and** browser.
+2. `python scripts/build_server_logic.py --check` (generated `FollowupLogic.gs` matches `assets/followup-events.js`);
+3. `bash scripts/test_all.sh --strict --e2e --require-all`: every registry entry, Node, Python, jsdom **and** browser.
 
 So a green check on GitHub means every feature's tests really ran. A test added to `tests/registry.json` runs there
 automatically; nothing else needs changing. (Until 2026-11-03 the browser tests ran in a separate job marked
@@ -46,10 +45,11 @@ This happened once (the P4 assembly `0757045` was built from a copy older than N
   `for c in $(git rev-list -20 HEAD); do git show $c ...; done` (the exact loop is in `docs/INTEGRATION-LOG.md`,
   integration 7). Anything listed is either a deliberate later edit or a revert to fix.
 
-## Backend layout: the files you deploy
-Paste these into the Apps Script project, then **Deploy > Manage deployments > New version** (never "New deployment"):
-`Code.gs`, `AttendanceAll.gs`, `FollowupLogic.gs` (generated: do not edit by hand), `FollowupNotify.gs`,
-`FollowupRouter.gs`, `Requirements.gs`. The Phase 2 backend lives inside `Code.gs` (sections under
-`// ===== MERGED FROM Phase2_X.gs =====`); Phase 4 is wired into it by `scripts/p4_wire.py` from
-`apps_script/chunks/`. If a standalone `Phase2_*.gs` file still exists, `python scripts/sync_phase2.py --check` fails when
-it differs from its section in `Code.gs` (`python scripts/sync_phase2.py` copies it in).
+## Behaviour tests
+`node tests/behaviour/run.js` (all of the backend, under a minute) or with an area: `people`, `lessons`, `followup`. The pages are in
+`tests/behaviour/pages/`, the Quiz Maker in `tests/behaviour/quizmaker/`. They say what someone would notice, never how the code
+works, so a failure after a clean-up means the behaviour changed. How to write one: `tests/behaviour/README.md`.
+
+## Backend layout
+`tools/quiz-maker-v2/apps_script/deploy.json` lists every file that goes live, in order. Tests load the backend through that list, so
+they always run the real code. A new `.gs` file must be added there. Deploying: [runbooks/backend-deploy.md](runbooks/backend-deploy.md).
