@@ -32,6 +32,11 @@ describe('a code by WhatsApp', () => {
     has(be.signIn(Object.assign({}, sara, { password: 'brand-new' })).login, { ok: true });
   });
 
+  it('ends the pause after too many wrong passwords, so the student can sign in anywhere at once', () => {
+    const be = open(), sara = be.student('Sara'), bad = Object.assign({}, sara, { password: 'forgotten' }), renewed = Object.assign({}, sara, { password: 'brand-new' }); for (let i = 0; i < 10; i++) refused(be.signIn(bad).login, /Incorrect password/); refused(be.signIn(sara).login, /Too many wrong passwords/);
+    const c = sent(be, sara); refused(be.signIn(sara).login, /Too many wrong passwords/); has(finishIt(be, c.request, c.code), { ok: true }); has(be.signIn(renewed).login, { ok: true });
+  });
+
   it('is saved without the secret, and the code is wiped when it is over', () => {
     const be = open(), sara = be.student('Sara', { phone: '01000000002' }), c = sent(be, sara), row = () => be.rows('ResetRequests')[0];
     eq(be.columns('ResetRequests'), ['id', 'code', 'phone', 'name', 'status', 'created_at', 'created_ms', 'decided_ms', 'by', 'note', 'kind', 'to', 'tries']);
