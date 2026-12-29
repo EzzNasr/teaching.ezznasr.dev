@@ -3,7 +3,8 @@
 // partial = to review; a pending written answer is NOT a mistake (the 2026-12-07 "Missed: 3 of 2" header).
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..', '..', '..');
-const read = p => fs.readFileSync(path.join(ROOT, p), 'utf8');
+const { pageSource } = require('./page_source');
+const read = p => (/\.html$/.test(p) ? pageSource(p) : fs.readFileSync(path.join(ROOT, p), 'utf8'));
 const pickFrom = (src, n) => { const i = src.indexOf('function ' + n + '('); if (i < 0) throw new Error('missing ' + n); let d = 0, j = src.indexOf('{', i);
   for (; j < src.length; j++) { if (src[j] === '{') d++; else if (src[j] === '}' && --d === 0) break; } return src.slice(i, j + 1); };
 
@@ -25,6 +26,7 @@ function page(file, ar) {
     'var AR_ = function(){ return window.PageLang.get() === "ar"; }; function x(a, e){ return AR_() ? a : e; }',
     pickFrom(src, 'normQ'), pickFrom(src, 'appendItems'), pickFrom(src, 'buildDetail'),
     'var R = window.DashReview.create({ el: el, isTruthyFlag: isTruthyFlag, t: {} });',
+    'var Student = { R: R };',   // the student page's files share the review through this object
   ].join('\n'), ctx);
   return ctx;
 }

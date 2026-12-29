@@ -1,6 +1,6 @@
 // Follow-up v2 / S1: page-side checks that need no browser.
 //   node tests/test_followup_v2_ui.js          (run from tools/quiz-maker-v2)
-// - the 12-hour formatter in followup-app.js (contract 3.12), lifted out of the page source and run as-is
+// - the 12-hour formatter in the follow-up page (contract 3.12), lifted out of the page source and run as-is
 // - user-facing text never says "Cairo", no new <input type="time">, script order in followup.html
 // - the mock fixture carries the 3.4 additions on every group and the requirement defaults of 3.5
 // - the S1 stub of FollowupEvents answers in the contract shape (3.2)
@@ -12,14 +12,14 @@ let pass = 0, fail = 0;
 const t = (n, c, x) => { (c ? pass++ : fail++); console.log((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : '  -> ' + (typeof x === 'string' ? x : JSON.stringify(x)))); };
 const eq = (n, a, b) => t(n, JSON.stringify(a) === JSON.stringify(b), 'got ' + JSON.stringify(a) + ' expected ' + JSON.stringify(b));
 
-const APP = fs.readFileSync(path.join(root, 'assets', 'followup-app.js'), 'utf8').replace(/\r\n/g, '\n'); // a Windows checkout has CRLF; the regexes below expect LF
+const APP = require('./page_source').pageScripts('dashboard/followup.html');
 const HTML = fs.readFileSync(path.join(root, 'dashboard', 'followup.html'), 'utf8');
 const FIX = JSON.parse(fs.readFileSync(path.join(root, 'dashboard', '_fixtures', 'followup-overview.json'), 'utf8'));
 
 /* ---------------------------------------------------------------- fmtTime12 (3.12) */
 {
   const m = /function fmtTime12\(t, lang\) \{[\s\S]*?\n  \}\n/.exec(APP);
-  t('fmtTime12 is defined in followup-app.js', !!m);
+  t('fmtTime12 is defined in the follow-up page', !!m);
   const f = vm.runInNewContext('(' + (m ? m[0].replace(/^function fmtTime12/, 'function') : 'function(){return "";}') + ')');
   eq('16:00 en -> 4:00 PM', f('16:00', 'en'), '4:00 PM');
   eq('16:00 ar -> 4:00 م', f('16:00', 'ar'), '4:00 م');
@@ -46,7 +46,7 @@ const FIX = JSON.parse(fs.readFileSync(path.join(root, 'dashboard', '_fixtures',
   const code = APP.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:"'\\])\/\/.*$/gm, '$1');
   const strs = code.match(/"(?:[^"\\\n]|\\.)*"/g) || [];
   const cairo = strs.filter(s => /cairo|القاهرة/i.test(s) && s !== '"Africa/Cairo"');
-  t('no user-facing string in followup-app.js says Cairo / القاهرة (only the "Africa/Cairo" zone id)', !cairo.length, cairo);
+  t('no user-facing string in the follow-up page says Cairo / القاهرة (only the "Africa/Cairo" zone id)', !cairo.length, cairo);
   t('TZ_LABEL = "Alex" is defined once', (APP.match(/var TZ_LABEL = "Alex"/g) || []).length === 1);
   t('"Alex" is not typed anywhere else in strings', strs.filter(s => s === '"Alex"').length === 1, strs.filter(s => /Alex/.test(s)));
   t('no <input type="time"> left in the page code', !/type:\s*"time"/.test(code));
@@ -56,8 +56,8 @@ const FIX = JSON.parse(fs.readFileSync(path.join(root, 'dashboard', '_fixtures',
 /* ----------------------------------------------------------------------- followup.html */
 {
   const idx = s => HTML.indexOf(s);
-  t('followup-events.js and followup-walk.js load before followup-app.js',
-    idx('/assets/followup-events.js') > 0 && idx('/assets/followup-walk.js') > idx('/assets/followup-events.js') && idx('/assets/followup-app.js') > idx('/assets/followup-walk.js'));
+  t('followup-events.js and followup-walk.js load before the page\'s own files',
+    idx('/assets/followup-events.js') > 0 && idx('/assets/followup-walk.js') > idx('/assets/followup-events.js') && idx('/assets/dash/followup-core.js') > idx('/assets/followup-walk.js'));
   t('followup-events.js loads after followup-logic.js (it needs FollowupLogic)', idx('/assets/followup-events.js') > idx('/assets/followup-logic.js'));
   t('both S3 scripts are loaded defensively (onerror)', /followup-events\.js" onerror=/.test(HTML) && /followup-walk\.js" onerror=/.test(HTML));
   t('followup-walk.css is linked', idx('/assets/followup-walk.css') > 0);

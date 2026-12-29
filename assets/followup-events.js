@@ -36,7 +36,7 @@
  *   D5  events[] is sorted by the written priority order (the golden example listing is not).
  *   D6  a count-0 event that has not reached its fire time stays "upcoming" but never sets next_event_at_iso.
  *   D7  student logging marks use the page's mapping: homework -> {homework, lesson}, quiz -> {quiz, lesson},
- *       watch -> {custom, "watch:<lesson>"} (followup-app.js logKind). If the page changes that, change KIND_* here.
+ *       watch -> {custom, "watch:<lesson>"} (logKind in the follow-up page). If the page changes that, change KIND_* here.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./followup-logic.js'));

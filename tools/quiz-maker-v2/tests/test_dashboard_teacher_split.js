@@ -6,7 +6,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const root = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(root, 'apps_script', 'Code.gs'), 'utf8');
-const page = fs.readFileSync(path.join(root, '..', '..', 'dashboard', 'master.html'), 'utf8');
+const page = require('./page_source').pageSource('dashboard/master.html');
 const pickFrom = (text, n) => { const i = text.indexOf('function ' + n + '('); if (i < 0) throw new Error('missing ' + n); let d = 0, j = text.indexOf('{', i);
   for (; j < text.length; j++) { if (text[j] === '{') d++; else if (text[j] === '}' && --d === 0) break; } return text.slice(i, j + 1); };
 const pick = n => pickFrom(src, n);
