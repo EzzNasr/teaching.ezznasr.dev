@@ -2437,6 +2437,29 @@
       ]
     },
     {
+      "id": "R-DATA-01",
+      "title": "Only the data layer (Tables.gs) touches Google Sheets; files not converted yet may not add more",
+      "status": "active",
+      "needs": "node",
+      "owner": "behaviour",
+      "cmd": [
+        "node",
+        "tests/test_data_layer.js"
+      ]
+    },
+    {
+      "id": "R-DATA-02",
+      "title": "The data layer itself: what every part of the backend may rely on when it reads and saves",
+      "status": "active",
+      "needs": "node",
+      "owner": "behaviour",
+      "cmd": [
+        "node",
+        "../../tests/behaviour/run.js",
+        "tables.test.js"
+      ]
+    },
+    {
       "id": "R-BEH-01",
       "title": "Behaviour tests: what the platform does for students, teachers and the owner, through the web app only (tests/behaviour/)",
       "status": "active",

@@ -36,19 +36,11 @@ function p2_requireFlag(name) {
   }
 }
 
-var P2_AUDIT_HEADERS = ["at", "who", "action", "target", "before", "after"];
-
 // Appends one audit row. Never throws (a logging problem must not fail the real action).
 function p2_audit(who, action, target, before, after) {
   try {
-    var ss = _dataSs();
-    var sh = ss.getSheetByName("AuditLog");
-    if (!sh) {
-      sh = ss.insertSheet("AuditLog");
-      sh.appendRow(P2_AUDIT_HEADERS);
-    }
     var s = function (v) { return v === undefined || v === null ? "" : (typeof v === "string" ? v : JSON.stringify(v)); };
-    sh.appendRow([_cairoIso(new Date()), s(who), s(action), s(target), s(before), s(after)]);
+    db_("AuditLog").add({ at: _cairoIso(new Date()), who: s(who), action: s(action), target: s(target), before: s(before), after: s(after) });
     return true;
   } catch (err) {
     return false;

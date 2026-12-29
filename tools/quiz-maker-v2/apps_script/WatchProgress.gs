@@ -37,54 +37,48 @@ function handleRecordWatch(payload) {
   cache.put(tk, "1", WATCH_THROTTLE_SECONDS);
 
   return _withLock(function () {
-    var sheet = _followupSheet(ss, "WatchProgress", WATCH_HEADERS);
-    _ensureColumns(sheet, WATCH_HEADERS);
-    var c = _needCols(sheet, "WatchProgress", WATCH_HEADERS);
+    var table = db_("WatchProgress").prepare();
     var now = _fmt(new Date(), TZ, true);
     var rk = "wpr:" + _md5(key + "|" + lesson);
-    var row = 0;
 
-    var hinted = parseInt(cache.get(rk) || "", 10);                               // remembered row: one cheap check, no scan
-    if (hinted >= 2 && hinted <= sheet.getLastRow()) {
-      var chk = sheet.getRange(hinted, 1, 1, sheet.getLastColumn()).getValues()[0];
-      if (_phoneKey(chk[c.phone - 1]) === key && _canonKey(String(chk[c.lesson - 1]).trim().toLowerCase()) === lesson) row = hinted;
+    // The row number remembered from last time is one cheap check; only when it is wrong is the whole tab searched.
+    var saved = table.row(parseInt(cache.get(rk) || "", 10));
+    if (saved && !(_phoneKey(saved.phone) === key && _canonKey(String(saved.lesson).trim().toLowerCase()) === lesson)) saved = null;
+    if (!saved) {
+      var hit = table.rows({ columns: ["phone", "lesson"] }).filter(function (r) {
+        return _phoneKey(r.phone) === key && String(r.lesson).trim().toLowerCase() === lesson;
+      })[0];
+      if (hit) saved = table.row(hit._row);
     }
-    if (!row && sheet.getLastRow() >= 2) {
-      var n = sheet.getLastRow() - 1;
-      var phones = sheet.getRange(2, c.phone, n, 1).getValues(), lessons = sheet.getRange(2, c.lesson, n, 1).getValues();
-      for (var i = 0; i < n; i++) {
-        if (_phoneKey(phones[i][0]) === key && String(lessons[i][0]).trim().toLowerCase() === lesson) { row = i + 2; break; }
-      }
-    }
+
+    var kept = {};
     if (part) {
-      var seen = {}, before = null;
-      if (row) {
-        before = parseFloat(sheet.getRange(row, c.pct).getValues()[0][0]);
-        try { seen = JSON.parse(String(sheet.getRange(row, c.parts).getValues()[0][0] || "{}")) || {}; } catch (e) { seen = {}; }
+      var seen = {};
+      if (saved) {
+        var before = parseFloat(saved.pct);
+        try { seen = JSON.parse(String(saved.parts || "{}")) || {}; } catch (e) { seen = {}; }
         // Watched while the lesson was still one video: that progress belongs to part 1.
-        if (!Object.keys(seen).length && isFinite(before)) seen[ids[0]] = [before, parseFloat(sheet.getRange(row, c.duration_s).getValues()[0][0]) || 0];
+        if (!Object.keys(seen).length && isFinite(before)) seen[ids[0]] = [before, parseFloat(saved.duration_s) || 0];
       }
-      var kept = {};
       ids.forEach(function (id) { if (Array.isArray(seen[id])) kept[id] = [Number(seen[id][0]) || 0, Number(seen[id][1]) || 0]; });
       kept[part] = [Math.max(kept[part] ? kept[part][0] : 0, pct), dur || (kept[part] ? kept[part][1] : 0)];
       var whole = _combineParts(ids, kept);
       pct = whole.pct; dur = whole.dur;
-      if (row) sheet.getRange(row, c.parts).setNumberFormat("@").setValue(JSON.stringify(kept));
+      if (saved) table.update(saved._row, { parts: JSON.stringify(kept) });
     }
-    if (!row) {
-      row = _appendByHeader(sheet, { parts: part ? JSON.stringify(kept) : "", phone: _canonicalPhone(payload.student_id) || _normalizePhone(payload.student_id), lesson: lesson,
-                                     pct: pct, duration_s: dur || "", first_at: now, updated_at: now });
+
+    if (!saved) {
+      var row = table.add({ parts: part ? JSON.stringify(kept) : "", phone: _canonicalPhone(payload.student_id) || _normalizePhone(payload.student_id),
+                            lesson: lesson, pct: pct, duration_s: dur || "", first_at: now, updated_at: now });
       cache.put(rk, String(row), 21600);
       return { ok: true, pct: pct };
     }
-    cache.put(rk, String(row), 21600);
-    var old = parseFloat(sheet.getRange(row, c.pct).getValues()[0][0]);
-    var best = isFinite(old) && old > pct ? old : pct;
-    if (!isFinite(old) || pct > old) {
-      sheet.getRange(row, c.pct).setValue(pct);
-      if (dur) sheet.getRange(row, c.duration_s).setValue(dur);
-      sheet.getRange(row, c.updated_at).setNumberFormat("@").setValue(now);
-    }
-    return { ok: true, pct: best };
+    cache.put(rk, String(saved._row), 21600);
+    var old = parseFloat(saved.pct);
+    if (isFinite(old) && old >= pct) return { ok: true, pct: old };
+    var changes = { pct: pct, updated_at: now };
+    if (dur) changes.duration_s = dur;
+    table.update(saved._row, changes);
+    return { ok: true, pct: pct };
   });
 }

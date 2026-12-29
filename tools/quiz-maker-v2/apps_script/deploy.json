@@ -6,6 +6,7 @@
     { "repo": "Code.gs", "live": "Code" },
     { "repo": "Core.gs", "live": "Core", "core": true },
     { "repo": "TelegramNotify.gs", "live": "TelegramNotify", "core": true },
+    { "repo": "Tables.gs", "live": "Tables", "core": true },
     { "repo": "SheetTools.gs", "live": "SheetTools", "core": true },
     { "repo": "Students.gs", "live": "Students", "core": true },
     { "repo": "Accounts.gs", "live": "Accounts", "core": true },

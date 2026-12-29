@@ -39,6 +39,7 @@
   "tools/quiz-maker-v2/apps_script/Students.gs",
   "tools/quiz-maker-v2/apps_script/Subscriptions.gs",
   "tools/quiz-maker-v2/apps_script/SupportReset.gs",
+  "tools/quiz-maker-v2/apps_script/Tables.gs",
   "tools/quiz-maker-v2/apps_script/TeacherScope.gs",
   "tools/quiz-maker-v2/apps_script/TeacherStats.gs",
   "tools/quiz-maker-v2/apps_script/TeacherTelegram.gs",
@@ -49,7 +50,7 @@
   "tools/quiz-maker-v2/apps_script/WatchProgress.gs",
   "tools/quiz-maker-v2/apps_script/WrittenAnswers.gs"
  ],
- "count": 1400,
+ "count": 1403,
  "items": {
   "ATTACH_LIST_HEADERS": {
    "kind": "var",
@@ -235,6 +236,11 @@
    "kind": "var",
    "file": "tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs",
    "hash": "abc196cafe8a05f6"
+  },
+  "DB_TABLES": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/Tables.gs",
+   "hash": "99e1db3ad8120985"
   },
   "DEFAULT_CURRENT_TERM": {
    "kind": "var",
@@ -685,11 +691,6 @@
    "kind": "var",
    "file": "tools/quiz-maker-v2/apps_script/LessonKeys.gs",
    "hash": "e44b680422d97397"
-  },
-  "P2_AUDIT_HEADERS": {
-   "kind": "var",
-   "file": "tools/quiz-maker-v2/apps_script/Audit.gs",
-   "hash": "e8b6a83831fbb302"
   },
   "P2_C_MAX_IMAGES": {
    "kind": "var",
@@ -3826,6 +3827,21 @@
    "file": "tools/quiz-maker-v2/apps_script/Maintenance.gs",
    "hash": "5bb18161180e035e"
   },
+  "dbSheetTable_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Tables.gs",
+   "hash": "e8c7032b73b7ee4d"
+  },
+  "db_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Tables.gs",
+   "hash": "b3543319dee44f47"
+  },
+  "db_book_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Tables.gs",
+   "hash": "b02a2a4094d9164a"
+  },
   "doGet": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
@@ -4929,7 +4945,7 @@
   "handleRecordWatch": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/WatchProgress.gs",
-   "hash": "c8a4185cbdb9973a"
+   "hash": "fec433d20a23e2fa"
   },
   "handleRegisterStudent": {
    "kind": "function",
@@ -5109,7 +5125,7 @@
   "p2_audit": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Audit.gs",
-   "hash": "9755194fc8ccb12e"
+   "hash": "edb41250d50046bd"
   },
   "p2_flag": {
    "kind": "function",
