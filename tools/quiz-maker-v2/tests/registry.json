@@ -2448,7 +2448,6 @@
       ]
     },
     {
-<<<<<<< HEAD
       "id": "R-DATA-01",
       "title": "Only the data layer (Tables.gs) touches Google Sheets; files not converted yet may not add more",
       "status": "active",
@@ -2469,7 +2468,9 @@
         "node",
         "../../tests/behaviour/run.js",
         "tables.test.js"
-=======
+      ]
+    },
+    {
       "id": "R-BEH-02",
       "title": "Quiz Maker behaviour: published pages, editing, bulk paste, publishing and teacher mode (tests/behaviour/quizmaker/)",
       "status": "active",
@@ -2610,7 +2611,6 @@
       "cmd": [
         "python",
         "../../tests/behaviour/pages/e2e_language_theme.py"
->>>>>>> refactor/2-backend-split
       ]
     },
     {
