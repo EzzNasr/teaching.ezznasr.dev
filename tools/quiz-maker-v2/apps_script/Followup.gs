@@ -251,7 +251,7 @@ function handleAdminFollowupOverview(payload) {
 
   // Groups + their settings.
   var gSheet = ss.getSheetByName("Groups");
-  var spellings = _groupSpellings(gSheet);
+  var spellings = _groupSpellings();
   var byKey = {}, inGroup = {};
   (gSheet && gSheet.getLastRow() >= 2 ? _sheetValuesAsObjects(gSheet) : []).forEach(function (m) {
     var gk = _groupKey(m.group), pk = _phoneKey(m.phone);
@@ -638,7 +638,7 @@ function handleAdminFollowupSaveGroup(payload) {
 
   return _withLock(function () {
     var ss = _ss();
-    var spellings = _groupSpellings(ss.getSheetByName("Groups"));
+    var spellings = _groupSpellings();
     if (!spellings.hasOwnProperty(gkey)) throw new Error("No such group.");
     var sheet = _followupSheet(ss, "GroupSettings", GROUPSETTINGS_HEADERS);
     _ensureColumns(sheet, GROUPSETTINGS_HEADERS);

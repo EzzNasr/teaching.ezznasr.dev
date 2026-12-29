@@ -22,8 +22,8 @@ function _videoPartNo(slot) {          // "lesson" -> 1, "lesson-3" -> 3, anythi
 }
 
 // The Videos rows as the API shows them: part rows are folded into their lesson's "lesson" row.
-function _videoRowsForApi(sheet) {
-  var rows = sheet && sheet.getLastRow() >= 2 ? _sheetValuesAsObjects(sheet) : [];
+function _videoRowsForApi() {
+  var rows = db_("Videos").objects();
   var out = [], byLesson = {};
   rows.forEach(function (r) {
     var v = { lesson: String(r.lesson || ""), slot: String(r.slot || ""), embed_url: String(r.embed_url || ""),
@@ -88,16 +88,6 @@ function _isLockedCell(v) {
 
 function _videoCacheKey(lesson, slot) {
   return "vid:" + _md5(lesson + "|" + slot);
-}
-
-// Header name -> column, or a readable error if a needed header is gone. Never
-// guesses a column: a damaged tab means "no access", not a write/read in the wrong place.
-function _needCols(sheet, tab, names) {
-  var idx = _headerIndex(sheet);
-  names.forEach(function (n) {
-    if (!idx[n]) throw new Error('The ' + tab + ' sheet is missing the "' + n + '" column (renamed or deleted?).');
-  });
-  return idx;
 }
 
 function _videoCols(sheet) {
@@ -342,5 +332,5 @@ function _videoIdOf(embed) {
 
 function handleAdminListVideos(payload) {
   _requireAdminAny(payload);
-  return { ok: true, videos: _videoRowsForApi(_ss().getSheetByName("Videos")) };
+  return { ok: true, videos: _videoRowsForApi() };
 }

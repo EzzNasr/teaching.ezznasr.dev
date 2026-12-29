@@ -90,12 +90,11 @@ function _applyGroupGrantsTo(ss, key, spelling, phones) {
 
 // Every existing group's key -> the exact spelling first used for it, so every
 // membership row of one group displays identically however it was typed later.
-function _groupSpellings(sheet) {
-  var map = {};
-  if (!sheet || sheet.getLastRow() < 2) return map;
-  var c = _needCols(sheet, "Groups", ["group"]);
-  sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues().forEach(function (r) {
-    var g = String(r[c.group - 1] || "").trim();
+function _groupSpellings() {
+  var map = {}, groups = db_("Groups");
+  if (!groups.count()) return map;
+  groups.need(["group"]).rows({ columns: ["group"] }).forEach(function (r) {
+    var g = String(r.group || "").trim();
     var k = _groupKey(g);
     if (g && !map.hasOwnProperty(k)) map[k] = g;
   });
@@ -116,18 +115,16 @@ function _nameLookup() {
 
 // {group, phone} rows for one group (canonical key), or every row grouped by
 // group when groupKey is "". `who` is an optional _nameLookup() result.
-function _groupMembers(sheet, groupKey, who) {
-  var out = [];
-  if (!sheet || sheet.getLastRow() < 2) return out;
-  var c = _needCols(sheet, "Groups", ["group", "phone"]);
-  var values = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
-  for (var i = 0; i < values.length; i++) {
-    var g = String(values[i][c.group - 1] || "");
-    if (groupKey && _groupKey(g) !== groupKey) continue;
-    var phone = String(values[i][c.phone - 1] || "");
+function _groupMembers(groupKey, who) {
+  var out = [], groups = db_("Groups");
+  if (!groups.count()) return out;
+  groups.need(["group", "phone"]).rows({ columns: ["group", "phone"] }).forEach(function (r) {
+    var g = String(r.group || "");
+    if (groupKey && _groupKey(g) !== groupKey) return;
+    var phone = String(r.phone || "");
     var w = who ? who(phone) : { known: null, name: "" };
-    out.push({ row: i + 2, group: g, phone: phone, name: w.name, known_student: w.known });
-  }
+    out.push({ row: r._row, group: g, phone: phone, name: w.name, known_student: w.known });
+  });
   return out;
 }
 
@@ -143,8 +140,8 @@ function handleAdminListGroups(payload) {
   var ss = _ss();
   var sheet = ss.getSheetByName("Groups");
   var who = _nameLookup(ss);
-  var all = _groupMembers(sheet, "", who);
-  var spellings = _groupSpellings(sheet);
+  var all = _groupMembers("", who);
+  var spellings = _groupSpellings();
   var byKey = {};
   all.forEach(function (m) {
     var k = _groupKey(m.group);
@@ -176,8 +173,8 @@ function handleAdminGroupAdd(payload) {
       var ss = _ss();
       var sheet = _sheetByName(ss, "Groups", GROUP_HEADERS);
       _ensureColumns(sheet, GROUP_HEADERS);
-      var spelling = _groupSpellings(sheet)[key] || group;
-      var members = _groupMembers(sheet, key);
+      var spelling = _groupSpellings()[key] || group;
+      var members = _groupMembers(key);
       var who = _nameLookup();
       // FU2: one group per student. Nothing is written until the whole request is allowed (all or nothing, under this lock).
       var move = _fu2Move(payload);
@@ -209,8 +206,8 @@ function handleAdminGroupAdd(payload) {
     var ss = _ss();
     var sheet = _sheetByName(ss, "Groups", GROUP_HEADERS);
     _ensureColumns(sheet, GROUP_HEADERS);
-    var spelling = _groupSpellings(sheet)[key] || group;   // keep the group's existing spelling if it has one
-    var existing = _groupMembers(sheet, key).filter(function (m) { return _phonesMatch(m.phone, phone); });
+    var spelling = _groupSpellings()[key] || group;   // keep the group's existing spelling if it has one
+    var existing = _groupMembers(key).filter(function (m) { return _phonesMatch(m.phone, phone); });
     var stu = _findStudentRow(_students(), phone);
     var name = stu ? String(stu.display_name == null ? "" : stu.display_name) : "";
     // FU2: one group per student (see _fu2Conflicts). A student already in THIS group is just "already"; with move:true
@@ -261,7 +258,7 @@ function _fu2TargetOwner_(key, owners) {
   return owners.hasOwnProperty(key) ? owners[key] : "";
 }
 function _fu2Conflicts(sheet, phones, key, who, includeAlreadyIn) {
-  var all = _groupMembers(sheet, "", null), spellings = _groupSpellings(sheet), out = [];
+  var all = _groupMembers("", null), spellings = _groupSpellings(), out = [];
   var owners = _fu2GroupOwners_(), target = _fu2TargetOwner_(key, owners);
   var sameOwner = function (g) { var k = _groupKey(g); return (owners.hasOwnProperty(k) ? owners[k] : "") === target; };
   phones.forEach(function (phone) {
@@ -305,7 +302,7 @@ function _fu2MoveOut(ss, sheet, conflicts, toSpelling, payload) {
   conflicts.forEach(function (c) { c.rows.forEach(function (r) { rows.push(r); }); c.keys.forEach(function (k) { touched[k] = true; }); });
   rows.sort(function (a, b) { return b - a; }).forEach(function (r) { sheet.deleteRows(r, 1); });
   Object.keys(touched).forEach(function (k) {
-    if (!_groupMembers(sheet, k).length) _forgetGroupGrants(ss, k, "", "");
+    if (!_groupMembers(k).length) _forgetGroupGrants(ss, k, "", "");
   });
   var who = payload.student_id && !payload.token ? payload.student_id : "token";
   return conflicts.map(function (c) {
@@ -318,8 +315,8 @@ function _fu2MoveOut(ss, sheet, conflicts, toSpelling, payload) {
 function _fu2Duplicates() {
   var sheet = _ss().getSheetByName("Groups");
   if (!sheet || sheet.getLastRow() < 2) return [];
-  var spellings = _groupSpellings(sheet), who = _nameLookup(), by = {}, order = [], owners = _fu2GroupOwners_();
-  _groupMembers(sheet, "", null).forEach(function (m) {
+  var spellings = _groupSpellings(), who = _nameLookup(), by = {}, order = [], owners = _fu2GroupOwners_();
+  _groupMembers("", null).forEach(function (m) {
     var gk0 = _groupKey(m.group), ow = owners.hasOwnProperty(gk0) ? owners[gk0] : "";
     var pk = _phoneKey(m.phone); if (!pk) return;
     pk = pk + "|" + ow;   // FU2 x P4: one group per student PER TEACHER (see _fu2GroupOwners_)
@@ -346,7 +343,7 @@ function handleAdminGroupRemove(payload) {
     });
     return _withLock(function () {
       var sheet = _ss().getSheetByName("Groups");
-      var members = sheet ? _groupMembers(sheet, key) : [];
+      var members = sheet ? _groupMembers(key) : [];
       var rows = members.filter(function (m) {
         return list.some(function (p) { return _phonesMatch(m.phone, p); });
       }).map(function (m) { return m.row; });
@@ -362,7 +359,7 @@ function handleAdminGroupRemove(payload) {
 
   return _withLock(function () {
     var sheet = _ss().getSheetByName("Groups");
-    var members = sheet ? _groupMembers(sheet, key) : [];
+    var members = sheet ? _groupMembers(key) : [];
     var rows = members.filter(function (m) { return _phonesMatch(m.phone, phone); }).map(function (m) { return m.row; });
     if (!rows.length) throw new Error("That student isn't in that group.");
     rows.sort(function (a, b) { return b - a; }).forEach(function (r) { sheet.deleteRows(r, 1); });
@@ -382,8 +379,8 @@ function handleAdminGroupGrantAccess(payload) {
   return _withLock(function () {
     var ss = _ss();
     var sheet = ss.getSheetByName("Groups");
-    var spelling = _groupSpellings(sheet)[key];
-    var members = _groupMembers(sheet, key);
+    var spelling = _groupSpellings()[key];
+    var members = _groupMembers(key);
     if (!members.length) throw new Error("That group has no members yet.");
     var who = _nameLookup();
     var expiresAt = "";
@@ -409,8 +406,8 @@ function handleAdminGroupRevokeAccess(payload) {
   return _withLock(function () {
     var ss = _ss();
     var gsheet = ss.getSheetByName("Groups");
-    var spelling = _groupSpellings(gsheet)[key];
-    var members = _groupMembers(gsheet, key);
+    var spelling = _groupSpellings()[key];
+    var members = _groupMembers(key);
     if (!members.length) throw new Error("That group has no members yet.");
     var eSheet = ss.getSheetByName("Entitlements");
     var pSheet = null, pIdx = null;

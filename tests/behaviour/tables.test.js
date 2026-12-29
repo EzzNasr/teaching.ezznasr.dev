@@ -20,6 +20,15 @@ describe('the data layer', () => {
     eq([r.phone, r.note, r.reference, r.created_at, r.name], ['01000000002', '=1+1', '0045', '2026-12-01 10:00:00', '']);
   });
 
+  it('a backup is a full copy in a tab of its own, and the table itself stays as it was', () => {
+    const be = start(), t = table(be, 'Payments');
+    t.addAll([{ payment_id: 'P1', reference: '0045' }, { payment_id: 'P2', reference: '0046' }]);
+    const name = t.backup();
+    ok(/^bak_Payments_\d{8}_\d+$/.test(name), name);
+    eq(be.rows(name).map(r => [r.payment_id, r.reference]), [['P1', '0045'], ['P2', '0046']]);
+    eq(t.count(), 2);
+  });
+
   it('many rows changed at once: only those rows change, and text stays text', () => {
     const be = start(), t = table(be, 'Payments');
     const n = t.addAll([1, 2, 3, 4, 5].map(i => ({ payment_id: 'P' + i, status: 'pending', reference: '00' + i, amount: i })));

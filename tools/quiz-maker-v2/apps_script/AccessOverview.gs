@@ -25,7 +25,7 @@ function handleAdminAccessOverview(payload) {
     .sort(function (a, b) { return (a.name || a.phone).toLowerCase() < (b.name || b.phone).toLowerCase() ? -1 : 1; });
 
   var vSheet = ss.getSheetByName("Videos");
-  var videos = _videoRowsForApi(vSheet);
+  var videos = _videoRowsForApi();
 
   var qSheet = ss.getSheetByName("Quizzes");
   var quizzes = (qSheet && qSheet.getLastRow() >= 2 ? _sheetValuesAsObjects(qSheet) : []).map(function (r) {
@@ -39,12 +39,12 @@ function handleAdminAccessOverview(payload) {
 
   var gSheet = ss.getSheetByName("Groups");
   var groupsByKey = {};
-  _groupMembers(gSheet, "", who).forEach(function (m) {
+  _groupMembers("", who).forEach(function (m) {
     var k = _groupKey(m.group);
     if (!groupsByKey[k]) groupsByKey[k] = { group: m.group, members: [] };
     groupsByKey[k].members.push({ phone: m.phone, name: m.name, known_student: m.known_student });
   });
-  var groupSpellings = _groupSpellings(gSheet);
+  var groupSpellings = _groupSpellings();
   var groups = Object.keys(groupsByKey).map(function (k) {
     var g = groupsByKey[k]; g.group = groupSpellings[k] || g.group; g.grants = _groupGrantsForApi(ss, k); return g;
   }).sort(function (a, b) { return a.group.toLowerCase() < b.group.toLowerCase() ? -1 : 1; });

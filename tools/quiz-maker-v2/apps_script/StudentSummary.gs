@@ -267,7 +267,7 @@ function _p2fuLoad(ss, dataSs) {
                       admin: _isTruthyFlag(r.is_admin) };
   });
   // groups + settings
-  var gSheet = ss.getSheetByName("Groups"), spellings = _groupSpellings(gSheet), byKey = {};
+  var gSheet = ss.getSheetByName("Groups"), spellings = _groupSpellings(), byKey = {};
   (gSheet && gSheet.getLastRow() >= 2 ? _sheetValuesAsObjects(gSheet) : []).forEach(function (m) {
     var gk = _groupKey(m.group), pk = _phoneKey(m.phone);
     if (!gk || !pk) return;

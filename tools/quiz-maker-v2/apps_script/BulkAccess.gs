@@ -73,13 +73,13 @@ function _p3bTargets(ss, payload) {
 
   if (gnames.length) {
     var gsheet = ss.getSheetByName("Groups");
-    var spellings = _groupSpellings(gsheet);
+    var spellings = _groupSpellings();
     var seenG = {};
     gnames.forEach(function (name) {
       var key = _groupKey(name);
       if (!key || seenG[key]) return;
       seenG[key] = 1;
-      var members = _groupMembers(gsheet, key);
+      var members = _groupMembers(key);
       if (!members.length) { failed.push({ target: String(name), lesson: "", error: "That group has no members yet." }); return; }
       var spelling = spellings[key] || String(name);
       var g = { key: key, spelling: spelling, members: [] };

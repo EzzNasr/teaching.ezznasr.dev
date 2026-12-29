@@ -146,7 +146,7 @@ function handleAdminGradingQueue(payload) {
   if (payload.group) {
     allowed = {};
     var gk = _groupKey(String(payload.group));
-    _groupMembers(_ss().getSheetByName("Groups"), gk, null).forEach(function (m) { allowed[_phoneKey(m.phone)] = true; });
+    _groupMembers(gk, null).forEach(function (m) { allowed[_phoneKey(m.phone)] = true; });
   }
 
   var people = {};

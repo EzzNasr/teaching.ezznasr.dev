@@ -11,6 +11,7 @@
 //   db_("Payments").update(7, { status: "approved" })
 //   db_("Payments").updateAll([{ _row: 7, status: "approved" }, ...])     many rows, few writes
 //   db_("Payments").timeZone()                  the zone of dates typed by hand (Date values from rows()); a database returns TZ
+//   db_("Payments").backup()                    copies the table before a risky change
 //   db_("Payments").remove([7, 9])              deletes rows, whatever the order of the list
 //   db_("Payments").exists() / .has("column") / .need(["phone", "scope"]) / .prepare()
 //
@@ -236,6 +237,16 @@ function dbSheetTable_(name, def, book) {
         if (isText(col)) cell.setNumberFormat("@");
         cell.setValue(def.text === "all" ? String(v) : v);
       });
+    },
+
+    /** Copies the whole table to a new tab before a risky change, and returns the tab's name. */
+    backup: function () {
+      var values = tab().getDataRange().getValues();
+      var copy = book.insertSheet("bak_" + name + "_" + _todayCairo().replace(/-/g, "") + "_" + (Date.now() % 100000));
+      var idx = columns();
+      Object.keys(idx).forEach(function (col) { if (isText(col)) copy.getRange(1, idx[col], values.length, 1).setNumberFormat("@"); });   // keeps a leading 0
+      copy.getRange(1, 1, values.length, values[0].length).setValues(values);
+      return copy.getName();
     },
 
     remove: function (rows) {

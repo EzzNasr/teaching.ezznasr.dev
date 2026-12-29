@@ -1616,12 +1616,12 @@
   "_fu2Conflicts": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Groups.gs",
-   "hash": "87b0d05ee2e6e25a"
+   "hash": "4dad9b300caab968"
   },
   "_fu2Duplicates": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Groups.gs",
-   "hash": "b6ea3f792300f132"
+   "hash": "f47b15cacd273eef"
   },
   "_fu2GroupOwners_": {
    "kind": "function",
@@ -1646,7 +1646,7 @@
   "_fu2MoveOut": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Groups.gs",
-   "hash": "4b52a066f31a593c"
+   "hash": "42e659cf5a709112"
   },
   "_fu2ScopedRefusal": {
    "kind": "function",
@@ -1761,7 +1761,7 @@
   "_groupMembers": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Groups.gs",
-   "hash": "7e7f50d865090320"
+   "hash": "261bd125da6b8b65"
   },
   "_groupSettingsFromRow": {
    "kind": "function",
@@ -1771,7 +1771,7 @@
   "_groupSpellings": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Groups.gs",
-   "hash": "6ad26ac4cf63ca88"
+   "hash": "ae9ac8acc2ea51c2"
   },
   "_hasActiveQuizAccess": {
    "kind": "function",
@@ -1905,7 +1905,7 @@
   },
   "_needCols": {
    "kind": "function",
-   "file": "tools/quiz-maker-v2/apps_script/Videos.gs",
+   "file": "tools/quiz-maker-v2/apps_script/SheetTools.gs",
    "hash": "5f8a1d2ad58f1fa2"
   },
   "_normalizeEmbedUrl": {
@@ -2086,7 +2086,7 @@
   "_p2fuLoad": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/StudentSummary.gs",
-   "hash": "60f18695ec583f0a"
+   "hash": "3af0bfb41b5bb28f"
   },
   "_p2fuMonthPlan": {
    "kind": "function",
@@ -2281,7 +2281,7 @@
   "_p3bTargets": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/BulkAccess.gs",
-   "hash": "56a74657a4de7fea"
+   "hash": "7da22615f850fafd"
   },
   "_p3bTerm": {
    "kind": "function",
@@ -2766,7 +2766,7 @@
   "_videoRowsForApi": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Videos.gs",
-   "hash": "b5d23c0b731aa774"
+   "hash": "91fca589c50dc180"
   },
   "_wholePositiveInt": {
    "kind": "function",
@@ -3831,7 +3831,7 @@
   "dbSheetTable_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Tables.gs",
-   "hash": "bbdcbf0f695e4bd6"
+   "hash": "a50c57ad0306b0e8"
   },
   "db_": {
    "kind": "function",
@@ -4691,7 +4691,7 @@
   "handleAdminAccessOverview": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/AccessOverview.gs",
-   "hash": "be3bcd8c4cda964c"
+   "hash": "f8ae8359a4ef8c5e"
   },
   "handleAdminCentreExam": {
    "kind": "function",
@@ -4716,12 +4716,12 @@
   "handleAdminFollowupOverview": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Followup.gs",
-   "hash": "baad77eac9438fa8"
+   "hash": "d74187f8f020426f"
   },
   "handleAdminFollowupSaveGroup": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Followup.gs",
-   "hash": "c3f614555bdf6e7d"
+   "hash": "d4ffc1a906e98597"
   },
   "handleAdminFollowupSaveTemplates": {
    "kind": "function",
@@ -4756,7 +4756,7 @@
   "handleAdminGradingQueue": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Grading.gs",
-   "hash": "9d382928e0ed1d10"
+   "hash": "af2f81370e6f861f"
   },
   "handleAdminGrantAccess": {
    "kind": "function",
@@ -4771,37 +4771,37 @@
   "handleAdminGroupAdd": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Groups.gs",
-   "hash": "0c8322adf84f5e5c"
+   "hash": "5ab1bc1d395ae10b"
   },
   "handleAdminGroupGrantAccess": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Groups.gs",
-   "hash": "2578595acc676c7f"
+   "hash": "938d249130e542c5"
   },
   "handleAdminGroupGrantQuizAccess": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/QuizAccess.gs",
-   "hash": "b13e1f6294a0d22f"
+   "hash": "88e83cd2c0e9f0df"
   },
   "handleAdminGroupRemove": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Groups.gs",
-   "hash": "9b0ba1bdfc8e033c"
+   "hash": "1a5a65caa6023076"
   },
   "handleAdminGroupRevokeAccess": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Groups.gs",
-   "hash": "8b2e91dad3a37a9d"
+   "hash": "a4d704e70bb76f23"
   },
   "handleAdminGroupRevokeQuizAccess": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/QuizAccess.gs",
-   "hash": "de9b2d2f5e75ebc9"
+   "hash": "a52da8e93d49a287"
   },
   "handleAdminListGroups": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Groups.gs",
-   "hash": "3f8b2083011849ff"
+   "hash": "a170c6f9a6acf299"
   },
   "handleAdminListLessonTags": {
    "kind": "function",
@@ -4821,7 +4821,7 @@
   "handleAdminListVideos": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Videos.gs",
-   "hash": "2e1c7a4013386adb"
+   "hash": "24282da5a240b45e"
   },
   "handleAdminMigrateLessonKeys": {
    "kind": "function",
@@ -6626,7 +6626,7 @@
   "req_knownGroups_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Requirements.gs",
-   "hash": "39e34e3a09afea9d"
+   "hash": "9422e9fea3d585bd"
   },
   "req_lessonPathKey_": {
    "kind": "function",

@@ -204,7 +204,7 @@ function req_load_() {
 }
 
 function req_knownGroups_() {   // {group_key: spelling} from the Groups tab (same source as the follow-up overview)
-  try { return _groupSpellings(_ss().getSheetByName("Groups")); } catch (e) { return {}; }
+  try { return _groupSpellings(); } catch (e) { return {}; }
 }
 
 // ---- public helpers other files read (contract 3.5) -------------------------------------------------

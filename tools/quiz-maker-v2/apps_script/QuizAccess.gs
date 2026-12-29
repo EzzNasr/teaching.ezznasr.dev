@@ -114,8 +114,8 @@ function handleAdminGroupGrantQuizAccess(payload) {
   return _withLock(function () {
     var ss = _ss();
     var gsheet = ss.getSheetByName("Groups");
-    var spelling = _groupSpellings(gsheet)[key];
-    var members = _groupMembers(gsheet, key);
+    var spelling = _groupSpellings()[key];
+    var members = _groupMembers(key);
     if (!members.length) throw new Error("That group has no members yet.");
     var who = _nameLookup(ss);
     var expiresAt = "";
@@ -140,8 +140,8 @@ function handleAdminGroupRevokeQuizAccess(payload) {
   return _withLock(function () {
     var ss = _ss();
     var gsheet = ss.getSheetByName("Groups");
-    var spelling = _groupSpellings(gsheet)[key];
-    var members = _groupMembers(gsheet, key);
+    var spelling = _groupSpellings()[key];
+    var members = _groupMembers(key);
     if (!members.length) throw new Error("That group has no members yet.");
     var qaSheet = ss.getSheetByName("QuizAccess");
     var removed = 0;
