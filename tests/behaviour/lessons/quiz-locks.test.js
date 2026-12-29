@@ -215,4 +215,19 @@ describe('opening a locked quiz for a group', () => {
     has(be.send('admin_group_grant_quiz_access', data, p.teacher), { ok: true, count: 1 }); has(be.send('admin_group_revoke_quiz_access', data, p.teacher), { ok: true, removed_students: 1 });
   });
 });
+
+describe('a lock tab the owner changed by hand', () => {
+  const tab = be => be.world.books.STUDENTS.getSheetByName('Quizzes');
+
+  it('with the lesson heading renamed, a locked quiz stays closed', () => {
+    const be = locked(); tab(be).getRange(1, 1).setValue('Lesson name'); be.wait({ seconds: 31 });
+    isClosed(get(be, null)); has(be.send('get_quiz_state', { lesson: L.prog }), { locked: true });
+  });
+
+  it('with the same heading added a second time, the first column is the one that counts', () => {
+    const be = locked(); tab(be).getRange(1, 4).setValue('locked'); tab(be).getRange(2, 4).setValue(false); be.wait({ seconds: 31 });
+    isClosed(get(be, null)); has(be.send('get_quiz_state', { lesson: L.prog }), { locked: true });
+    lock(be, false); isOpen(get(be, null)); eq(tab(be).getRange(2, 2).getValue(), false); eq(tab(be).getRange(2, 4).getValue(), false);
+  });
+});
 finish();
