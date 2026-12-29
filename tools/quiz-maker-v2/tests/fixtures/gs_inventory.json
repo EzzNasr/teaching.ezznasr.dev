@@ -1316,7 +1316,7 @@
   "_findQuizContentRow": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Quizzes.gs",
-   "hash": "ae2ba6a9264ec8e8"
+   "hash": "bd1ae0b2e81106ac"
   },
   "_findQuizRow": {
    "kind": "function",
@@ -1426,7 +1426,7 @@
   "_gBonusQids_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Grading.gs",
-   "hash": "9acf814d47b0d0ad"
+   "hash": "c8d0fdbb87240632"
   },
   "_gCanon": {
    "kind": "function",
@@ -1451,7 +1451,7 @@
   "_gRecomputeTotals": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Grading.gs",
-   "hash": "57d5ba5627f9ab80"
+   "hash": "4b25fe73f9db8927"
   },
   "_gradeChapters": {
    "kind": "function",
@@ -1646,7 +1646,7 @@
   "_lookupQuizContent": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Quizzes.gs",
-   "hash": "42436b61270d9b36"
+   "hash": "84201070c70c2c8b"
   },
   "_lookupVideo": {
    "kind": "function",
@@ -1761,7 +1761,7 @@
   "_p2cLatePhotoFlip": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/WrittenAnswers.gs",
-   "hash": "f782cfea6631326f"
+   "hash": "5b863267f6981b2d"
   },
   "_p2cMarks": {
    "kind": "function",
@@ -3601,7 +3601,7 @@
   "dbSheetTable_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Tables.gs",
-   "hash": "427721cf336e5116"
+   "hash": "e9a9972336e3f608"
   },
   "db_": {
    "kind": "function",
@@ -4591,7 +4591,7 @@
   "handleAdminSetQuizContent": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Quizzes.gs",
-   "hash": "503e678969a43d79"
+   "hash": "4f6e689ee8fc2a97"
   },
   "handleAdminSetQuizLock": {
    "kind": "function",
@@ -4691,7 +4691,7 @@
   "handleRecordWatch": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/WatchProgress.gs",
-   "hash": "63b64bc227c1bd7b"
+   "hash": "5a3d15147672af44"
   },
   "handleRegisterStudent": {
    "kind": "function",
@@ -4881,7 +4881,7 @@
   "p2_get_quiz_review": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/WrittenAnswers.gs",
-   "hash": "a75ebd18c68b4ee4"
+   "hash": "bdd80804e5699cbd"
   },
   "p2_get_written_image": {
    "kind": "function",

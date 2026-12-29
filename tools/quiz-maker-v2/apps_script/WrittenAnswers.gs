@@ -210,7 +210,9 @@ function _p2cLatePhotoFlip(student, attempt, qid) {
         return String(r.dedupe_key) === "c:" + attempt && _phonesMatch(r.student_id, student);
       }).pop();
       if (!mine) return;
-      var arr = _p2cParse(String(table.row(mine._row).questions_json)), hit = false;
+      mine = table.whole(mine);
+      if (!mine) return;
+      var arr = _p2cParse(String(mine.questions_json)), hit = false;
       if (!Array.isArray(arr)) return;
       arr.forEach(function (q) {
         if (q && q.type === "written" && String(q.qid) === String(qid) && !q.pending && q.awarded === undefined) {
@@ -339,7 +341,8 @@ function p2_get_quiz_review(payload) {
   }
   row = row || maybe;
   if (!row) throw new Error("Submit the quiz first to see the answers.");
-  row = results.row(row._row);
+  row = results.whole(row);
+  if (!row) throw new Error("Submit the quiz first to see the answers.");
 
   var attemptId = String(row.dedupe_key).replace(/^c:/, "");
   var written = {}, photos = _peekTable("WrittenAnswers");

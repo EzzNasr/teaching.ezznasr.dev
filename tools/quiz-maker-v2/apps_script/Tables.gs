@@ -5,6 +5,7 @@
 //   db_("Payments").rows()                      every row: [{ _row: 2, payment_id: "...", ... }], values as stored
 //   db_("Payments").rows({ columns: [...] })    only these columns (for tabs with very large cells)
 //   db_("Payments").rows({ last: 1000 })        only the newest rows
+//   db_("Payments").whole(found)                all columns of a row found with { columns: [...] }
 //   db_("Payments").row(7)                      one row by its _row number, or null
 //   db_("Payments").objects()                   every row cleaned for a page: dates as Cairo text, phones with their leading 0
 //   db_("Payments").add({ phone: "010..." })    a new row; returns its _row number. Creates the tab or a new column if missing
@@ -145,11 +146,23 @@ function dbSheetTable_(name, def, book) {
       if (!n) return [];
       var s = tab(), idx = columns(), first = opts.last && n > opts.last ? n - opts.last + 2 : 2, size = n + 2 - first, out = [], i;
       if (opts.columns) {
-        for (i = 0; i < size; i++) out.push({ _row: first + i });
-        opts.columns.forEach(function (col) {
-          var v = idx[col] ? s.getRange(first, idx[col], size, 1).getValues() : null;
-          for (var k = 0; k < size; k++) out[k][col] = v ? v[k][0] : "";
+        // Columns side by side are read in one go. Between two reads somebody may delete a row, and the rest would then
+        // belong to other records: when the number of rows changed, everything is read again.
+        for (i = 0; i < size; i++) { out.push({ _row: first + i }); opts.columns.forEach(function (col) { out[i][col] = ""; }); }
+        var runs = [];
+        opts.columns.filter(function (col) { return idx[col]; }).sort(function (a, b) { return idx[a] - idx[b]; }).forEach(function (col) {
+          var run = runs[runs.length - 1];
+          if (run && idx[run.cols[run.cols.length - 1]] + 1 === idx[col]) run.cols.push(col);
+          else runs.push({ cols: [col] });
         });
+        runs.forEach(function (run) {
+          s.getRange(first, idx[run.cols[0]], size, run.cols.length).getValues().forEach(function (v, k) {
+            run.cols.forEach(function (col, j) { out[k][col] = v[j]; });
+          });
+        });
+        if (runs.length > 1 && count() !== n && (opts.tries || 0) < 3) {
+          return table.rows({ columns: opts.columns, last: opts.last, tries: (opts.tries || 0) + 1 });
+        }
         return out;
       }
       var values = s.getRange(first, 1, size, s.getLastColumn()).getValues(), names = Object.keys(idx);
@@ -166,6 +179,24 @@ function dbSheetTable_(name, def, book) {
       var s = tab(), idx = columns(), v = s.getRange(r, 1, 1, s.getLastColumn()).getValues()[0], rec = { _row: r };
       Object.keys(idx).forEach(function (col) { rec[col] = v[idx[col] - 1]; });
       return rec;
+    },
+
+    /**
+     * All columns of a row found with rows({ columns: [...] }), or null when it is gone.
+     * Somebody may delete a row above it between the two reads, and then its number belongs to another record:
+     * the columns already read must still be the same, else the record is looked up again.
+     */
+    whole: function (found) {
+      var known = Object.keys(found).filter(function (k) { return k !== "_row"; });
+      function same(r) { return known.every(function (k) { return String(r[k]) === String(found[k]); }); }
+      for (var at = found._row, tries = 0; at && tries < 3; tries++) {
+        var rec = table.row(at);
+        if (rec && same(rec)) return rec;
+        sheet = undefined; header = null;
+        var again = table.rows({ columns: known }).filter(same)[0];
+        at = again && again._row;
+      }
+      return null;
     },
 
     objects: function () { return count() ? _sheetValuesAsObjects(tab()) : []; },

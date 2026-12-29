@@ -27,6 +27,12 @@ describe('saving a quiz from Quiz Maker', () => {
     eq([L.sciPrep, L.sciSec].map(l => be.send('get_quiz', { lesson_path: l, lesson: last(l) }).quiz.title), ['Prep', 'Senior']); eq(be.rows('QuizContent').length, 2);
   });
 
+  it('a row deleted from the sheet at that very moment never gives a student another lesson\'s quiz, now or later', () => {
+    const be = start(); [L.math, L.prog, L.prog2].forEach(l => putQuiz(be, l, quiz({ title: l }))); be.wait({ minutes: 5 });
+    be.deleteRowAfterRead('QuizContent', { lesson: L.math });
+    [1, 2].forEach(() => eq(be.send('get_quiz', { lesson: L.prog }).quiz.title, L.prog)); eq(be.rows('QuizContent').length, 2);
+  });
+
   it('keeps plain formatting in a question and removes anything that could run', () => {
     const be = start(), q = quiz({ questions: [
       { q: 'Use <code class="x">def</code> and <b onclick="go()">bold</b>, 3 < 5<script>alert(1)</script>', options: ['a', 'b'], correct: 0 },

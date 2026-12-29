@@ -190,7 +190,7 @@ function _gBonusQids_(kind, sid) {
   try {
     var table = db_("QuizResults");
     var hit = table.rows({ columns: ["dedupe_key"] }).filter(function (r) { return String(r.dedupe_key).trim() === sid; })[0];
-    var arr = hit ? JSON.parse(String(table.row(hit._row).questions_json || "[]")) : [];
+    var arr = hit ? JSON.parse(String((table.whole(hit) || {}).questions_json || "[]")) : [];
     (Array.isArray(arr) ? arr : []).forEach(function (q) { if (q && q.is_bonus && q.type === "written") out[String(q.qid != null ? q.qid : q.id)] = true; });
   } catch (e) { /* no bonus info: every written question counts as before */ }
   return out;
@@ -213,7 +213,8 @@ function _gRecomputeTotals(answers, sid, kind) {
   var hit = table.rows({ columns: ["dedupe_key"] }).filter(function (r) { return String(r.dedupe_key).trim() === sid; })[0];
   if (!hit) return null;   // attempt row not found (written answer exists without an attempt row)
 
-  var row = table.row(hit._row), change = {};
+  var row = table.whole(hit), change = {};
+  if (!row) return null;
   var baseS = _gNum(row.base_score), baseT = _gNum(row.base_total);
   if (baseS === null) {                                   // first grading of this attempt: remember the auto part
     baseS = change.base_score = _gNum(row.score) || 0;

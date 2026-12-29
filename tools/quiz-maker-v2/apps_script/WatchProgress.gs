@@ -47,7 +47,7 @@ function handleRecordWatch(payload) {
       var hit = table.rows({ columns: ["phone", "lesson"] }).filter(function (r) {
         return _phoneKey(r.phone) === key && String(r.lesson).trim().toLowerCase() === lesson;
       })[0];
-      if (hit) saved = table.row(hit._row);
+      if (hit) saved = table.whole(hit);
     }
 
     var kept = {};

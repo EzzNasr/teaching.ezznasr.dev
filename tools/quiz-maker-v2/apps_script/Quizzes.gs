@@ -84,13 +84,12 @@ function handleAdminSetQuizLock(payload) {
 var QUIZ_CONTENT_CACHE_SECONDS = 30;
 function _quizContentCacheKey(lesson) { return "qct:" + _md5(lesson); }
 
-// The row number of a lesson's quiz, or 0. Looks at the lesson names only: the questions of all quizzes are a lot of text.
+// The lesson's quiz as { _row, lesson }, or null. Looks at the lesson names only: the questions of all quizzes are a lot of text.
 function _findQuizContentRow(table, lesson) {
-  if (!table.count()) return 0;
-  var hit = table.need(["lesson", "content_json"]).rows({ columns: ["lesson"] }).filter(function (r) {
+  if (!table.count()) return null;
+  return table.need(["lesson", "content_json"]).rows({ columns: ["lesson"] }).filter(function (r) {
     return _canonKey(String(r.lesson).trim().toLowerCase()) === lesson;
-  })[0];
-  return hit ? hit._row : 0;
+  })[0] || null;
 }
 
 function _lookupQuizContent(lesson) {
@@ -98,8 +97,8 @@ function _lookupQuizContent(lesson) {
   var ck = _quizContentCacheKey(lesson);
   var hit = cache.get(ck);
   if (hit !== null) return hit === "" ? null : hit;
-  var table = db_("QuizContent"), row = _findQuizContentRow(table, lesson);
-  var json = row ? String(table.row(row).content_json || "") : null;
+  var table = db_("QuizContent"), found = _findQuizContentRow(table, lesson), quiz = found && table.whole(found);
+  var json = quiz ? String(quiz.content_json || "") : null;
   // Cache stores "" for "nothing synced yet" so that case doesn't re-read every time either.
   cache.put(ck, json || "", QUIZ_CONTENT_CACHE_SECONDS);
   return json;
@@ -180,8 +179,8 @@ function handleAdminSetQuizContent(payload) {
   var json = _safeQuizContentJson(String(payload.content_json)); // throws on malformed input, before anything is written
 
   var result = _withLock(function () {
-    var table = db_("QuizContent"), row = _findQuizContentRow(table, lesson), now = _fmt(new Date(), TZ, true);
-    if (row) table.update(row, table.has("updated_at") ? { content_json: json, updated_at: now } : { content_json: json });
+    var table = db_("QuizContent"), found = _findQuizContentRow(table, lesson), now = _fmt(new Date(), TZ, true);
+    if (found) table.update(found._row, table.has("updated_at") ? { content_json: json, updated_at: now } : { content_json: json });
     else table.add({ lesson: lesson, content_json: json, updated_at: now });
     return { ok: true, lesson: lesson };
   });

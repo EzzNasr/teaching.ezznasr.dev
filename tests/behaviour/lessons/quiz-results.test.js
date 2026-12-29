@@ -146,6 +146,13 @@ describe('looking at the answers after a quiz', () => {
     has(v.items[0], { question: 'What is 2 + 2?', your_answer: '4', correct_answer: '4', explain: 'SECRET-WHY', marks: 1 }); has(v.items[4], { bonus: true, marks: 3 }); has(v.items[5], { max: 5, correct_answer: '' });
   });
 
+  it('a row deleted from the sheet at that very moment never shows another student\'s answers', () => {
+    const be = ready(), [omar, sara, mona] = ['Omar', 'Sara', 'Mona'].map(n => be.student(n));
+    hand(be, omar, raw([], { client_id: 'attempt-omar' })); hand(be, sara, raw(RIGHT, { client_id: 'attempt-sara' })); hand(be, mona, raw([], { client_id: 'attempt-mona' }));
+    const before = review(be, sara).review; eq(before.client_id, 'attempt-sara');
+    be.deleteRowAfterRead('QuizResults', { student_id: omar.phone }); eq(review(be, sara).review, before); eq(be.rows('QuizResults').length, 2);
+  });
+
   it('shows the latest try, or the one that is asked for', () => {
     const be = ready(), sara = be.student('Sara'); hand(be, sara, raw([])); be.wait({ hours: 1 }); hand(be, sara, raw(RIGHT, { client_id: 'attempt-0002', start_time: '2026-12-01T10:50:00Z' }));
     eq(review(be, sara).review.score, 7.5); eq(review(be, sara, { client_id: 'attempt-0001' }).review.score, 0);

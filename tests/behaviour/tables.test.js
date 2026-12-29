@@ -45,6 +45,20 @@ describe('the data layer', () => {
       [['P1', '01000000003', 'C', '', '009', 'approved', 70], ['P2', '', 'B', '', '', '', 6]]);
   });
 
+  it('all of a row found by one column: the same record even when a row above it was deleted meanwhile, null when it is gone', () => {
+    const be = start(), t = table(be, 'Payments'); t.addAll([1, 2, 3].map(i => ({ payment_id: 'P' + i, name: 'N' + i })));
+    const [, second] = t.rows({ columns: ['payment_id'] });
+    eq(t.whole(second).name, 'N2');
+    be.deleteRows('Payments', { payment_id: 'P1' }); eq([t.whole(second).name, t.whole(second)._row], ['N2', 2]);
+    be.deleteRows('Payments', { payment_id: 'P2' }); eq(t.whole(second), null);
+  });
+
+  it('a few columns that are not side by side always belong to the same record, also when a row is deleted between the reads', () => {
+    const be = start(), t = table(be, 'Payments'); t.addAll([1, 2, 3].map(i => ({ payment_id: 'P' + i, name: 'N' + i, status: 'S' + i })));
+    be.deleteRowAfterRead('Payments', { payment_id: 'P1' });
+    eq(t.rows({ columns: ['status', 'payment_id', 'name'] }), [{ _row: 2, status: 'S2', payment_id: 'P2', name: 'N2' }, { _row: 3, status: 'S3', payment_id: 'P3', name: 'N3' }]);
+  });
+
   it('removing rows in any order, some side by side, one named twice: exactly those go', () => {
     const be = start(), t = table(be, 'Payments');
     const n = t.addAll([1, 2, 3, 4, 5, 6, 7].map(i => ({ payment_id: 'P' + i })));
