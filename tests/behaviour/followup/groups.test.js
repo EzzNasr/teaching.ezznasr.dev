@@ -175,4 +175,16 @@ describe('taking a group\'s access back when the sheet holds a row twice', () =>
     eq(add(be, 'G', c).inherited, []); ok(!be.send('get_video', { lesson: path, slot: 'lesson' }, a).embed_url);
   });
 });
+
+describe('a column heading missing from what groups were given', () => {
+  ['group_key', 'group', 'kind', 'target', 'expires_at', 'granted_at'].forEach(column => {
+    it('"' + column + '": giving access still works, and those who join later get it', () => {
+      const be = start(), P = lesson(be, G2 + 'loops', { locked: true }), Q = lesson(be, G2 + 'lists', { locked: true }), a = be.student('A'), b = be.student('B'); add(be, 'G', a);
+      const give = path => ['access', 'quiz_access'].forEach(x => has(be.send('admin_group_grant_' + x, { group: 'G', scope: path, lesson: path, never: true }, be.owner), { ok: true, count: 1 }));
+      give(P); be.loseColumn('GroupGrants', column); give(Q);
+      const r = add(be, 'G', b); has(r, { ok: true }); ['access', 'quiz'].forEach(kind => ok(r.inherited.some(g => g.kind === kind && g.target === Q), kind));
+      ok(be.send('get_video', { lesson: Q, slot: 'lesson' }, b).embed_url);
+    });
+  });
+});
 finish();
