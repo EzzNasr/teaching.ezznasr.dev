@@ -2452,6 +2452,17 @@
       ]
     },
     {
+      "id": "R-BEH-02",
+      "title": "Quiz Maker behaviour: published pages, editing, bulk paste, publishing and teacher mode (tests/behaviour/quizmaker/)",
+      "status": "active",
+      "needs": "python",
+      "owner": "behaviour",
+      "cmd": [
+        "python",
+        "../../tests/behaviour/quizmaker/run.py"
+      ]
+    },
+    {
       "id": "R-BEH-01",
       "title": "Behaviour tests: what the platform does for students, teachers and the owner, through the web app only (tests/behaviour/)",
       "status": "active",
