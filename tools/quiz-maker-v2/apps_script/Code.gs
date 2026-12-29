@@ -1514,6 +1514,8 @@ function doPost(e) {
   } catch (err) {
     return _json({ ok: false, error: "Invalid JSON body." });
   }
+  // A session is always text. Anything else is refused here, before any function compares it with the saved one.
+  if (payload && payload.session_token != null && typeof payload.session_token !== "string") return _json({ ok: false, error: "Missing session." });
 
   _lessonTagsCache = null;   // per-request cache — see _lessonTagsMap
   _packagesCache = null;     // same, for the owner's packages (Packages.gs)
