@@ -99,8 +99,7 @@ fx.actions.forEach(a => {
 t(`grid size sanity: ${cells} cells evaluated`, cells > 1000, cells);
 
 // router coverage: every case is in P4_ACTIONS or passes as PUB (not admin-ish)
-const dpA = CODE.indexOf('function doPost('), dp = CODE.slice(dpA, CODE.indexOf('\n}\n', dpA));
-const cases = [...new Set([...dp.matchAll(/^[ \t]*case "([^"]+)":/gm)].map(m => m[1]))];
+const cases = Object.keys(require('./harness').routes());
 const names = Object.keys(ctx.P4_ACTIONS || {});
 const loose = cases.filter(c => /^(admin_|p3_admin_|p4_admin_)/.test(c) && !names.includes(c));
 t('every admin-ish router case is in P4_ACTIONS (otherwise a teacher is denied by default, which is fine, but it must be listed)', loose.length === 0, loose.join(', '));

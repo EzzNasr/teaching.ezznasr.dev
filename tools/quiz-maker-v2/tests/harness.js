@@ -112,9 +112,9 @@ function load(codeGsPath, opts = {}) {
     if ((opts.unwired || process.env.P4_UNWIRED === '1') && (isFrontDoor(f) || CORE.includes(path.resolve(f)))) {
       src = src.replace(/^[ \t]*if \(typeof p4_tokenAllows === "function".*$/m, '')
                .replace(/^[ \t]*if \(tokenOk && !isAdmin && typeof p4_teacherAllows === "function".*$/m, '')
-               .replace(/^[ \t]*var __g = \(typeof p4_gate === "function"\).*$/m, '')
-               .replace(/_json\(_p2Post\("p4_filter", ([\s\S]*?), payload\)\);/g, '_json($1);')
-               .replace(/_json\(_p2Post\("p4_pingDecorate", ([\s\S]*?), payload\)\);/g, '_json($1);');
+               .replace(/^[ \t]*var gate = p4_gate\(payload\);$/m, 'var gate = {};')
+               .replace(/, limit: true/g, '')
+               .replace('return p4_pingDecorate({ ok: true, message: "pong" }, payload);', 'return { ok: true, message: "pong" };');
     }
     vm.runInContext(src, ctx, { filename: path.basename(f) });
   });
@@ -125,4 +125,10 @@ function load(codeGsPath, opts = {}) {
   const setNow = iso => { if (!opts.clock) throw new Error("load(..., { clock: true }) is needed before setNow"); nowMs = iso === null ? null : new Date(iso).getTime(); };
   return { ctx, post, getSS, props, cache, drive, lockState, setNow, files, hmacCalls };
 }
-module.exports = { load, coreText, coreFiles: () => CORE.slice() };
+/** The route table of Routes.gs: { action: { run, audit, limit, role } }. */
+function routes() {
+  const ctx = vm.createContext({});
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'apps_script', 'Routes.gs'), 'utf8'), ctx);
+  return JSON.parse(JSON.stringify(ctx.ROUTES));
+}
+module.exports = { load, routes, coreText, coreFiles: () => CORE.slice() };

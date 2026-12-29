@@ -438,7 +438,7 @@ const A = ctx => ctx.P4_ACTIONS;
   vm.runInContext('function p4f_admin_get_all() { throw new Error("x"); }', c);
   r = run('admin_get_all', { ok: true }, S);
   t('p4_filter: a throwing filter fails closed', NOT_AUTH(r));
-  t('p4_filter works through _p2Post (name, resp, payload)', (() => { const out = c._p2Post('p4_filter', JSON.parse(J(videos)), Object.assign({ action: 'admin_list_videos' }, S)); return out.videos.length === 2; })());
+  t('p4_filter keeps only this teacher's videos', (() => { const out = c.p4_filter(JSON.parse(J(videos)), Object.assign({ action: 'admin_list_videos' }, S)); return out.videos.length === 2; })());
 }
 
 // ---------------------------------------------------------------- session scope and ping

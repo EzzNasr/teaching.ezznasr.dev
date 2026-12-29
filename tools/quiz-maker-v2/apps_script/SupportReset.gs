@@ -139,11 +139,11 @@ function sr_add_(sh, found, o) {
 }
 
 // ---- public ---------------------------------------------------------------------------------
-function sr_info(resp, payload) { return { ok: true, name_en: SR_NAME_EN, name_ar: SR_NAME_AR, wa: sr_wa_() }; }
+function sr_info(payload) { return { ok: true, name_en: SR_NAME_EN, name_ar: SR_NAME_AR, wa: sr_wa_() }; }
 
 /** {phone, to: "own" | "parent"} -> {request, minutes, left} ; {manual: why} when only a manual request is possible ;
  *  {off: true} while no support number is set (the page shows the old form). */
-function sr_start(resp, payload) {
+function sr_start(payload) {
   if (!sr_on_()) return { ok: true, off: true };
   var to = String(payload.to || "");
   if (to !== "own" && to !== "parent") throw new Error("Please refresh the page and try again.");   // a page from before this version
@@ -163,7 +163,7 @@ function sr_start(resp, payload) {
 }
 
 /** {phone} -> {request, ref, hours}: asks the owner. Only when a code is not possible. */
-function sr_manual(resp, payload) {
+function sr_manual(payload) {
   if (!sr_on_()) return { ok: true, off: true };
   var info = _withLock(function () {
     var found = sr_account_(payload), sh = sr_sheet_(), now = Date.now(), rows = sr_tidy_(sh, now), mine = sr_today_(rows, "code", found.phone);
@@ -190,13 +190,13 @@ function sr_whyAr_(why) {
 }
 
 /** {request} -> {status, note}. An unknown request reads as expired. */
-function sr_status(resp, payload) {
+function sr_status(payload) {
   var r = sr_find_(sr_rows_(_dataSs().getSheetByName(SR_SHEET)), payload.request);
   return { ok: true, status: r ? sr_state_(r, Date.now()) : "expired", note: r && r.kind === "code" ? r.note : "" };
 }
 
 /** {request, new_password_hash, code (not for a manual request)} -> the same signed-in answer as login. Works once. */
-function sr_finish(resp, payload) {
+function sr_finish(payload) {
   var hash = String(payload.new_password_hash || "");
   if (!/^[0-9a-f]{64}$/i.test(hash)) throw new Error("Missing new password.");
   return _withLock(function () {

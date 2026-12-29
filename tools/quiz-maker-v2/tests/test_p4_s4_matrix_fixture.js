@@ -1,5 +1,5 @@
-// R-P4-S4-03: tests/fixtures/p4_matrix.json (S4's transcription of contract section 5) against the REAL router in
-// Code.gs. Needs no Phase 4 code, so it is active from day one and catches drift whenever Code.gs changes.
+// R-P4-S4-03: tests/fixtures/p4_matrix.json (S4's transcription of contract section 5) against the REAL routes in
+// Routes.gs. Needs no Phase 4 code, so it is active from day one and catches drift whenever they change.
 const fs = require('fs'), path = require('path');
 const SITE = path.resolve(__dirname, '..', '..', '..');
 const code = require('./harness').coreText().replace(/\r\n/g, '\n');
@@ -8,8 +8,7 @@ let fails = 0;
 const t = (n, ok, d) => { console.log((ok ? 'PASS ' : 'FAIL ') + n + (ok ? '' : '  ' + String(d === undefined ? '' : d).slice(0, 500))); if (!ok) fails++; };
 
 const funcBody = name => { const m = new RegExp('^function ' + name + '\\(', 'm').exec(code); if (!m) return null; const e = /^}[ \t]*$/m.exec(code.slice(m.index)); const line = code.slice(m.index).split('\n')[0]; return e ? code.slice(m.index, m.index + e.index + 1) : line; };
-const dpA = code.indexOf('function doPost('), dpB = code.indexOf('\n}\n', dpA), dp = code.slice(dpA, dpB);
-const routerCases = [...new Set([...dp.matchAll(/^[ \t]*case "([^"]+)":/gm)].map(m => m[1]))];
+const ROUTES = require('./harness').routes(), routerCases = Object.keys(ROUTES);
 const wired = new Set(routerCases.filter(c => c.startsWith('p4_')));
 const byAction = Object.fromEntries(fx.actions.map(a => [a.action, a]));
 
@@ -22,7 +21,7 @@ t('callers and contexts are the 7 x 3 grid of the brief', fx.callers.length === 
 // (FollowupRouter.gs), which merges the route maps of FollowupNotify.gs / Requirements.gs. Such a row counts as a router
 // case when its name is a key of one of those route maps.
 const FU2_SRC = ['FollowupNotify.gs', 'Requirements.gs', 'FollowupRouter.gs', 'FollowupWhatsApp.gs', 'FollowupTeacher.gs'].map(n => { try { return fs.readFileSync(path.join(__dirname, '..', 'apps_script', n), 'utf8').replace(/\r\n/g, '\n'); } catch (e) { return ''; } }).join('\n');
-const fu2Routed = a => /^admin_(fu2|req)_/.test(a) && /\^admin_\(fu2\|req\)_/.test(dp) && new RegExp('["\']?' + a + '["\']?\\s*:').test(FU2_SRC);
+const fu2Routed = a => /^admin_(fu2|req)_/.test(a) && new RegExp('["\']?' + a + '["\']?\\s*:').test(FU2_SRC);
 const missing = fx.actions.filter(a => !a.action.startsWith('p4_') && !routerCases.includes(a.action) && !fu2Routed(a.action)).map(a => a.action);
 t('every non-p4 action in the table is a real router case', missing.length === 0, missing.join(', '));
 const p4rows = fx.actions.filter(a => a.action.startsWith('p4_')).map(a => a.action);
@@ -36,16 +35,15 @@ const sensitive = routerCases.filter(c => !byAction[c] && /^(get_written_image)$
 t('get_written_image has a row', sensitive.length === 0);
 
 // filters: the cases whose answer goes through p4_filter are exactly the rows with a filter
-const FIL = dp.split(/^[ \t]*case "/m).slice(1).filter(b => /_p2Post\("p4_filter"/.test(b)).map(b => b.slice(0, b.indexOf('"')));
+const FIL = routerCases.filter(a => ROUTES[a].limit);
 const fixFil = fx.actions.filter(a => a.filter).map(a => a.action);
 t('filter column == the cases the router filters', JSON.stringify([...FIL].sort()) === JSON.stringify([...fixFil].sort()), FIL.filter(a => !fixFil.includes(a)).concat(fixFil.filter(a => !FIL.includes(a))).join(', '));
 t('every filter name is p4f_<action>', fx.actions.filter(a => a.filter).every(a => a.filter === 'p4f_' + a.action));
 
 // payload field names exist in the handlers (the only deviation the contract allows is a field name)
 const handlerBody = action => {
-  const m = new RegExp('case "' + action + '":[^\\n]*\\n(?:[ \\t]*(?://[^\\n]*)?\\n)*[ \\t]*(?:[A-Za-z_]\\w*\\([^\\n]*\\);[ \\t]*\\n[ \\t]*)?(?:return _json\\()?([^\\n]*)').exec(dp);
-  if (!m) return null;
-  const names = [...m[1].matchAll(/\b(handle[A-Za-z0-9_]+|p2_[a-z_0-9]+|p3_[a-z_0-9]+)\b/g)].map(x => x[1]);
+  if (!ROUTES[action]) return null;
+  const names = [ROUTES[action].run];
   let body = '';
   names.forEach(n => { const b = funcBody(n); if (b) { body += b; [...b.matchAll(/\b(handle[A-Za-z0-9_]+)\(payload/g)].forEach(x => { body += funcBody(x[1]) || ''; }); } });
   return body;
