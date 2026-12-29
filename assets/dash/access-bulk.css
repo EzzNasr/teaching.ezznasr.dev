@@ -1,0 +1,17 @@
+/* Lesson access page: page width, and the Bulk access tab. */
+:root { --d-w: 1180px; --d-kpis: 6; }  /* bulk access */
+  .bk-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+  .bk-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin: 12px 0; }
+  .bk-box { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--surface-soft); min-width: 0; }
+  .bk-box h3 { margin: 0 0 8px; font: 700 12px var(--mono); color: var(--ink); letter-spacing: .03em; }
+  .bk-list { max-height: 340px; overflow: auto; margin-top: 8px; border-top: 1px solid var(--line); }
+  .bk-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 2px 4px; position: sticky; top: 0; background: var(--surface-soft); color: var(--ink); font: 700 12px var(--sans); }
+  .bk-head .ac-btn { padding: 3px 8px; font-size: 10px; }
+  .bk-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; color: var(--ink-dim); font: 11px var(--mono); }
+  .bk-sum { margin: 10px 0 0; color: var(--ink-dim); font: 600 12px/1.5 var(--sans); }
+  .bk-result { margin: 14px 0 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface-soft); font: 12px/1.55 var(--sans); color: var(--ink); }
+  .bk-result ul { margin: 6px 0 0; padding-inline-start: 18px; max-height: 180px; overflow: auto; }
+  .bk-result .bad { color: var(--low); }
+  .bk-stale { opacity: .6; }
+  .bk-tabs { row-gap: 6px; }
+  .dash-section > .ac-preview:empty { display: none; }
