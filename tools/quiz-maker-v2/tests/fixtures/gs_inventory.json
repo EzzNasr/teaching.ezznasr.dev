@@ -259,7 +259,7 @@
   "FU2_LOGIC_VERSION": {
    "kind": "var",
    "file": "tools/quiz-maker-v2/apps_script/FollowupLogic.gs",
-   "hash": "5df1bfab77e35c04"
+   "hash": "bd0ec4b0645cdb58"
   },
   "FU2_NOTIFY_CALLBACK_MAX": {
    "kind": "var",

@@ -7,7 +7,7 @@ browser with invented results. Also guards against the page being overwritten by
 """
 import json, os, sys, threading
 from functools import partial
-from http.server import ThreadingHTTPServer
+from site_server import ThreadingHTTPServer
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import e2e_support_reset as S

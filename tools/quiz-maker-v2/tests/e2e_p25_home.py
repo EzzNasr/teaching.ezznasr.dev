@@ -4,7 +4,7 @@ Three main subject cards in order (Programming, Math, Science), English in a sma
 subject link opens a real page (200, its own <h1>), no sideways scroll, the cards stack on a phone."""
 import os, sys, threading
 from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from site_server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))

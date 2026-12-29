@@ -5,7 +5,7 @@ already texted (unticked) and the number of messages; preview, test send by defa
 older server that ignores kind is refused. 390 px and 1280 px, light and dark, Arabic and English, no sideways scroll."""
 import os, sys, threading
 from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from site_server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
