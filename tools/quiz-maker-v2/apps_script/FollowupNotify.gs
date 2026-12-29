@@ -6,14 +6,12 @@
 // snooze or mark done from Telegram. Also the three sheets and four actions the page uses.
 //
 // Depends on (all optional at load time, checked when used):
-//   Code.gs   : _props, _tgAdminIds, _tgCall, _esc, _prettyLesson, _withLock, _sheetByName, _dataSs,
-//               _fmt, _cairoIso, TZ, _requireAdminAny, p2_audit
+//   Code.gs   : db_, _props, _tgAdminIds, _tgCall, _esc, _prettyLesson, _withLock, _fmt, _cairoIso, TZ, _requireAdminAny, p2_audit
 //   S5        : fu2_core_overviewInternal_()          (FollowupRouter.gs)
 //   S3        : fu2_logic_dueNow_(overview, nowIso)   (FollowupLogic.gs, generated)
 // Exposes to S5   : fu2_notify_routes_(), fu2_notify_overviewHook_(overview),
 //                   fu2_notify_telegramCallback_(cq), fu2_notify_installTrigger(), fu2_notify_removeTrigger()
-// New sheets (only these): FollowupNotifications, FollowupDone, NotifySettings.
-// No existing sheet or column is touched. Nothing here edits Code.gs.
+// Tables: FollowupNotifications (what was sent), FollowupDone (marked done by hand), NotifySettings (one row per group).
 // =====================================================================================
 
 var FU2_NOTIFY_TZ_LABEL = "Alex";             // the only word a person ever reads for this time zone
@@ -22,13 +20,6 @@ var FU2_NOTIFY_QUIET_FROM = 8;                // sends allowed from 08:00 ...
 var FU2_NOTIFY_QUIET_TO = 22;                 // ... until 22:00 (exclusive)
 var FU2_NOTIFY_PAGE = "https://teaching.ezznasr.dev/dashboard/followup.html";
 var FU2_NOTIFY_CALLBACK_MAX = 64;             // Telegram's callback_data limit, in bytes
-
-var FU2_NOTIFY_LOG_SHEET = "FollowupNotifications";
-var FU2_NOTIFY_LOG_HEADERS = ["group_key", "group", "session_date", "event", "fired_at", "count"];
-var FU2_DONE_SHEET = "FollowupDone";
-var FU2_DONE_HEADERS = ["group_key", "kind", "session_date", "marked_at", "by"];
-var FU2_SETTINGS_SHEET = "NotifySettings";
-var FU2_SETTINGS_HEADERS = ["group_key", "enabled", "hour", "snooze_until", "updated_at", "updated_by"];
 
 // event key -> the manual "done" kind it can be marked with. parents_* and attendance finish by themselves.
 var FU2_NOTIFY_DONE_KIND = { remind_watch: "watch", remind_hw: "hw", advance_lessons: "advance" };
@@ -61,34 +52,6 @@ function fu2_notify_cell_(v) {
   return String(v).trim();
 }
 
-function fu2_notify_rows_(sheet) {
-  if (!sheet || sheet.getLastRow() < 2) return [];
-  var values = sheet.getRange(1, 1, sheet.getLastRow(), sheet.getLastColumn()).getValues();
-  var head = values[0], out = [];
-  for (var i = 1; i < values.length; i++) {
-    var o = { _row: i + 1 };
-    for (var j = 0; j < head.length; j++) if (head[j] !== "") o[head[j]] = values[i][j];
-    out.push(o);
-  }
-  return out;
-}
-
-// Appends one row and stores every cell as plain text, so "2026-11-07" never becomes a date cell
-// and a group key never becomes a number.
-function fu2_notify_appendText_(sheet, vals) {
-  sheet.appendRow(vals);
-  var r = sheet.getLastRow(), rng = sheet.getRange(r, 1, 1, vals.length);
-  rng.setNumberFormat("@");
-  rng.setValues([vals.map(function (v) { return v === null || v === undefined ? "" : String(v); })]);
-  return r;
-}
-
-function fu2_notify_writeRowText_(sheet, row, vals) {
-  var rng = sheet.getRange(row, 1, 1, vals.length);
-  rng.setNumberFormat("@");
-  rng.setValues([vals.map(function (v) { return v === null || v === undefined ? "" : String(v); })]);
-}
-
 function fu2_notify_audit_(payload, action, target, before, after) {
   try {
     if (typeof p2_audit !== "function") return;
@@ -102,7 +65,7 @@ function fu2_notify_by_(payload) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Sheets: settings and done (read once each by the hook, written under the lock)
+// Tables: settings and done (read once each by the hook, written under the lock)
 // ---------------------------------------------------------------------------------------------
 function fu2_notify_defaults_() { return { enabled: true, hour: FU2_NOTIFY_HOUR_DEFAULT, snooze_until: "" }; }
 
@@ -115,20 +78,20 @@ function fu2_notify_settingsFromRow_(r) {
   };
 }
 
-// {group_key: {enabled,hour,snooze_until}} for the groups that have a row. Does not create the sheet.
+// {group_key: {enabled,hour,snooze_until}} for the groups that have a row.
 function fu2_notify_settingsMap_() {
   var out = {};
-  fu2_notify_rows_(_dataSs().getSheetByName(FU2_SETTINGS_SHEET)).forEach(function (r) {
+  db_("NotifySettings").rows().forEach(function (r) {
     var k = fu2_notify_cell_(r.group_key);
     if (k) out[k] = fu2_notify_settingsFromRow_(r);   // later rows win
   });
   return out;
 }
 
-// {group_key: ["watch|2026-11-07", ...]}. Does not create the sheet.
+// {group_key: ["watch|2026-11-07", ...]}
 function fu2_notify_doneMap_() {
   var out = {};
-  fu2_notify_rows_(_dataSs().getSheetByName(FU2_DONE_SHEET)).forEach(function (r) {
+  db_("FollowupDone").rows().forEach(function (r) {
     var k = fu2_notify_cell_(r.group_key), kind = fu2_notify_cell_(r.kind), d = fu2_notify_cell_(r.session_date);
     if (!k || !kind || !d) return;
     var s = kind + "|" + d;
@@ -163,12 +126,12 @@ function fu2_notify_markDone_(payload) {
   if (!FU2_NOTIFY_KINDS.hasOwnProperty(kind)) throw new Error("Unknown kind.");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Invalid session date.");
   return _withLock(function () {
-    var sh = _sheetByName(_dataSs(), FU2_DONE_SHEET, FU2_DONE_HEADERS);
-    var exists = fu2_notify_rows_(sh).some(function (r) {
+    var done = db_("FollowupDone");
+    var exists = done.rows().some(function (r) {
       return fu2_notify_cell_(r.group_key) === group && fu2_notify_cell_(r.kind) === kind && fu2_notify_cell_(r.session_date) === date;
     });
     if (!exists) {
-      fu2_notify_appendText_(sh, [group, kind, date, fu2_notify_now_(), fu2_notify_by_(payload)]);
+      done.add({ group_key: group, kind: kind, session_date: date, marked_at: fu2_notify_now_(), by: fu2_notify_by_(payload) });
       fu2_notify_audit_(payload, "fu2_mark_done", group, "", kind + "|" + date);
     }
     return { ok: true, done: fu2_notify_doneMap_()[group] || [] };
@@ -203,17 +166,17 @@ function fu2_notify_settingsSave_(payload) {
 
 // Merges a patch into the group's settings row (creates it on first use). Call inside the lock.
 function fu2_notify_writeSettings_(group, patch, payload) {
-  var sh = _sheetByName(_dataSs(), FU2_SETTINGS_SHEET, FU2_SETTINGS_HEADERS);
-  var rows = fu2_notify_rows_(sh), row = null;
-  rows.forEach(function (r) { if (fu2_notify_cell_(r.group_key) === group) row = r; });
+  var table = db_("NotifySettings"), row = null;
+  table.rows().forEach(function (r) { if (fu2_notify_cell_(r.group_key) === group) row = r; });
   var before = row ? fu2_notify_settingsFromRow_(row) : fu2_notify_defaults_();
   var after = {
     enabled: patch.hasOwnProperty("enabled") ? patch.enabled : before.enabled,
     hour: patch.hasOwnProperty("hour") ? patch.hour : before.hour,
     snooze_until: patch.hasOwnProperty("snooze_until") ? patch.snooze_until : before.snooze_until,
   };
-  var vals = [group, after.enabled ? "TRUE" : "FALSE", after.hour, after.snooze_until, fu2_notify_now_(), fu2_notify_by_(payload)];
-  if (row) fu2_notify_writeRowText_(sh, row._row, vals); else fu2_notify_appendText_(sh, vals);
+  var rec = { group_key: group, enabled: after.enabled ? "TRUE" : "FALSE", hour: after.hour, snooze_until: after.snooze_until,
+              updated_at: fu2_notify_now_(), updated_by: fu2_notify_by_(payload) };
+  if (row) table.update(row._row, rec); else table.add(rec);
   fu2_notify_audit_(payload, "fu2_notify_settings", group, before, after);
   return after;
 }
@@ -360,18 +323,20 @@ function fu2_notify_tick_() {
     var claimed = [];
     try {
       _withLock(function () {
-        var sh = _sheetByName(_dataSs(), FU2_NOTIFY_LOG_SHEET, FU2_NOTIFY_LOG_HEADERS);
-        var seen = {};
-        fu2_notify_rows_(sh).forEach(function (r) {
+        var log = db_("FollowupNotifications"), seen = {}, fresh = [];
+        log.rows().forEach(function (r) {
           seen[fu2_notify_logKey_(fu2_notify_cell_(r.group_key), fu2_notify_cell_(r.session_date), fu2_notify_cell_(r.event))] = 1;
         });
         due.forEach(function (d) {
           var lk = fu2_notify_logKey_(String(d.group_key), String(d.session_date || ""), String(d.key));
           if (seen[lk]) return;
           seen[lk] = 1;
-          fu2_notify_appendText_(sh, [d.group_key, d.group || "", d.session_date || "", d.key, fu2_notify_now_(), d.count]);
-          claimed.push(d);
+          fresh.push(d);
         });
+        log.addAll(fresh.map(function (d) {
+          return { group_key: d.group_key, group: d.group || "", session_date: d.session_date || "", event: d.key, fired_at: fu2_notify_now_(), count: d.count };
+        }));
+        claimed = fresh;   // only what is safely in the log is sent
       }, 5000);
     } catch (busy) {
       return { ok: true, sent: 0, busy: true };
@@ -395,14 +360,11 @@ function fu2_notify_tick_() {
 function fu2_notify_unclaim_(items) {
   try {
     _withLock(function () {
-      var sh = _sheetByName(_dataSs(), FU2_NOTIFY_LOG_SHEET, FU2_NOTIFY_LOG_HEADERS);
-      var wanted = {};
+      var log = db_("FollowupNotifications"), wanted = {};
       items.forEach(function (d) { wanted[fu2_notify_logKey_(String(d.group_key), String(d.session_date || ""), String(d.key))] = 1; });
-      var rows = fu2_notify_rows_(sh).filter(function (r) {
+      log.remove(log.rows().filter(function (r) {
         return wanted[fu2_notify_logKey_(fu2_notify_cell_(r.group_key), fu2_notify_cell_(r.session_date), fu2_notify_cell_(r.event))];
-      });
-      rows.sort(function (a, b) { return b._row - a._row; });   // bottom first so row numbers stay valid
-      rows.forEach(function (r) { sh.deleteRows(r._row, 1); });
+      }).map(function (r) { return r._row; }));
     }, 5000);
   } catch (e) { console.error("fu2 notify unclaim failed: " + e); }
 }
