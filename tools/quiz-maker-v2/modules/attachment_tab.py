@@ -20,7 +20,8 @@ import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 
 from modules import common, drive_bridge, background, theme
-from modules import lesson_paths, widgets
+from modules import widgets
+from modules.lesson_picker import LessonPicker
 
 
 def _msg(e):
@@ -28,7 +29,7 @@ def _msg(e):
     return str(e) or e.__class__.__name__
 
 
-class AttachmentTab(ttk.Frame):
+class AttachmentTab(LessonPicker, ttk.Frame):
     def __init__(self, parent, site_root_var, status_var):
         super().__init__(parent)
         self.site_root_var = site_root_var
@@ -130,56 +131,12 @@ class AttachmentTab(ttk.Frame):
 
         self._refresh_groups()
 
-    # -- helpers ----------------------------------------------------------
-
-    def _subject_slug(self):
-        label = self.subject_var.get()
-        for slug, name in common.SUBJECTS:
-            if name == label:
-                return slug
-        return common.slugify(label)
-
-    def _refresh_groups(self):
-        site_root = self.site_root_var.get().strip()
-        subject_slug = self._subject_slug()
-        relpaths = lesson_paths.list_lesson_groups(site_root, subject_slug) if site_root else []
-        if not relpaths:
-            relpaths = [""]
-        self._group_map = {lesson_paths.group_display_name(rp): rp for rp in relpaths}
-        display_values = list(self._group_map.keys())
-        self.group_combo["values"] = display_values
-        if display_values and self.group_var.get() not in display_values:
-            self.group_var.set(display_values[0])
-        elif not display_values:
-            self.group_var.set("")
-        self._refresh_lessons()
-
-    def _group_relpath(self):
-        return self._group_map.get(self.group_var.get(), "")
-
-    def _lesson_dir(self):
-        site_root = self.site_root_var.get().strip()
-        subject_slug = self._subject_slug()
-        group_relpath = self._group_relpath()
-        lesson_slug = self.lesson_var.get().strip()
-        if not (site_root and lesson_slug):
-            return None
-        return os.path.join(lesson_paths.group_dir(site_root, subject_slug, group_relpath), lesson_slug)
-
     def _attachments_path(self):
         lesson_dir = self._lesson_dir()
         return os.path.join(lesson_dir, "attachments.json") if lesson_dir else None
 
     def _refresh_lessons(self):
-        site_root = self.site_root_var.get().strip()
-        subject_slug = self._subject_slug()
-        group_relpath = self._group_relpath()
-        lessons = lesson_paths.list_existing_lessons(site_root, subject_slug, group_relpath) if site_root else []
-        self.lesson_combo["values"] = lessons
-        if lessons and self.lesson_var.get() not in lessons:
-            self.lesson_var.set(lessons[0])
-        elif not lessons:
-            self.lesson_var.set("")
+        self._fill_combo(self.lesson_combo, self.lesson_var, self._lessons_in_group())
         self._refresh_attachment_list()
 
     def _load_attachments(self):
