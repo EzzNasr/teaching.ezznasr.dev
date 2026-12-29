@@ -95,9 +95,12 @@ function p4_findTeacherToken_(raw) {
 // ============================================================================
 function p4_anon_() { return { kind: "anon", via: "none", id: "", subjects: [], principal: "" }; }
 
+// Every account as {values, c}: values[i][c.phone - 1] is one cell, row 0 is the column names (read cells with p4_cell_).
+// Stops with a readable error when a column sign-in depends on was renamed or deleted.
 function p4_readStudents_() {
-  var values = _students().getDataRange().getValues();
-  return { values: values, c: _studentCols(values[0]) };
+  var rows = _studentRows(), names = rows.length ? Object.keys(rows[0]) : [];
+  return { values: [names].concat(rows.map(function (r) { return names.map(function (n) { return r[n]; }); })),
+           c: rows.length ? _studentCols(names) : {} };
 }
 
 function p4_cell_(S, i, name) {
@@ -362,10 +365,8 @@ function p4_resolveWritten_(payload, matchStudent) {
   var sid = String(payload.submission_id == null ? "" : payload.submission_id).trim();
   var qid = String(payload.question_id == null ? "" : payload.question_id).trim();
   if (!sid || !qid) return null;
-  var sh = _dataSs().getSheetByName("WrittenAnswers");
-  if (!sh || sh.getLastRow() < 2) return null;
   var hit = null;
-  _sheetValuesAsObjects(sh).forEach(function (r) {
+  db_("WrittenAnswers").objects().forEach(function (r) {
     if (hit) return;
     if (String(r.submission_id).trim() !== sid || String(r.question_id).trim() !== qid) return;
     if (matchStudent && payload.student && !_phonesMatch(r.student_id, payload.student)) return;
