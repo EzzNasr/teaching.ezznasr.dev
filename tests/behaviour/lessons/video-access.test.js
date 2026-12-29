@@ -1,7 +1,7 @@
 // Who gets a lesson video's link, and what everyone else is told instead.
 'use strict';
 const { start, describe, it, eq, ok, has, refused, finish } = require('../_backend');
-const { L, VIDEO, EMBED, quietly, cast } = require('./_lessons');
+const { L, VIDEO, EMBED, quiz, putQuiz, quietly, cast } = require('./_lessons');
 
 const hidden = (r, note) => ok(!/AAAAAAAAAAA|BBBBBBBBBBB|embed_url/.test(JSON.stringify(r)), (note || 'the answer') + ' gives the link away: ' + JSON.stringify(r));
 const withVideo = (o = {}, locked = true, slot = 'lesson') => { const be = start(o); has(be.send('admin_set_video', { lesson: L.prog, slot, video_url: VIDEO, locked }, be.owner), { ok: true }); return be; };
@@ -197,6 +197,36 @@ describe('a video in several parts', () => {
     be.send('admin_set_video', { lesson: L.prog, slot: 'lesson', locked: false }, be.owner);
     be.edit('Videos', { slot: 'lesson-2' }, { locked: true }); be.wait({ seconds: 61 });
     hidden(watch(be, null));
+  });
+});
+
+describe('end dates the owner types into the sheet by hand', () => {
+  const TABS = ['Entitlements', 'QuizAccess', 'GroupGrants'];
+  const setup = () => {
+    const be = withVideo(), sara = be.student('Sara'), late = be.student('Late'); putQuiz(be, L.prog, quiz());
+    has(be.send('admin_set_quiz_lock', { lesson: L.prog, locked: true }, be.owner), { ok: true });
+    has(be.send('admin_group_add', { group: 'G', phones: [sara.phone] }, be.owner), { ok: true });
+    ['access', 'quiz_access'].forEach(x => has(be.send('admin_group_grant_' + x, { group: 'G', scope: L.prog, lesson: L.prog, never: true }, be.owner), { ok: true }));
+    const type = value => TABS.forEach(tab => ok(be.edit(tab, tab === 'GroupGrants' ? { group_key: 'g' } : { phone: sara.phone }, { expires_at: value }) > 0, tab));
+    const opened = who => [!!watch(be, who).embed_url, !!be.send('get_quiz', { lesson: L.prog }, who).quiz];
+    const join = () => has(be.send('admin_group_add', { group: 'G', phones: [late.phone] }, be.owner), { ok: true });
+    return { be, sara, late, type, opened, join };
+  };
+
+  it('a date stands for that day even when the sheet is set to another time zone', () => {
+    const { be, sara, late, type, opened, join } = setup();
+    be.world.books.STUDENTS.getSpreadsheetTimeZone = () => 'Asia/Tokyo';
+    type(new Date('2026-12-02T15:00:00Z'));                       // 3 December, as typed in that sheet
+    be.setNow('2026-12-03T10:00:00Z'); eq(opened(sara), [true, true]); join(); eq(opened(late), [true, true]);
+    eq(['Entitlements', 'QuizAccess'].map(tab => be.rows(tab).find(r => r.phone === late.phone).expires_at), ['2026-12-03', '2026-12-03']);
+    be.setNow('2026-12-04T10:00:00Z'); eq(opened(sara), [false, false]);
+  });
+
+  it('a date nobody can read opens nothing, for the student or for those who join her group', () => {
+    ['next week', '31/12/2026'].forEach(typed => {
+      const { sara, late, type, opened, join } = setup(); eq(opened(sara), [true, true]);
+      type(typed); eq(opened(sara), [false, false], typed); join(); eq(opened(late), [false, false], typed + ', joined later');
+    });
   });
 });
 finish();

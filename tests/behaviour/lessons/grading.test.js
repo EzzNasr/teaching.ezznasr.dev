@@ -106,4 +106,11 @@ describe('model answers and maximum marks', () => {
     turnedAway(be, p, STRANGERS, 'admin_get_written_models', { lesson: L.math }); [p.teacher, p.helper, p.assistant, be.owner].forEach(w => eq(be.send('admin_get_written_models', { lesson: L.math }, w).models.length, 3)); turnedAway(be, p, ['teacher', 'helper'], 'admin_get_written_models', { lesson: L.prog });
   });
 });
+
+describe('model answers that name a question twice', () => {
+  it('keep one row for it, holding the last one given', () => {
+    const be = ready(); models(be, L.prog2, MODELS.concat(Object.assign({}, MODELS[0], { model_answer: 'the newer one' })));
+    eq(be.rows('WrittenModels').filter(r => r.lesson === L.prog2 && r.question_id === 'w1').map(r => r.model_answer), ['the newer one']);
+  });
+});
 finish();
