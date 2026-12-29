@@ -34,6 +34,13 @@ function p4_inSubjects_(ctx, v) {
   return !!s && subs.indexOf(s) >= 0;
 }
 
+// Which lesson a saved quiz result or homework is for, good enough to tell its subject. `lesson` holds only the folder name
+// ("chapter-1-lesson-1"), so the full path comes first; rows from before that column have the subject.
+var P4_RESULT_COLS_ = ["student_id", "lesson", "lesson_path", "subject"];
+function p4_resultLesson_(row) {
+  return [row.lesson_path, row.lesson, row.subject].filter(function (v) { return p4_subjectOf(String(v == null ? "" : v)); })[0] || "";
+}
+
 // The rows of a table, cleaned as for a page; with `columns`, only these columns, as stored (for tables with very large cells).
 // The first argument is not used any more; the test of the dashboard's teacher split still passes it.
 function p4_rows_(ss, name, columns) {
@@ -124,8 +131,8 @@ function p4_linkedSet_(ctx) {
     p4_rows_(null, "Entitlements").forEach(function (r) { if (p4_inSubjects_(ctx, r.scope)) p4_mark_(set, r.phone); });
     p4_rows_(null, "QuizAccess").forEach(function (r) { if (p4_inSubjects_(ctx, r.lesson)) p4_mark_(set, r.phone); });
     // 3. quiz result or submission for a lesson in scope
-    p4_rows_(null, "QuizResults", ["student_id", "lesson"]).forEach(function (r) { if (p4_inSubjects_(ctx, r.lesson)) p4_mark_(set, r.student_id); });
-    p4_rows_(null, "Submissions", ["student_id", "lesson"]).forEach(function (r) { if (p4_inSubjects_(ctx, r.lesson)) p4_mark_(set, r.student_id); });
+    p4_rows_(null, "QuizResults", P4_RESULT_COLS_).forEach(function (r) { if (p4_inSubjects_(ctx, p4_resultLesson_(r))) p4_mark_(set, r.student_id); });
+    p4_rows_(null, "Submissions", P4_RESULT_COLS_).forEach(function (r) { if (p4_inSubjects_(ctx, p4_resultLesson_(r))) p4_mark_(set, r.student_id); });
     // 4. payment or subscription request for a scope in scope
     p4_rows_(null, "Payments").forEach(function (r) { if (p4_inSubjects_(ctx, r.scope)) p4_mark_(set, r.phone); });
   }
@@ -161,8 +168,8 @@ function p4_attribution_() {
   };
   p4_rows_(null, "Entitlements").forEach(function (r) { addSubj(r.phone, r.scope); });
   p4_rows_(null, "QuizAccess").forEach(function (r) { addSubj(r.phone, r.lesson); });
-  p4_rows_(null, "QuizResults", ["student_id", "lesson"]).forEach(function (r) { addSubj(r.student_id, r.lesson); });
-  p4_rows_(null, "Submissions", ["student_id", "lesson"]).forEach(function (r) { addSubj(r.student_id, r.lesson); });
+  p4_rows_(null, "QuizResults", P4_RESULT_COLS_).forEach(function (r) { addSubj(r.student_id, p4_resultLesson_(r)); });
+  p4_rows_(null, "Submissions", P4_RESULT_COLS_).forEach(function (r) { addSubj(r.student_id, p4_resultLesson_(r)); });
   p4_rows_(null, "Payments").forEach(function (r) { addSubj(r.phone, r.scope); });
   var owners = {};   // read here, not through p4_ownersMap_, so the per-request ctx cache is left alone
   p4_rows_(null, "GroupOwners").forEach(function (r) { var gk = _groupKey(r.group); if (gk && !owners.hasOwnProperty(gk)) owners[gk] = p4_idKey_(r.owner_id); });
@@ -230,6 +237,7 @@ function p4_judge_(ctx, row, rule) {
   if (!row || typeof row !== "object") return -1;
   var v;
   if (rule.student) { v = p4_pick_(row, rule.student); if (v === undefined) return -1; if (!p4_ownsStudent(ctx, v)) return 0; }
+  if (rule.result && !p4_inSubjects_(ctx, p4_resultLesson_(row))) return 0;
   if (rule.lesson) { v = p4_pick_(row, rule.lesson); if (v === undefined) return -1; if (!p4_inSubjects_(ctx, v)) return 0; }
   if (rule.group) { v = p4_pick_(row, rule.group); if (v === undefined) return -1; if (!p4_ownsGroup(ctx, v)) return 0; }
   return 1;
@@ -307,8 +315,8 @@ function p4f_admin_get_all(resp, ctx, payload) {
   if (!p4_scoped_(ctx) || !resp || resp.ok === false) return resp;
   p4_allowKeys_(resp, ["ok", "students", "quiz_results", "submissions"], "get_all");
   resp.students = p4_filterRows_(resp.students, ctx, { student: ["phone"] }, "get_all.students");
-  resp.quiz_results = p4_filterRows_(resp.quiz_results, ctx, { student: ["student_id"], lesson: ["lesson"] }, "get_all.quiz_results");
-  resp.submissions = p4_filterRows_(resp.submissions, ctx, { student: ["student_id"], lesson: ["lesson"] }, "get_all.submissions");
+  resp.quiz_results = p4_filterRows_(resp.quiz_results, ctx, { student: ["student_id"], result: true }, "get_all.quiz_results");
+  resp.submissions = p4_filterRows_(resp.submissions, ctx, { student: ["student_id"], result: true }, "get_all.submissions");
   return resp;
 }
 

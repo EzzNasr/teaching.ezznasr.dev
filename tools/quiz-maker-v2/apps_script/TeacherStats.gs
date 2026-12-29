@@ -135,8 +135,8 @@ function p4s_compute_() {
     videos: p4s_read_("Videos", ["lesson", "embed_url"]),
     lessons: p4s_read_("Lessons", ["lesson", "locked"]),
     quizzes: p4s_read_("Quizzes", ["lesson", "locked"]),
-    results: p4s_read_("QuizResults", ["student_id", "lesson"], ["date"]),
-    subs: p4s_read_("Submissions", ["student_id", "lesson"], ["date"]),
+    results: p4s_read_("QuizResults", ["student_id", "lesson"], ["date", "lesson_path", "subject"]),
+    subs: p4s_read_("Submissions", ["student_id", "lesson"], ["date", "lesson_path", "subject"]),
     written: p4s_read_("WrittenAnswers", ["lesson", "awarded"], ["uploaded_at"]),
     ent: p4s_read_("Entitlements", ["phone", "scope"]),
     qa: p4s_read_("QuizAccess", ["phone", "lesson"]),
@@ -193,7 +193,7 @@ function p4s_compute_() {
   // ---- quiz results / submissions: activity and linkage
   [["results", true], ["subs", false]].forEach(function (pair) {
     (S[pair[0]] || []).forEach(function (r) {
-      var sj = p4s_subject_(r.lesson), k = p4s_pk_(r.student_id);
+      var sj = p4s_subject_(p4_resultLesson_(r)), k = p4s_pk_(r.student_id);
       if (k) people[sj][k] = true;
       var d = p4s_date_(r.date), recent = d !== "" && d >= since30;
       if (recent && k) active[sj][k] = true;
