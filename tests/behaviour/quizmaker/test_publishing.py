@@ -2,6 +2,7 @@
 import base64
 import json
 import os
+import threading
 import tkinter as tk
 from tkinter import ttk
 
@@ -241,6 +242,74 @@ def video_parts():
                   d.state(dlg, "Save parts") == "disabled")
         d.backend.offline = True
         d.press_with_dialog(d.quiz, "Parts…", unread)
+
+
+def changes_while_generating():
+    """what is changed while a lesson is being generated is not counted as part of it"""
+    with qm.Desk(bridge=False) as d:
+        d.choose(d.quiz, subject=G1[0], group=G1[1])
+        d.paste(d.quiz, "TF: ok\nCorrect: True\n")
+        d.fill(d.quiz, lesson_name="Chapter 1 Lesson 1")
+        next(qm.find(d.quiz, tk.Button, "Generate lesson files")).invoke()
+        d.fill(d.quiz, lesson_desc="typed while it was still working")
+        d.wait()
+        check("words typed while generating still show as unsaved", "unsaved" in d.quiz.lesson_banner_var.get(),
+              d.quiz.lesson_banner_var.get())
+    with qm.Desk() as d:
+        release = threading.Event()
+        d.backend.reply["admin_set_quiz_content"] = lambda p: (release.wait(10), {"ok": True})[1]
+        d.choose(d.quiz, subject=G1[0], group=G1[1])
+        d.paste(d.quiz, "TF: one\nCorrect: True\n\nTF: two\nCorrect: True\n")
+        d.fill(d.quiz, lesson_name="Chapter 1 Lesson 1")
+        next(qm.find(d.quiz, tk.Button, "Generate lesson files")).invoke()
+
+        def add(dlg):
+            box = next(w for w in qm.find(dlg, tk.Text) if str(w.cget("state")) == "normal")
+            box.insert("1.0", "TF: added later\nCorrect: True\n")
+            d.button_in(dlg, "Add questions")
+            d.root.after(100, release.set)
+        d.press_with_dialog(d.quiz, "+ Bulk paste...", add)
+        sent = json.loads(d.backend.sent("admin_set_quiz_content")[0]["content_json"])["questions"]
+        check("a question added while generating is not sent", len(sent) == 2, sent)
+        check("and the pages count the questions that were sent",
+              "2 questions" in d.text(KEY + "/index.html") and "2 questions" in d.text(KEY + "/quiz.html"),
+              d.text(KEY + "/index.html")[-900:])
+
+
+def other_lessons_parts():
+    """saving another lesson's video parts leaves the open form alone"""
+    with lesson() as d:
+        d.choose(d.quiz, lesson="chapter-1-lesson-1")
+        d.press(d.quiz, "Load for editing")
+        qm.put(d.site, qm.GRADE1 + "/other/index.html", '<div class="media-slot">\n      Video coming soon\n    </div>\n')
+        qm.put(d.site, qm.GRADE1 + "/other/quiz.html", "<div></div>")
+        d.press(d.quiz, "Refresh")
+        d.backend.reply["admin_list_videos"] = {"ok": True, "videos": [
+            {"lesson": qm.GRADE1 + "/other", "slot": "lesson", "embed_url": EMBED, "locked": True}]}
+        d.backend.reply["admin_set_video_parts"] = lambda p: {"ok": True, "lesson": p["lesson"], "locked": True, "parts": [
+            {"title": x["title"], "embed_url": x["video_url"]} for x in p["parts"]]}
+        d.choose(d.quiz, lesson="other")
+        d.fill(d.quiz, video_url="")
+
+        def save(dlg):
+            d.wait()
+            d.button_in(dlg, "Save parts")
+            d.wait()
+        d.press_with_dialog(d.quiz, "Parts…", save)
+        check("the parts were saved for the other lesson",
+              [c["lesson"] for c in d.backend.sent("admin_set_video_parts")] == [qm.GRADE1 + "/other"], d.backend.calls)
+        check("the video box of the open lesson is not filled with them", d.quiz.video_url_var.get() == "",
+              d.quiz.video_url_var.get())
+
+
+def model_answers_with_no_bridge():
+    """with no bridge, Update assignment page says the model answers were not saved"""
+    with lesson(bridge=False) as d:
+        d.paste(d.assign, QUESTIONS)
+        d.fill(d.assign, prompt="Answer these.")
+        d.press(d.assign, "Update assignment page")
+        check("warned that the model answers were saved nowhere",
+              d.heard("Model answers not saved", kind="warning"), d.said())
 
 
 def listed(d):
@@ -508,4 +577,4 @@ def deploy_button():
 
 run([on_generate, quiz_content_refused, offline, odd_answers, video_buttons, video_without_bridge, address_forms,
      video_parts, attachments, assignment_update, lesson_tags, site_assets, git_and_deploy, deploy_window,
-     deploy_button])
+     deploy_button, changes_while_generating, other_lessons_parts, model_answers_with_no_bridge])

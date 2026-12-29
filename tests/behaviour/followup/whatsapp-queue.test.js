@@ -422,4 +422,13 @@ describe('setting the phone up', () => {
     be.runJob('fu2_wa_hoursNormal'); has(be.send('admin_fu2_wa_status', {}, be.owner), { hours: { from: 9, to: 21 } });
   });
 });
+
+describe('a queue tab from before its newer columns', () => {
+  it('still hands its waiting messages to the phone', () => {
+    const be = open(), sara = be.student('Sara'); queue(be, msg(sara));
+    ['teacher_id', 'session', 'not_after', 'dedupe_key'].forEach(c => be.loseColumn('WaOutbox', c));
+    const c = claim(be); has(c, { ok: true }); eq(c.items.map(i => [i.to, i.session]), [[wa(sara.parent), 'ezz-main']]);
+    has(out(be)[0], { status: 'sending', attempts: '1', session: 'ezz-main' });
+  });
+});
 finish();

@@ -100,6 +100,15 @@ describe('changing a package', () => {
   });
 });
 
+describe('rows sorted by hand', () => {
+  it('a new package still gets a number of its own', () => {
+    const be = world(); made(be, { name: 'First' }); made(be, { name: 'Second', lessons: [C] });
+    const top = be.rows('Packages')[0]; be.deleteRows('Packages', { id: top.id }); be.seed('Packages', be.columns('Packages'), [top]);
+    made(be, { name: 'Third', lessons: [D] });
+    eq(be.rows('Packages').map(r => [r.name, r.id]), [['Second', 2], ['First', 1], ['Third', 3]]);
+  });
+});
+
 describe('the ready-made cards', () => {
   const card = (be, o, who) => be.send('admin_subcard_save', Object.assign({ grade: S1 }, o), who || be.owner);
   it('the owner sets a price, name and payment text for one chapter or for all of them', () => {
