@@ -36,7 +36,7 @@ var DB_TABLES = {
   Quizzes: { book: "students", columns: ["lesson", "locked", "updated_at"] },
   QuizContent: { book: "students", columns: ["lesson", "content_json", "updated_at"] },
   QuizAccess: { book: "students", columns: ["phone", "lesson", "expires_at", "granted_at", "source"] },
-  WrittenModels: { book: "students", columns: ["lesson", "question_id", "max_marks", "model_answer", "prompt", "updated_at"] },
+  WrittenModels: { book: "students", columns: ["lesson", "question_id", "max_marks", "model_answer", "prompt", "updated_at"], text: ["model_answer", "prompt"] },
   Groups: { book: "students", columns: ["group", "phone", "name", "added_at"] },
   GroupGrants: { book: "students", columns: ["group_key", "group", "kind", "target", "expires_at", "granted_at"] },
   GroupOwners: { book: "students", columns: ["group", "owner_id", "created_at"], text: "all" },
@@ -47,8 +47,8 @@ var DB_TABLES = {
   // parts (lessons in several parts only): {"<video id>": [pct, duration_s]}; pct is then the whole lesson, weighted by length
   WatchProgress: { book: "students", columns: ["phone", "lesson", "pct", "duration_s", "first_at", "updated_at", "parts"], text: ["parts"] },
   LessonRequirements: { book: "students", columns: ["lesson", "quiz_required", "homework_required", "due_override", "updated_at"], text: ["due_override"] },
-  ParentNotifications: { book: "students", columns: ["student", "kind", "ref", "sent_at", "by", "note"], text: ["sent_at"] },
-  MonthlyReviews: { book: "students", columns: ["student", "month", "status", "sent_at", "note"], later: ["requirements_json"], text: ["month", "sent_at", "requirements_json"] },
+  ParentNotifications: { book: "students", columns: ["student", "kind", "ref", "sent_at", "by", "note"], text: ["student", "ref", "sent_at"] },
+  MonthlyReviews: { book: "students", columns: ["student", "month", "status", "sent_at", "note"], later: ["requirements_json"], text: ["student", "month", "sent_at", "requirements_json"] },
   TeacherTelegram: { book: "students", columns: ["teacher_id", "chat_id", "linked_at"], text: "all" },
   StudentEditLog: { book: "students", columns: ["ts", "actor_kind", "actor_id", "student_old", "student_new", "field", "old_value", "new_value"], text: "all" },
 
@@ -59,7 +59,7 @@ var DB_TABLES = {
     later: ["base_score", "base_total", "written_awarded", "written_max", "source"] },
   WrittenAnswers: { book: "data", columns: ["submission_id", "student_id", "lesson", "question_id", "drive_file_id", "awarded", "max", "note", "graded_at",
     "kind", "graded_by", "uploaded_at", "image_ids"], text: ["drive_file_id", "graded_at", "uploaded_at", "image_ids"] },
-  AuditLog: { book: "data", columns: ["at", "who", "action", "target", "before", "after"] },
+  AuditLog: { book: "data", columns: ["at", "who", "action", "target", "before", "after"], text: "all" },
   Requirements: { book: "data", columns: ["key", "label_ar", "label_en", "kind", "scope", "enabled", "in_monthly_report", "parent_message", "weight",
     "rule_json", "sort", "edited", "updated_at", "updated_by"], text: ["key"] },
   GroupRequirements: { book: "data", columns: ["group_key", "req_key", "mode", "in_monthly_report", "rule_json", "note", "updated_at", "updated_by"], text: ["group_key", "req_key"] },
