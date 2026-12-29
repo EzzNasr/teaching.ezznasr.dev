@@ -99,7 +99,7 @@ function handleAdminGroupGrantQuizAccess(payload) {
 
   return _withLock(function () {
     var spelling = _groupSpellings()[key];
-    var members = _groupMembers(key);
+    var members = _groupStudents(key);
     if (!members.length) throw new Error("That group has no members yet.");
     var who = _nameLookup(), qa = _quizAccessToWrite_();
     var granted = members.map(function (m) {

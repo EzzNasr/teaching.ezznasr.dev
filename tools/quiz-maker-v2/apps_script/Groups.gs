@@ -117,6 +117,12 @@ function _groupMembers(groupKey, who) {
   return out;
 }
 
+// Its students, each one once: a student typed twice into the sheet must not get the days twice.
+function _groupStudents(groupKey) {
+  var seen = {};
+  return _groupMembers(groupKey).filter(function (m) { var k = _phoneKey(m.phone); if (seen[k]) return false; seen[k] = true; return true; });
+}
+
 // What a group currently gives new members. `rules`: _groupGrantRows("") when the caller asks for many groups, so the table is
 // read once.
 function _groupGrantsForApi(key, rules) {
@@ -358,7 +364,7 @@ function handleAdminGroupGrantAccess(payload) {
 
   return _withLock(function () {
     var spelling = _groupSpellings()[key];
-    var members = _groupMembers(key);
+    var members = _groupStudents(key);
     if (!members.length) throw new Error("That group has no members yet.");
     var who = _nameLookup();
     var expiresAt = "", access = _accessToWrite_();

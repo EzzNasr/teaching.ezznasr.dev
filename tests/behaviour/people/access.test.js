@@ -246,6 +246,15 @@ describe('rows changed by hand', () => {
     eq(be.rows('Entitlements').map(r => [r.phone, r.scope]), [[sara.phone, A]]);
   });
 
+  it('a student listed twice in a group gets the days once, as the answer says', () => {
+    const be = start(), sara = be.student('Sara'); be.send('admin_group_add', { group: 'G', phone: sara.phone }, be.owner);
+    be.seed('Groups', be.columns('Groups'), [be.rows('Groups')[0]]);
+    [['admin_group_grant_access', { scope: A }, 'Entitlements'], ['admin_group_grant_quiz_access', { lesson: A }, 'QuizAccess']].forEach(([action, what, tab]) => {
+      const r = be.send(action, Object.assign({ group: 'G', days: 10 }, what), be.owner); has(r, { ok: true, count: 1, expires_at: be.today(10) }, action);
+      eq(be.rows(tab).map(x => x.expires_at), [be.today(10)], tab);
+    });
+  });
+
   it('taking lessons back from many also takes access whose lesson was typed with capital letters', () => {
     const be = start(), sara = be.student('Sara'); lockedVideos(be, A); grant(be, sara.phone, A);
     eq(be.edit('Entitlements', { phone: sara.phone }, { scope: A.toUpperCase() }), 1); ok(canWatch(be, sara, A));

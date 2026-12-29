@@ -51,7 +51,7 @@
   "tools/quiz-maker-v2/apps_script/WatchProgress.gs",
   "tools/quiz-maker-v2/apps_script/WrittenAnswers.gs"
  ],
- "count": 1340,
+ "count": 1341,
  "items": {
   "ATTACH_LIST_MAX": {
    "kind": "var",
@@ -1532,6 +1532,11 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Groups.gs",
    "hash": "ae9ac8acc2ea51c2"
+  },
+  "_groupStudents": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Groups.gs",
+   "hash": "f21bee2bfd17e0c3"
   },
   "_hasActiveQuizAccess": {
    "kind": "function",
@@ -4511,12 +4516,12 @@
   "handleAdminGroupGrantAccess": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Groups.gs",
-   "hash": "9d91af27edc6233d"
+   "hash": "abc238e3826dc5df"
   },
   "handleAdminGroupGrantQuizAccess": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/QuizAccess.gs",
-   "hash": "0fa49f21e2af1c02"
+   "hash": "86db8a3b54d12245"
   },
   "handleAdminGroupRemove": {
    "kind": "function",
