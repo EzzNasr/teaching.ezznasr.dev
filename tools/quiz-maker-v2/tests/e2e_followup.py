@@ -230,7 +230,7 @@ def main():
     if not os.path.exists(FIXTURE):
         print("FAIL fixture missing: " + FIXTURE)
         return 1
-    for need in ("followup.css", "followup-app.js"):
+    for need in ("followup.css", "dash/followup-core.js"):
         if not real(need):
             print("FAIL missing assets/" + need)
             return 1

@@ -8,7 +8,7 @@ const ROOT = path.join(__dirname, '..', '..', '..'), tick = (ms = 80) => new Pro
 const RR = fs.readFileSync(path.join(ROOT, 'assets', 'revenue-report.js'), 'utf8');
 async function open(page, query, hook) {
   const errors = [];
-  const dom = await JSDOM.fromFile(path.join(ROOT, 'dashboard', page), { url: 'https://t.test/dashboard/' + page + query, runScripts: 'dangerously', pretendToBeVisual: true,
+  const dom = new JSDOM(require('./page_source').pageSource('dashboard/' + page), { url: 'https://t.test/dashboard/' + page + query, runScripts: 'dangerously', pretendToBeVisual: true,
     beforeParse(w) { w.eval(RR); w.addEventListener('error', e => errors.push(e.message)); if (hook) hook(w); } });
   await tick(150); dom.errors = errors; return dom;
 }

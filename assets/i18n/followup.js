@@ -1,4 +1,4 @@
-/* Words of dashboard/followup.html («متابعة الطلاب») and its scripts (followup-app / -walk / -month / -logic / -templates
+/* Words of dashboard/followup.html («متابعة الطلاب») and its scripts (dash/followup-* / -walk / -month / -logic / -templates
    editor / lesson-combobox), Arabic ↔ English. See assets/i18n.js. Messages to parents and WhatsApp templates are NOT here:
    they stay as written (their previews carry translate="no"). Also loaded by student-summary.html. */
 window.I18n && window.I18n.add([
