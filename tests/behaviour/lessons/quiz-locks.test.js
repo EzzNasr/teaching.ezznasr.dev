@@ -112,6 +112,14 @@ describe('opening a locked quiz for one student', () => {
     has(revoke('+2' + sara.phone), { ok: true, removed: 1 }); isClosed(get(be, sara)); isOpen(get(be, mona)); refusedQuietly(be, () => revoke(sara.phone), /No matching/);
   });
 
+  it('taking it back removes every row the student has for this quiz, and nobody else\'s', () => {
+    const be = locked(), [sara, mona, ali, nour] = ['Sara', 'Mona', 'Ali', 'Nour'].map(n => be.student(n)), row = (who, lesson = L.prog) => ({ phone: who.phone, lesson, expires_at: '', granted_at: '2026-11-01 12:00:00', source: 'manual' });
+    be.seed('QuizAccess', ['phone', 'lesson', 'expires_at', 'granted_at', 'source'], [row(sara), row(mona), row(sara), row(ali), row(sara, L.prog2), row(sara), row(nour), row(mona, L.prog2)]);
+    has(be.send('admin_revoke_quiz_access', { phone: sara.phone, lesson: L.prog }, be.owner), { ok: true, removed: 3 });
+    eq(be.rows('QuizAccess').map(r => [r.phone, r.lesson]), [[mona.phone, L.prog], [ali.phone, L.prog], [sara.phone, L.prog2], [nour.phone, L.prog], [mona.phone, L.prog2]]);
+    isClosed(get(be, sara)); [mona, ali, nour].forEach(w => isOpen(get(be, w)));
+  });
+
   it('is for the owner and the teacher of that subject only, who is not told whose number it is', () => {
     const be = start(), p = cast(be, 'math'), data = { phone: p.student.phone, lesson: L.math, never: true };
     turnedAway(be, p, STRANGERS.concat('assistant', 'helper'), 'admin_grant_quiz_access', data);
@@ -126,6 +134,45 @@ describe('opening a locked quiz for one student', () => {
     turnedAway(be, p, ['teacher'], 'admin_revoke_quiz_access', { phone: p.student.phone, lesson: L.math });
     turnedAway(be, p, ['teacher'], 'admin_revoke_quiz_access', { phone: p.student.phone, lesson: L.prog });
   });
+});
+
+describe('loading a locked quiz that is open for some students only', () => {
+  // The same rule however the student got it: on her own, or through her group.
+  const ways = {
+    'opened for her': (be, sara) => has(open(be, sara.phone, { never: true }), { ok: true }),
+    'opened for her group': (be, sara) => { has(be.send('admin_group_add', { group: 'Grade 2', phones: [sara.phone] }, be.owner), { ok: true }); has(be.send('admin_group_grant_quiz_access', { group: 'Grade 2', lesson: L.prog, never: true }, be.owner), { ok: true, count: 1 }); },
+  };
+  const each = fn => Object.keys(ways).forEach(way => { const be = locked(), sara = be.student('Sara', { phone: '01000000002' }), mona = be.student('Mona'); ways[way](be, sara); fn(be, sara, mona, way); });
+  const as = (student_id, session_token) => ({ creds: { student_id, session_token } });
+
+  it('her own live sign-in loads it', () => each((be, sara) => isOpen(quietly(be, () => get(be, sara)))));
+
+  it('her phone number alone does not, however it is typed', () => each((be, sara) => {
+    ['01000000002', '+201000000002', '1000000002', 1000000002].forEach(phone => [undefined, '', null].forEach(token => isClosed(quietly(be, () => get(be, as(phone, token))))));
+  }));
+
+  it('a wrong sign-in, or her number with another student\'s sign-in, does not', () => each((be, sara, mona) => {
+    ['made-up', sara.creds.session_token.slice(0, -1), sara.creds.session_token + 'x', mona.creds.session_token, be.owner.creds.session_token, true].forEach(token => isClosed(quietly(be, () => get(be, as(sara.phone, token)), String(token))));
+    isClosed(get(be, as('', sara.creds.session_token))); isClosed(get(be, as(undefined, sara.creds.session_token)));
+  }));
+
+  it('another student\'s own sign-in does not, not even with a word about her', () => each((be, sara, mona) => {
+    isClosed(get(be, mona)); isClosed(get(be, as(mona.phone, sara.creds.session_token)));
+  }));
+
+  it('a sign-in replaced by a newer one gets no questions and is told why; the newer one loads it', () => each((be, sara) => {
+    const now = be.signIn(sara), r = quietly(be, () => get(be, sara)); isClosed(r); has(r, { session_replaced: true }); isOpen(get(be, now));
+    ok(!get(be, null).session_replaced, 'a visitor was never signed in');
+  }));
+
+  it('the same holds when the page names the lesson by its short name and its full address', () => each((be, sara) => {
+    const ask = who => be.send('get_quiz', { lesson: last(L.prog), lesson_path: L.prog }, who); isClosed(ask(as(sara.phone))); isOpen(ask(sara));
+  }));
+
+  it('a quiz that is not locked loads as before for everyone: a visitor, a phone alone, an old or wrong sign-in', () => each((be, sara, mona) => {
+    lock(be, false); const now = be.signIn(sara);
+    [null, as(sara.phone), sara, as(sara.phone, 'made-up'), as(sara.phone, mona.creds.session_token), mona, now].forEach(who => { const r = quietly(be, () => get(be, who)); isOpen(r); ok(!('need' in r) && !r.session_replaced, JSON.stringify(r)); });
+  }));
 });
 
 describe('opening a locked quiz for a group', () => {
