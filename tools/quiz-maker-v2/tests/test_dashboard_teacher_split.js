@@ -36,14 +36,14 @@ const SHEETS = {
 };
 const bctx = vm.createContext({ console, ROWS: STUDENTS, SHEETS, JSON, String, Object, Array, Number, Math });
 vm.runInContext([
-  line(src, 'P4_SUBJECTS'),
+  line(src, 'P4_SUBJECTS'), line(src, 'P4_RESULT_COLS_'),
   'function p4_readStudents_(){ var c = {}; ROWS[0].forEach(function(h, k){ c[h] = k + 1; }); return { values: ROWS, c: c }; }',
   'function _ss(){ return {}; } function _dataSs(){ return {}; }',
   'function p4_rows_(ss, name){ return SHEETS[name] || []; }',
   'function _normalizePhone(p){ return String(p == null ? "" : p).replace(/\\D/g, ""); }',
   'function _canonicalPhone(p){ return _normalizePhone(p); }',
   'function _groupKey(g){ return String(g == null ? "" : g).trim().toLowerCase(); }',
-  ['p4_subjectOf', 'p4_parseScope_', 'p4_cell_', 'p4_roleOf_', 'p4_scopeOf_', 'p4_idOf_', 'p4_idKey_', '_isTruthyFlag', '_phoneKey',
+  ['p4_subjectOf', 'p4_resultLesson_', 'p4_parseScope_', 'p4_cell_', 'p4_roleOf_', 'p4_scopeOf_', 'p4_idOf_', 'p4_idKey_', '_isTruthyFlag', '_phoneKey',
    'p4_attribution_', '_adminAttributionForOwner_'].map(pick).join('\n'),
 ].join('\n'), bctx);
 

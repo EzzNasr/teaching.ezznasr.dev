@@ -319,9 +319,10 @@ function p4t_linkedElsewhere_(ctx, phone) {
   if (!k) return true;
   var me = p4_principalKey_(ctx), owners = p4_ownersMap_(ctx);
   if (db_("Groups").objects().some(function (r) { return _phoneKey(r.phone) === k && owners[_groupKey(r.group)] !== me; })) return true;
-  return [["Entitlements", "phone", "scope"], ["QuizAccess", "phone", "lesson"], ["QuizResults", "student_id", "lesson"],
-          ["Submissions", "student_id", "lesson"], ["Payments", "phone", "scope"]].some(function (t) {
+  return [["Entitlements", "phone", "scope"], ["QuizAccess", "phone", "lesson"], ["Payments", "phone", "scope"]].some(function (t) {
     return db_(t[0]).rows({ columns: [t[1], t[2]] }).some(function (r) { return _phoneKey(r[t[1]]) === k && !p4_inSubjects_(ctx, r[t[2]]); });
+  }) || ["QuizResults", "Submissions"].some(function (t) {
+    return db_(t).rows({ columns: P4_RESULT_COLS_ }).some(function (r) { return _phoneKey(r.student_id) === k && !p4_inSubjects_(ctx, p4_resultLesson_(r)); });
   });
 }
 

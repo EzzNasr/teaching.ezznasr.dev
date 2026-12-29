@@ -51,7 +51,7 @@
   "tools/quiz-maker-v2/apps_script/WatchProgress.gs",
   "tools/quiz-maker-v2/apps_script/WrittenAnswers.gs"
  ],
- "count": 1335,
+ "count": 1337,
  "items": {
   "ATTACH_LIST_MAX": {
    "kind": "var",
@@ -792,6 +792,11 @@
    "kind": "var",
    "file": "tools/quiz-maker-v2/apps_script/TeacherScope.gs",
    "hash": "de117143f4f68b96"
+  },
+  "P4_RESULT_COLS_": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/TeacherScope.gs",
+   "hash": "fdfcc97b33f2898b"
   },
   "P4_SUBJECTS": {
    "kind": "var",
@@ -5051,7 +5056,7 @@
   "p4_attribution_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/TeacherScope.gs",
-   "hash": "f0b0cec61d153cf9"
+   "hash": "7533aef2e5b091a8"
   },
   "p4_cacheKey_": {
    "kind": "function",
@@ -5196,7 +5201,7 @@
   "p4_judge_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/TeacherScope.gs",
-   "hash": "fa97a8539c0b7bc9"
+   "hash": "e9c774376a3b74d6"
   },
   "p4_keepLessonRow_": {
    "kind": "function",
@@ -5211,7 +5216,7 @@
   "p4_linkedSet_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/TeacherScope.gs",
-   "hash": "caeba8a6f56e6195"
+   "hash": "6a4ceafda16361ce"
   },
   "p4_linked_": {
    "kind": "function",
@@ -5327,6 +5332,11 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Permissions.gs",
    "hash": "f55dbb89459bd39d"
+  },
+  "p4_resultLesson_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/TeacherScope.gs",
+   "hash": "672d609c1198630a"
   },
   "p4_revoke_teacher_token": {
    "kind": "function",
@@ -5501,7 +5511,7 @@
   "p4f_admin_get_all": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/TeacherScope.gs",
-   "hash": "7265f195b2f7bd92"
+   "hash": "4398a1bf39afa5df"
   },
   "p4f_admin_grading_queue": {
    "kind": "function",
@@ -5581,7 +5591,7 @@
   "p4s_compute_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/TeacherStats.gs",
-   "hash": "aec83d49299fd462"
+   "hash": "f8e63d5be6a870cc"
   },
   "p4s_date_": {
    "kind": "function",
@@ -5706,7 +5716,7 @@
   "p4t_linkedElsewhere_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Teachers.gs",
-   "hash": "940d2316fbe3cbe5"
+   "hash": "edfbf73dda68971d"
   },
   "p4t_lookup_": {
    "kind": "function",

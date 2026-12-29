@@ -49,6 +49,33 @@ describe('what a teacher sees', () => {
     eq(be.send('admin_list_payments', { status: 'all' }, c.math).payments.map(p => p.payment_id), [c.payOmar]);
   });
 
+  /** What a lesson page sends after a quiz and a homework: the short folder name, the subject, and the full path. */
+  const handsIn = (be, who, lesson, id) => {
+    const same = { lesson: lesson.split('/').pop(), lesson_path: lesson, subject: lesson.split('/')[0] };
+    ok(be.send('upload_quiz_result', Object.assign({ client_id: 'quiz-' + id, student_name: who.name, quiz_title: 'Quiz ' + id, score: 1, total: 1, answers: [], start_time: '2026-12-01T10:00:00Z', end_time: '2026-12-01T10:05:00Z' }, same), who).ok, 'quiz ' + id);
+    ok(be.send('upload_submission', Object.assign({ client_id: 'work-' + id, student_name: who.name, submission_type: 'text', text: 'My answer' }, same), who).ok, 'homework ' + id);
+  };
+
+  it('the results page shows his students\' quizzes and homework in his subject, and nobody else\'s', () => {
+    const { be, c } = school(), titles = r => r.quiz_results.map(q => q.quiz_title).sort();
+    [SCI, MATH, PROG].forEach(lesson => be.send('admin_set_quiz_lock', { lesson, locked: false }, be.owner));
+    handsIn(be, c.sara, SCI, 'sci'); handsIn(be, c.sara, PROG, 'sara-prog'); handsIn(be, c.omar, MATH, 'math');
+    const mine = be.send('admin_get_all', {}, c.science);
+    eq([titles(mine), mine.submissions.map(s => s.lesson_path)], [['Quiz sci'], [SCI]]);
+    clean(mine, [c.omar.phone, PROG, MATH], 'the results page');
+    eq(titles(be.send('admin_get_all', {}, c.math)), ['Quiz math']);
+    eq(titles(be.send('admin_get_all', {}, be.owner)), ['Quiz math', 'Quiz sara-prog', 'Quiz sci']);
+  });
+
+  it('a student who only solved a quiz in his subject is one of his students', () => {
+    const { be, c } = school(), mona = be.student('Mona'); be.send('admin_set_quiz_lock', { lesson: SCI, locked: false }, be.owner);
+    handsIn(be, mona, SCI, 'mona');
+    ok(be.send('admin_get_all', {}, c.science).students.some(s => s.phone === mona.phone));
+    ok(!be.send('admin_get_all', {}, c.math).students.some(s => s.phone === mona.phone));
+    const all = be.send('admin_get_all', {}, be.owner).attribution, at = Object.keys(all.students).find(k => mona.phone.endsWith(k));
+    eq(all.students[at].subjects, ['science']);
+  });
+
   it('a teacher with no students yet sees empty lists, not everybody', () => {
     const { be } = school(), eng = be.teacher('New English', 'english');
     eq(be.send('admin_get_all', {}, eng).students, []); eq(be.send('admin_list_payments', { status: 'all' }, eng).payments, []); eq(be.send('admin_list_groups', {}, eng).groups, []);
