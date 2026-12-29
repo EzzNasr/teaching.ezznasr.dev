@@ -121,7 +121,7 @@ html[data-theme="dark"] .card.subj:hover, html[data-theme="dark"] .card.subj:foc
 
 /* ---------------------------------------------------------------- small screens */
 @media (max-width: 860px){
-  .subjects .grid{ grid-template-columns:1fr; gap:14px; margin-top:-72px; }
+  .subjects .grid{ grid-template-columns:minmax(0,1fr); gap:14px; margin-top:-72px; }
   .card.subj{ min-height:0; padding:22px 22px 22px; }
   .card.subj h3{ margin-top:14px; font-size:27px; }
   .brand-hero{ padding:36px 0 108px; }
