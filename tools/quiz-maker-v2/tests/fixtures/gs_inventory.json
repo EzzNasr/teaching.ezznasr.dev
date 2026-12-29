@@ -4716,7 +4716,7 @@
   "handleTelegramUpdate": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/TelegramNotify.gs",
-   "hash": "ff164f1081078617"
+   "hash": "6df6eaaae9d141dc"
   },
   "handleUpdateProfile": {
    "kind": "function",
