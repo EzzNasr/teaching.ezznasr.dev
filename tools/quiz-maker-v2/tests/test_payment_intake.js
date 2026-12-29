@@ -158,7 +158,7 @@ t('summary lists old SMS and old requests', sum.txns >= 3 && sum.requests >= 4 &
 t('ignored / used / unread SMS are not listed', !/000000000202|026500000001/.test(lastMsg().text));
 
 // ---- 13. wiring -----------------------------------------------------------------------------------------
-const code = require('fs').readFileSync(path.join(DIR, 'Code.gs'), 'utf8');
+const code = require('./harness').coreText();
 t('request_subscription calls the same hook', (code.match(/pi_onNewRequest_\(res\.payment_id\)/g) || []).length === 2);
 t('only one grant path: PaymentIntake approves via handleAdminDecidePayment', !/_grantRaw\(/.test(require('fs').readFileSync(path.join(DIR, 'PaymentIntake.gs'), 'utf8')));
 
@@ -213,7 +213,7 @@ const hand3 = ask(student('Lina'), 'x', { txn_id: '000000001003' });
 ctx.handleAdminDecidePayment({ token: props.ADMIN_TOKEN, payment_id: hand3.payment_id, decision: 'reject' });
 t('Reject leaves the SMS unused', txn('000000001003').status === 'unused');
 // the request message says what the student wrote and offers one button per SMS
-const code2 = require('fs').readFileSync(path.join(DIR, 'Code.gs'), 'utf8');
+const code2 = require('./harness').coreText();
 t('Telegram tap "ap:<payment>:<txn>" passes the SMS to the decision', /txn_hint: String\(m\[2\]\)\.split\(":"\)\[1\]/.test(code2) && /pi_onDecided_\(res, payload\.txn_hint\)/.test(code2));
 t('IDs and phones are written as plain text', /txn_id: 1, from_phone: 1, pay_txn_id: 1/.test(code2));
 // the backend refuses a request without a transaction ID (old cached pages)
@@ -245,7 +245,7 @@ ask(student('Late Payer'), '01019999999', { txn_id: '777777777' });
 const waiting = sent.find(m => /same amount is waiting/.test(m.text));
 t('a new request is offered only the still-open SMS, never the closed one', waiting && /480200009002/.test(waiting.text) && !/480200009001/.test(waiting.text), sent.map(m => m.text));
 t('each offered SMS has its «already counted» button', waiting && JSON.stringify(waiting.opts.rows).indexOf('sx:480200009002') !== -1, waiting && waiting.opts);
-const code3 = require('fs').readFileSync(path.join(DIR, 'Code.gs'), 'utf8').replace(/\r\n/g, '\n');   // a Windows checkout has CRLF
+const code3 = require('./harness').coreText().replace(/\r\n/g, '\n');   // a Windows checkout has CRLF
 t('Telegram router: sx: calls pi_closeSmsFromTelegram_ (approves nothing)', /\|fu\|sx(\|\w+)*\):\(/.test(code3) && code3.indexOf('if (m[1] === "sx") {\n        verdict = typeof pi_closeSmsFromTelegram_ === "function" ? pi_closeSmsFromTelegram_(m[2])') !== -1);
 t('_notifyAdmin sends buttons with no payment', code3.indexOf('} else if (opts && opts.rows && opts.rows.length) {\n      body.reply_markup = { inline_keyboard: opts.rows };') !== -1);
 

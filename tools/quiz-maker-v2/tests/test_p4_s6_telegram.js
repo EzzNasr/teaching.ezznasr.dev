@@ -9,29 +9,13 @@ const t = (n, c, x) => { (c ? pass++ : fail++); console.log((c ? 'PASS ' : 'FAIL
 
 const APPS = path.join(__dirname, '..', 'apps_script');
 const CODE_PATH = path.join(APPS, 'Code.gs');
-const P4TG = [path.join(APPS, 'chunks', 'Phase4_Telegram.gs'), path.join(APPS, 'Phase4_Telegram.gs')].find(fs.existsSync);
-const MERGED = /MERGED FROM Phase4_Telegram\.gs/.test(fs.readFileSync(CODE_PATH, 'utf8'));
-
-// Code.gs with the two S6 hooks (identical to patches/S6-telegram.diff). A no-op when the hooks are already there.
-function codeFile() {
-  let s = fs.readFileSync(CODE_PATH, 'utf8');
-  if (/p4_tg_handleUpdate/.test(s)) return CODE_PATH;
-  const nl = s.includes('\r\n') ? '\r\n' : '\n', fx = x => x.replace(/\n/g, nl);
-  const a = fx('        console.error("notifyAdmin failed for " + id + ": " + err);\n      }\n    });\n  } catch (err) {');
-  const b = fx('    if (!secret || !e || !e.parameter || e.parameter.tg !== secret) return _json({ ok: true });\n    var cq = update && update.callback_query;');
-  if (s.split(a).length !== 2 || s.split(b).length !== 2) throw new Error('hook anchors not found in Code.gs');
-  s = s.replace(a, fx('        console.error("notifyAdmin failed for " + id + ": " + err);\n      }\n    });\n    if (paymentId) {\n      try { if (typeof p4_tg_notifyPayment === "function") p4_tg_notifyPayment(paymentId); } catch (e) {}\n    }\n  } catch (err) {'));
-  s = s.replace(b, fx('    if (!secret || !e || !e.parameter || e.parameter.tg !== secret) return _json({ ok: true });\n    if (typeof p4_tg_handleUpdate === "function" && p4_tg_handleUpdate(update)) return _json({ ok: true });\n    var cq = update && update.callback_query;'));
-  const f = path.join(os.tmpdir(), 'p4s6_code_' + process.pid + '.gs'); fs.writeFileSync(f, s); return f;
-}
-
 const BOT_TOKEN = '123456:SECRET-BOT-TOKEN';
 const PAY_HEADERS = ['payment_id', 'phone', 'name', 'scope', 'reference', 'note', 'status', 'created_at', 'decided_at'];
 const MATH = 'math/sat/lesson-1', PROG = 'programming/baccalaureate/grade-2-secondary/lesson-1';
 const T1 = '01099999991', T2 = '01099999992', OWNER_CHAT = '111';
 
 function build(opts = {}) {
-  const files = [codeFile()]; if (!MERGED) files.push(P4TG);
+  const files = [CODE_PATH];
   const props = Object.assign({ TELEGRAM_BOT_TOKEN: BOT_TOKEN, TELEGRAM_ADMIN_CHAT_ID: OWNER_CHAT, TELEGRAM_WEBHOOK_SECRET: 'sec', P4_TG_BOT_USERNAME: 'MyBot' }, opts.props || {});
   const env = load(files, { clock: true, props });
   const ctx = env.ctx;

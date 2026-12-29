@@ -22,7 +22,6 @@ function build(opts = {}) {
   const api = makeEnv();
   const ctx = api.env.ctx;
   ctx.Utilities.DigestAlgorithm.SHA_256 = 'sha256';
-  vm.runInContext(fs.readFileSync(path.join(APPS, 'chunks', 'Phase4_Stats.gs'), 'utf8'), ctx, { filename: 'Phase4_Stats.gs' });
   vm.runInContext(STUBS.replace(/function p4_linked_[^\n]*\n/, opts.noLinked ? '' : '$&'), ctx);
   api.env.setNow('2026-10-31T10:00:00Z');
   api.ctx = ctx;
@@ -103,7 +102,7 @@ const tch = (r, p) => r.teachers.find(x => x.phone === p);
   const api = world();
   const r = api.call({});
   t('generated_at is an ISO timestamp with offset', /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$/.test(r.generated_at), r.generated_at);
-  t('currency_note present, subjects are the three', typeof r.currency_note === 'string' && r.currency_note.length > 20 && eq(r.subjects.map(s => s.subject), ['programming', 'english', 'math']));
+  t('currency_note present, subjects are the four', typeof r.currency_note === 'string' && r.currency_note.length > 20 && eq(r.subjects.map(s => s.subject), ['programming', 'english', 'math', 'science']));
   const m = sub(r, 'math'), e = sub(r, 'english'), p = sub(r, 'programming');
   t('math revenue all_time (250+1000+250, free-text 999 ignored)', eq(m.revenue.all_time, { EGP: 1500 }), JSON.stringify(m.revenue));
   t('math revenue this month / last month / pending', eq(m.revenue.this_month, { EGP: 250 }) && eq(m.revenue.last_month, { EGP: 1000 }) && eq(m.revenue.pending, { EGP: 250 }), JSON.stringify(m.revenue));
@@ -141,7 +140,7 @@ const tch = (r, p) => r.teachers.find(x => x.phone === p);
   t('second call is cached, same generated_at, old numbers', second.cached === true && second.generated_at === first.generated_at && sub(second, 'math').videos === 1);
   const third = api.call({ refresh: true });
   t('refresh:true recomputes (fresh numbers, cached false)', third.cached === false && sub(third, 'math').videos === 2);
-  t('the cache key is p4stats:v1', 'p4stats:v1' in api.env.cache);
+  t('the cache key is p4stats:v2', 'p4stats:v2' in api.env.cache);
   const fourth = api.call({});
   t('refresh also refilled the cache', fourth.cached === true && sub(fourth, 'math').videos === 2);
   api.env.setNow('2026-10-31T10:10:00Z');
@@ -155,7 +154,6 @@ const tch = (r, p) => r.teachers.find(x => x.phone === p);
   const r = api.call({});
   t('lesson list unavailable: lessons.total null (locked still counted)', sub(r, 'math').lessons.total === null && sub(r, 'math').lessons.locked === 1 && r.owner.lessons.total === null);
   t('unreadable Videos sheet: videos null everywhere', sub(r, 'math').videos === null && tch(r, TM).videos === null && r.owner.videos === null && r.totals.videos === null);
-  t('no p4_linked_: teacher students null, other teacher fields still there', /MERGED FROM Phase4_/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'apps_script', 'Code.gs'), 'utf8')) || tch(r, TM).students === null && tch(r, TM).assistants === 1 && tch(r, TM).revenue !== null);
   t('other metrics untouched by the failures', sub(r, 'math').payments.approved === 4 && sub(r, 'math').written.awaiting === 2);
 }
 {
@@ -180,7 +178,7 @@ const tch = (r, p) => r.teachers.find(x => x.phone === p);
   t('teacher phones and names (not student data) are allowed', s.includes(TM) && s.includes('Ziad Math'));
   const keys = new Set(); (function walk(o) { if (o && typeof o === 'object') Object.keys(o).forEach(k => { keys.add(k); walk(o[k]); }); })(r);
   t('no student-level key anywhere in the response', ['student', 'student_id', 'reference', 'note', 'payment_id', 'file_id', 'parent_phone', 'display_name'].every(k => !keys.has(k)), [...keys].join());
-  const c = api.env.cache['p4stats:v1'];
+  const c = api.env.cache['p4stats:v2'];
   t('the cached copy is clean too', !c.includes('Canary') && !c.includes(A));
 }
 

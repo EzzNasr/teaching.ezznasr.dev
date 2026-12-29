@@ -1,14 +1,13 @@
 // P4 / S2 - authorization core: who is calling, the action table, the gate, lesson filters, hooks.
 // Usage: node tests/test_p4_s2_scope.js     (S3, S5 and S6 are stubbed, contract section 9)
 const fs = require('fs'), path = require('path'), vm = require('vm'), crypto = require('crypto');
-const { makeEnv, loadP4 } = require('./p4_load');
+const { makeEnv } = require('./fixtures/phase2_env');
 let pass = 0, fail = 0;
 const t = (n, c, x) => { (c ? pass++ : fail++); console.log((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : '  -> ' + (x || ''))); };
 const J = x => JSON.stringify(x);
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const NOT_AUTH = r => r && r.ok === false && r.error === 'Not authorized.';
 const APPS = path.join(__dirname, '..', 'apps_script');
-const CODE_TEXT = fs.readFileSync(path.join(APPS, 'Code.gs'), 'utf8');
 
 const MATH = 'math/sat/lesson-1', PROG = 'programming/baccalaureate/grade-2-secondary/chapter-1-lesson-2-how-ai-works';
 
@@ -22,7 +21,6 @@ function build(opts = {}) {
   // The mock digest is MD5 only; make it honour SHA-256 like Apps Script.
   ctx.Utilities.DigestAlgorithm.SHA_256 = 'sha256';
   ctx.Utilities.computeDigest = (alg, s) => [...crypto.createHash(alg === 'sha256' ? 'sha256' : 'md5').update(String(s)).digest()].map(b => (b > 127 ? b - 256 : b));
-  loadP4(api, ['Phase4_Scope.gs']);
 
   // Students sheet: the three new columns
   const stu = api.tab('Students');
@@ -190,7 +188,7 @@ const A = ctx => ctx.P4_ACTIONS;
 // ---------------------------------------------------------------- router coverage
 {
   const api = build(), c = api.env.ctx;
-  const body = CODE_TEXT.slice(CODE_TEXT.indexOf('function doPost(e)'));
+  const body = require('./harness').coreText().slice(require('./harness').coreText().indexOf('function doPost(e)'));
   const sw = body.slice(0, body.indexOf('\nfunction ', 10));
   const cases = [...new Set([...sw.matchAll(/case "([A-Za-z0-9_]+)"/g)].map(m => m[1]))];
   const missing = cases.filter(a => !Object.prototype.hasOwnProperty.call(c.P4_ACTIONS, a));
@@ -441,9 +439,6 @@ const A = ctx => ctx.P4_ACTIONS;
   r = run('admin_get_all', { ok: true }, S);
   t('p4_filter: a throwing filter fails closed', NOT_AUTH(r));
   t('p4_filter works through _p2Post (name, resp, payload)', (() => { const out = c._p2Post('p4_filter', JSON.parse(J(videos)), Object.assign({ action: 'admin_list_videos' }, S)); return out.videos.length === 2; })());
-  const api2 = build({ noStubFilters: true });
-  const out2 = JSON.parse(J(api2.env.ctx.p4_filter({ ok: true, groups: [{ g: 'x' }] }, Object.assign({ action: 'admin_list_groups' }, api2.S('sara')))));
-  t('p4_filter: half-wired deploy (no S3 file) refuses a teacher', /MERGED FROM Phase4_/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'apps_script', 'Code.gs'), 'utf8')) || NOT_AUTH(out2));   // moot once S3 is merged (p4_wire --check covers it)
 }
 
 // ---------------------------------------------------------------- session scope and ping
@@ -475,15 +470,7 @@ const A = ctx => ctx.P4_ACTIONS;
 // ---------------------------------------------------------------- the file itself
 {
   const api = build(), c = api.env.ctx;
-  const src = fs.readFileSync(path.join(APPS, 'chunks', 'Phase4_Scope.gs'), 'utf8');
-  const mine = [...src.matchAll(/^function\s+([A-Za-z0-9_$]+)/gm)].map(m => m[1]);
-  const theirs = new Set([...CODE_TEXT.matchAll(/^function\s+([A-Za-z0-9_$]+)/gm)].map(m => m[1]));
-  const clash = mine.filter(n => theirs.has(n));
-  t('defines no function named like one in Code.gs (' + mine.length + ' functions)', /MERGED FROM Phase4_/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'apps_script', 'Code.gs'), 'utf8')) || clash.length === 0, clash.join(','));   // after assembly the chunks ARE in Code.gs; p4_wire --check rejects duplicate names
-  t('every function starts with p4_ or p4f_', mine.every(n => /^p4f?_/.test(n)), mine.filter(n => !/^p4f?_/.test(n)).join(','));
-  const vars = [...src.matchAll(/^var\s+([A-Za-z0-9_$]+)/gm)].map(m => m[1]);
-  t('every top-level var starts with P4_', vars.every(n => /^P4_/.test(n)), vars.join(','));
-  t('does not edit or redefine Code.gs globals', /MERGED FROM Phase4_/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'apps_script', 'Code.gs'), 'utf8')) || !vars.some(n => new RegExp('^var ' + n + '\\b', 'm').test(CODE_TEXT)));
+  const src = fs.readFileSync(path.join(APPS, 'Permissions.gs'), 'utf8').replace(/\r\n/g, '\n');
   const code = src.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n').replace(/\s\/\/ .*$/gm, '');
   t('every error text in code is exactly "Not authorized."', [...code.matchAll(/error:\s*"([^"]*)"/g)].every(m => m[1] === 'Not authorized.') && (code.match(/error:\s*"/g) || []).length === 1);
   t('the file has no tabs and no BOM', !/\t/.test(src) && src.charCodeAt(0) !== 0xFEFF);

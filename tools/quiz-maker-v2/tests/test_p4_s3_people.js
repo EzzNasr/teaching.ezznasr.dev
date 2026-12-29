@@ -4,15 +4,8 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const { makeEnv } = require('./fixtures/phase2_env');
 const APPS = path.join(__dirname, '..', 'apps_script');
-const CODE = fs.readFileSync(path.join(APPS, 'Code.gs'), 'utf8');
+const CODE = require('./harness').coreText();
 const PATCHED = /p4_tplView_/.test(CODE);
-function loadP4(api, names) {
-  names.forEach(n => {
-    if (new RegExp('MERGED FROM ' + n.replace('.', '\\.')).test(CODE)) return;
-    const f = [path.join(APPS, 'chunks', n), path.join(APPS, n)].find(fs.existsSync);
-    if (f) vm.runInContext(fs.readFileSync(f, 'utf8'), api.env.ctx, { filename: n });
-  });
-}
 const WANT = process.argv[2] || 'all';
 let pass = 0, fail = 0;
 const t = (n, c, x) => { (c ? pass++ : fail++); console.log((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : '  -> ' + (x || ''))); };
@@ -44,7 +37,6 @@ function build() {
   const api = makeEnv();
   const c = api.env.ctx;
   vm.runInContext(STUBS, c);
-  loadP4(api, ['Phase4_People.gs']);
   const reg = (phone, name) => api.post({ action: 'register_student', phone, password_hash: api.H(name), display_name: name, year: 'Senior 2', parent_phone: '01100000009' });
   const ids = {};
   [['nour', '01000000006'], ['ziad', '01000000007'], ['dina', '01000000008'], ['mo', TPH]].forEach(([n, p]) => { reg(p, n); ids[n] = p; });

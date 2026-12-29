@@ -89,7 +89,7 @@ const own = as(W.owner, { action: 'admin_revenue_report' });
 t('the owner\'s own report still works and keeps its shape', own.ok && own.totals && Array.isArray(own.rows) && own.totals.all_time.count === 4 && !J(own).includes('Owned Student'), J(own.totals));
 
 // ---------------------------------------------------------------- static
-const code = fs.readFileSync(path.join(__dirname, '..', 'apps_script', 'Code.gs'), 'utf8');
+const code = require('./harness').coreText();
 t('Code.gs routes teacher_revenue_report', code.includes('case "teacher_revenue_report":'));
 t('P4_ACTIONS: teacher only, session only', (row => row && row.rule === 'T' && row.ses && !row.tok)(api.env.ctx.P4_ACTIONS.teacher_revenue_report));
 

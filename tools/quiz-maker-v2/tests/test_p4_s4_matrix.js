@@ -7,7 +7,7 @@
 const fs = require('fs'), path = require('path');
 const { makeWorld, LESSONS, S1PHONE, S2PHONE } = require('./test_p4_s4_support');
 const fx = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'p4_matrix.json'), 'utf8'));
-const CODE = fs.readFileSync(path.join(__dirname, '..', 'apps_script', 'Code.gs'), 'utf8').replace(/\r\n/g, '\n');
+const CODE = require('./harness').coreText().replace(/\r\n/g, '\n');
 let fails = 0;
 const t = (n, ok, d) => { console.log((ok ? 'PASS ' : 'FAIL ') + n + (ok ? '' : '  ' + String(d === undefined ? '' : d).slice(0, 600))); if (!ok) fails++; };
 

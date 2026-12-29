@@ -150,7 +150,7 @@ t('notices: each one has an Arabic feature name', L.flagNotices({ FF_PARENT_LOG:
   let threw = ''; try { env.ctx.p3_admin_flag_status({}); } catch (e) { threw = e.message; }
   t('p3_admin_flag_status refuses a caller without admin rights (existing guard, any refusal message)', threw !== '', threw);
   t('p3_admin_flag_status with the admin token returns the status', env.ctx.p3_admin_flag_status({ token: 'tok' }).ok === true);
-  t('Phase3_Flags.gs uses only p3_/_p3 names plus the P3_ constant (prefix rule)', Array.from(fs.readFileSync(P3 || path.join(dir, 'Code.gs'), 'utf8').matchAll(/^function (\w+)/gm)).filter(m => !!P3 || /p3/i.test(m[1])).every(m => /^_?p3_/i.test(m[1]) || /^_p3/.test(m[1])));
+  t('Phase3_Flags.gs uses only p3_/_p3 names plus the P3_ constant (prefix rule)', Array.from(require('./harness').coreText().matchAll(/^function (\w+)/gm)).filter(m => !!P3 || /p3/i.test(m[1])).every(m => /^_?p3_/i.test(m[1]) || /^_p3/.test(m[1])));
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

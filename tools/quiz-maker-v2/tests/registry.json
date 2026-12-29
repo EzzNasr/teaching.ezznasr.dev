@@ -575,9 +575,7 @@
       "cmd": [
         "node",
         "tests/test_keys.js",
-        "apps_script/Code.gs",
-        "apps_script/Phase2_Core.gs",
-        "apps_script/Phase2_Keys.gs"
+        "apps_script/Code.gs"
       ],
       "note": "S1 test_keys.js: dry run, twice = once, backup tabs, conflicts, plus alias mirror checks"
     },
@@ -983,8 +981,7 @@
       "cmd": [
         "node",
         "tests/test_p3_bulk_access.js",
-        "apps_script/Code.gs",
-        "apps_script/chunks/Phase3_BulkAccess.gs"
+        "apps_script/Code.gs"
       ]
     },
     {
@@ -1217,18 +1214,6 @@
       "env": {
         "P4_UNWIRED": "1"
       }
-    },
-    {
-      "id": "R-P4-S4-01",
-      "title": "p4_wire.py: merge, hooks H1-H5, idempotence, CRLF, broken anchors fail loudly",
-      "status": "retired",
-      "needs": "node",
-      "owner": "p4-s4",
-      "cmd": [
-        "node",
-        "tests/test_p4_s4_wire.js"
-      ],
-      "note": "pre-assembly tooling test (needs an unmerged tree); passed 46/0 and 22/0 before assembly. Retired after p4_wire --merge --wire."
     },
     {
       "id": "R-P4-S4-02",
@@ -2449,6 +2434,21 @@
       "cmd": [
         "python",
         "tests/test_video_parts_dialog.py"
+      ]
+    },
+    {
+      "id": "R-BEH-01",
+      "title": "Behaviour tests: what the platform does for students, teachers and the owner, through the web app only (tests/behaviour/)",
+      "status": "active",
+      "needs": "node",
+      "owner": "behaviour",
+      "cmd": [
+        "node",
+        "../../tests/behaviour/run.js",
+        "people",
+        "lessons",
+        "followup",
+        "--all-actions"
       ]
     }
   ]
