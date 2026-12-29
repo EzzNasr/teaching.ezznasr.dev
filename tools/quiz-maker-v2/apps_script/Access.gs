@@ -148,16 +148,21 @@ function _latestRequest(ss, phone, lesson) {
   return st === "pending" || st === "rejected" || st === "revoked" ? st : null;
 }
 
+// The Entitlements table ready for new access, with its rows read once: many students are then opened without reading it again.
+function _accessToWrite_() {
+  var table = db_("Entitlements").prepare();
+  return { table: table, rows: table.rows(), zone: table.timeZone() };
+}
+
 // INSIDE the lock. Adds or extends one (phone, scope) entitlement and NEVER shortens it.
 // explicitYmd wins; else `days` counts from the later of today / the current end date;
 // else it never expires. Returns {scope, expires_at, extended}.
-function _grantRaw(ss, phone, scope, explicitYmd, days, source) {
-  var table = db_("Entitlements").prepare();
+function _grantIn_(ent, phone, scope, explicitYmd, days, source) {
   var today = _todayCairo();
   var now = _fmt(new Date(), TZ, true);
 
-  var found = table.rows().filter(function (r) { return _phonesMatch(r.phone, phone) && _rowScope(r) === scope; })[0];
-  var existing = found ? _ymdOf(found.expires_at, table.timeZone()) : null;      // null = none, or unreadable
+  var found = ent.rows.filter(function (r) { return _phonesMatch(r.phone, phone) && _rowScope(r) === scope; })[0];
+  var existing = found ? _ymdOf(found.expires_at, ent.zone) : null;      // null = none, or unreadable
 
   var target;
   if (explicitYmd) target = explicitYmd;
@@ -175,15 +180,24 @@ function _grantRaw(ss, phone, scope, explicitYmd, days, source) {
       var oldPid = _sourcePayment(oldSource);
       if (!oldPid) newSource = oldSource;
       else {
-        var st = _paymentStatuses(ss);
+        var st = _paymentStatuses();
         if (!st.hasOwnProperty(oldPid) || st[oldPid] === "approved") newSource = oldSource;
       }
     }
-    table.update(found._row, { expires_at: target, granted_at: now, source: newSource });
+    var changes = { expires_at: target, granted_at: now, source: newSource };
+    ent.table.update(found._row, changes);
+    Object.assign(found, changes);
   } else {
-    table.add({ phone: phone, scope: scope, expires_at: target, granted_at: now, source: source });
+    var added = { phone: phone, scope: scope, expires_at: target, granted_at: now, source: source };
+    added._row = ent.table.add(added);
+    ent.rows.push(added);
   }
   return { scope: scope, expires_at: target, extended: !!found };
+}
+
+// The same for one phone. The first argument is not used: Groups.gs still passes the open spreadsheet.
+function _grantRaw(ss, phone, scope, explicitYmd, days, source) {
+  return _grantIn_(_accessToWrite_(), phone, scope, explicitYmd, days, source);
 }
 
 // The student's "I paid" button. Adds a PENDING row only — nothing unlocks until

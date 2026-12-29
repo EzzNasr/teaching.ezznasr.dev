@@ -11,7 +11,7 @@
  *
  * Reply: { ok, applied, skipped, failed:[{target,lesson,error}], ... }.
  *
- * Every grant goes through the same functions as a single one (_grantRaw for lessons, _grantQuizRaw for quizzes), and
+ * Every grant goes through the same functions as a single one (_grantIn_ for lessons, _grantQuizIn_ for quizzes), and
  * a group target also calls _rememberGroupGrant, so students added to the group later get the access too. The revoke and
  * the small "would this change anything" check (_p3bTarget) are this file's own.
  */
@@ -120,7 +120,7 @@ function _p3bFind(index, phone, key) {
   return null;
 }
 
-// Mirrors the expiry arithmetic at the top of _grantRaw/_grantQuizRaw, ONLY to decide "would this change anything?".
+// Mirrors the expiry arithmetic at the top of _grantIn_/_grantQuizIn_, ONLY to decide "would this change anything?".
 // The real write is always done by those functions.
 function _p3bTarget(found, explicit, days) {
   var today = _todayCairo();
@@ -185,18 +185,18 @@ function p3_admin_bulk_preview(payload) {
 function p3_admin_bulk_grant(payload) {
   _requireAdminAny(payload);
   var res = _withLock(function () {
-    var ss = _ss();
     var plan = _p3bBuildPlan(payload, "grant");
     var failed = plan.targets.failed.slice();
     var applied = 0, skipped = 0, created = 0, extended = 0;
     var sourceOf = {};
     plan.targets.phones.forEach(function (p) { sourceOf[p.phone] = p.source; });
 
+    var saved = plan.kind === "quiz" ? _quizAccessToWrite_() : _accessToWrite_();     // read once for all students
     plan.items.forEach(function (it) {
       if (it.change === "skip") { skipped++; return; }
       try {
-        if (plan.kind === "quiz") _grantQuizRaw(ss, it.phone, it.lesson, plan.term.explicit, plan.term.days, sourceOf[it.phone]);
-        else _grantRaw(ss, it.phone, it.lesson, plan.term.explicit, plan.term.days, sourceOf[it.phone]);
+        if (plan.kind === "quiz") _grantQuizIn_(saved, it.phone, it.lesson, plan.term.explicit, plan.term.days, sourceOf[it.phone]);
+        else _grantIn_(saved, it.phone, it.lesson, plan.term.explicit, plan.term.days, sourceOf[it.phone]);
         applied++;
         if (it.change === "create") created++; else extended++;
       } catch (e) {
@@ -209,7 +209,7 @@ function p3_admin_bulk_grant(payload) {
     plan.targets.groups.forEach(function (g) {
       plan.lessons.forEach(function (l) {
         try {
-          _rememberGroupGrant(ss, g.key, g.spelling, plan.kind === "quiz" ? "quiz" : "access", l, plan.term.explicit, plan.term.days);
+          _rememberGroupGrant(_ss(), g.key, g.spelling, plan.kind === "quiz" ? "quiz" : "access", l, plan.term.explicit, plan.term.days);
           rules++;
         } catch (e) {
           failed.push({ target: g.spelling, lesson: l, error: "Group rule not saved: " + String(e && e.message || e) });
