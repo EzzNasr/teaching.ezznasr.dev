@@ -40,6 +40,18 @@ describe('a parent message', () => {
     eq(alerts(be), [], 'no Telegram when all is well');
   });
 
+  it('about several matters is logged for each of them', () => {
+    const be = open(), sara = be.student('Sara'), about = [{ kind: 'homework', ref: 'programming/loops' }, { kind: 'quiz', ref: 'programming/loops' }, { kind: 'homework', ref: 'programming/lists' }];
+    queue(be, msg(sara, { log_items: about })); report(be, { id: claim(be).items[0].id, ok: true }); eq(logged(be).map(r => r.slice(0, 3)), about.map(x => [key(sara), x.kind, x.ref]));
+    const left = x => be.send('admin_list_parent_notifications', { kind: x.kind, ref: x.ref, not_notified_students: [sara.phone] }, be.owner).not_notified; eq(about.map(left), [[], [], []]);
+    has(queue(be, msg(sara, { text: 'only the last one', log_items: [about[2]] })), { queued: 0, skipped: [{ name: 'Sara', reason: 'already contacted' }] });
+  });
+
+  it('is not handed out while another request is taking messages, and then goes once', () => {
+    const be = open(), sara = be.student('Sara'); queue(be, msg(sara)); be.world.lock.busy = true; const x = be.savedDuring(() => claim(be)); refused(x.result, /busy/); eq([x.saved, states(be)], [false, ['queued']]);
+    be.world.lock.busy = false; eq([claim(be).items.length, claim(be).items.length], [1, 0]); has(out(be)[0], { status: 'sending', attempts: '1' });
+  });
+
   it('is handed out once, and a repeated report changes nothing', () => {
     const be = open(), sara = be.student('Sara');
     queue(be, msg(sara));

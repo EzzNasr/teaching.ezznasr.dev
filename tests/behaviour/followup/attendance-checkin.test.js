@@ -58,6 +58,27 @@ describe('a number that lost its zeros in the sheet', () => {
   });
 });
 
+describe('a book that has outgrown the thousand rows it was made with', () => {
+  it('keeps the first zero of a new student number, and that student is not refused', () => {
+    const { be, L, ali, mona } = setup(), old = i => String(20200000 + i), TABS = ['AttStudents', 'AttDevices', 'AttCheckins'];
+    const filler = { AttStudents: i => ({ student_id: old(i), name: 'Old ' + i }), AttDevices: i => ({ device_id: 'D-old-' + i, student_id: old(i) }), AttCheckins: i => ({ checkin_id: 'C-old-' + i, session_id: 'S-old', student_id: old(i) }) };
+    TABS.forEach(t => be.seed(t, [], Array.from({ length: 999 }, (_, i) => filler[t](i)), 'ATTENDANCE'));
+    const hoda = phone('0600925005', 'هدى'), last = (t, n) => be.rows(t).slice(-n).map(r => r.student_id);
+    [ali, hoda].forEach(p => eq(signUp(be, L, p).ok, true)); eq([last('AttStudents', 2), last('AttDevices', 2)], [[ali.id, hoda.id], [ali.id, hoda.id]], 'right after registering');
+    [ali, hoda].forEach(p => eq(checkIn(be, L, p).ok, true, p.id)); eq(be.send('att_manual_checkin', { session_id: L.id, student_id: '07777', name: 'Nour', reason: 'NO_PHONE' }, be.app).ok, true);
+    eq([last('AttStudents', 3), last('AttCheckins', 3)], [[ali.id, hoda.id, '07777'], [ali.id, hoda.id, '07777']]);
+    const M = lecture(be, be.app, { course: 'Next lecture' }); has(checkIn(be, M, ali), { ok: true, name: 'علي حسن' }); eq(flags(M.row(ali)), [], 'known by number and phone'); eq(checkIn(be, M, mona).code, 'UNKNOWN_STUDENT'); eq(codes(be), [], 'nothing had to be repaired');
+  });
+});
+
+describe('two students at the same moment', () => {
+  it('while another check-in is being saved the phone is told to try again, and nothing is half saved', () => {
+    const { be, L, ali, mona } = setup(); signUp(be, L, ali); be.world.lock.busy = true;
+    [() => checkIn(be, L, ali), () => signUp(be, L, mona)].forEach(go => { const x = be.savedDuring(go); code(x.result, 'BUSY'); eq(x.saved, false); });
+    be.world.lock.busy = false; eq([checkIn(be, L, ali).ok, come(be, L, mona).ok], [true, true]); eq(be.rows('AttCheckins').map(r => r.student_id), [ali.id, mona.id]);
+  });
+});
+
 describe('the place', () => {
   const from = (geo, o) => { const { be, L, ali } = setup(); eq(come(be, L, ali, Object.assign({ geo }, o)).ok, true); return { be, L, ali, row: L.row(ali), f: flags(L.row(ali)) }; };
   it('near the hall is fine; clearly farther than 100 metres is for the teacher to look at', () => { eq(from(north(105, 10)).row.status, 'ok'); const x = from(north(130, 10)); eq([x.row.status, x.f], ['review', ['GEO_FAR']]); ok(codes(x.be).includes('GEO_FAR')); });

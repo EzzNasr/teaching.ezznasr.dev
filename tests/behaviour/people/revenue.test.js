@@ -23,6 +23,15 @@ describe('the totals', () => {
     ok(![c.sara, c.omar].some(p => JSON.stringify(r).includes(p.phone)) && !/Sara|Omar/.test(JSON.stringify(r)), 'no names here');
   });
 
+  it('a request of one month that is approved in the next is income of the month of the approval', () => {
+    const be = start({ now: '2026-11-30T20:00:00Z', props: PAY }), c = cast(be), prog = payLesson(be, c.sara, S1 + '/loops', {}), sci = paySub(be, c.omar, SCI1, { item_type: 'half' }), dates = r => r.purchases.map(p => [p.date, p.amount]);
+    be.edit('Payments', { payment_id: prog }, { amount: 50 }); be.setNow('2026-11-30T22:30:00Z'); be.signIn(be.owner); [prog, sci].forEach(id => approve(be, id));     // already 1 December in Cairo
+    const r = report(be); eq([r.this_month, r.totals.this_month, r.totals.last_month], ['2026-12', { amount: 350, count: 2 }, { amount: 0, count: 0 }]); eq(r.rows.map(x => x.month), ['2026-12', '2026-12']);
+    const split = be.send('admin_revenue_by_teacher', {}, be.owner); eq([dates(split.buckets.find(b => b.kind === 'owner')), dates(split.buckets.find(b => b.name === 'Adam Science'))], [[['2026-12-01', 50]], [['2026-12-01', 300]]]);
+    eq(dates(be.send('teacher_revenue_report', {}, be.signIn(c.science))), [['2026-12-01', 300]]);
+    const stats = be.send('p4_admin_teacher_stats', {}, be.owner).teachers.find(t => t.phone === c.science.phone).revenue; eq([stats.this_month, stats.last_month], [{ EGP: 300 }, {}]);
+  });
+
   it('January compares with December of the year before', () => {
     const { be } = shop(); be.setNow('2027-01-05T10:00:00Z'); be.signIn(be.owner); has(report(be), { this_month: '2027-01', last_month: '2026-12' }); eq([report(be).totals.this_month.count, report(be).totals.last_month.amount], [0, 350]);
   });

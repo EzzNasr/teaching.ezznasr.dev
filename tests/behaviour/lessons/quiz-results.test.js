@@ -37,6 +37,14 @@ describe('handing in a quiz', () => {
     has(hand(be, sara, marked({ client_id: 'attempt-0002' })), { ok: true }); eq(be.rows('QuizResults').length, 2, 'a real second try is kept');
   });
 
+  it('sent twice at the same moment, it is still saved once, with one file and one message', () => {
+    const be = start({ props: tg }), sara = be.student('Sara'), mona = be.student('Mona'); hand(be, mona, marked({ client_id: 'attempt-0009' })); const before = news(be, /Quiz completed/).length;
+    const drive = be.world.folders.QUIZ, save = drive.createFile; let second;        // the second copy arrives while the first is still saving its file
+    drive.createFile = function (blob) { drive.createFile = save; second = hand(be, sara, marked()); return save.call(drive, blob); };
+    const first = hand(be, sara, marked()); drive.createFile = save; ok(second, 'the second copy was never sent'); eq([first.ok, second.ok], [true, true], 'both pages are told it is saved');
+    eq(be.rows('QuizResults').filter(r => r.student_id === sara.phone).length, 1); eq(be.files('QUIZ').length, 2); eq(news(be, /Quiz completed/).length - before, 1);
+  });
+
   it('an old page without an attempt number is recognised by student, lesson and start time', () => {
     const be = start(), sara = be.student('Sara'), mona = be.student('Mona'), old = o => marked(Object.assign({ client_id: undefined }, o));
     hand(be, sara, old()); has(quietly(be, () => hand(be, sara, old())), { duplicate: true });

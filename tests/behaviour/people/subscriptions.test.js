@@ -101,6 +101,13 @@ describe('programming: the request', () => {
     ok(paySub(be, omar, S1, { item_type: 'term', term: 1 }), 'the term may be bought on top of a chapter');
   });
 
+  it('on its last day it is still his: not for sale again until the day after', () => {
+    const be = programming({ YEAR_END_G1: '2026-12-20' }); let sara = be.student('Sara'); approve(be, paySub(be, sara, S1, { item_type: 'chapter', chapter: 1 })); approve(be, paySub(be, sara, S1, { item_type: 'term', term: 1 }));
+    be.world.props.YEAR_END_G1 = '2027-12-20'; be.setNow('2026-12-20T20:00:00Z'); sara = be.signIn(sara); ok(canWatch(be, sara, a)); eq(states(options(be, S1, sara)), { ch1: 'owned', ch2: 'covered_by_term', ch3: 'available', term: 'owned' });
+    [{ item_type: 'chapter', chapter: 1 }, { item_type: 'term', term: 1 }].forEach(o => refusesAndSavesNothing(be, 'request_subscription', Object.assign(proof(), { grade: S1 }, o), sara, null, JSON.stringify(o)));
+    be.setNow('2026-12-21T10:00:00Z'); ok(!canWatch(be, sara, a)); eq(states(options(be, S1, sara)), { ch1: 'available', ch2: 'available', ch3: 'available', term: 'available' });
+  });
+
   it('a second year: what was bought last year can be bought again', () => {
     const be = programming({ YEAR_END_G1: '2026-12-20' }); let sara = be.student('Sara'); approve(be, paySub(be, sara, S1, { item_type: 'chapter', chapter: 1 }));
     be.world.props.YEAR_END_G1 = '2027-12-20'; be.setNow('2027-01-10T10:00:00Z'); sara = be.signIn(sara); eq(states(options(be, S1, sara)).ch1, 'available');
