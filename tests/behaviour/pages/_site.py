@@ -127,7 +127,7 @@ class T:
         try:
             loc.wait_for(state="visible", timeout=timeout)
         except Exception:
-            raise Failed("does not show %r; the page shows: %s" % (getattr(text, "pattern", text), self.text(page_or_locator)[:600]))
+            raise Failed("does not show %r; the page shows: %s" % (getattr(text, "pattern", text), self.text(page_or_locator)[-700:]))
         return loc
 
     def not_see(self, page_or_locator, text):
@@ -239,3 +239,9 @@ def photo():
 def button(where, name):
     """A button by the words on it (a string means "contains", any case)."""
     return where.get_by_role("button", name=re.compile(re.escape(name), re.I) if isinstance(name, str) else name).filter(visible=True).first
+
+
+def card(page, text, control):
+    """The smallest box on the page that holds both this text and a button or link with this name."""
+    has = page.get_by_role("button", name=control).or_(page.get_by_role("link", name=control))
+    return page.locator("div, article, li, section, tr, details, form").filter(has_text=text).filter(has=has).filter(visible=True).last
