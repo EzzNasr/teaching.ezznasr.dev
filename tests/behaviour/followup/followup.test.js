@@ -26,6 +26,17 @@ describe("a group's week", () => {
     ok(!o.unclassified.concat(Object.values(o.students)).some(x => x.phone === be.owner.phone), 'the owner is not a student');
   });
 
+  it('any day may be chosen, Sunday too, and the hour stays as typed however often it is saved', () => {
+    const be = open(); addTo(be, 'G', [be.student('A')]);
+    [[0, '18:00'], [3, '09:30'], [0, '18:00'], [6, '00:00']].forEach(([weekday, time]) => { eq(saveGroup(be, { weekday, time }).ok, true); const row = be.rows('GroupSettings')[0]; eq([String(row.weekday), row.time], [String(weekday), time], 'saved'); has(overview(be).groups[0].settings, { weekday, time }, 'shown'); });
+    eq(be.rows('GroupSettings').length, 1);
+  });
+
+  it('"no homework" or "no quiz" this week is kept, and is not the same as leaving the choice open', () => {
+    const be = open(), P = lesson(be, G2 + 'loops'); addTo(be, 'G', [be.student('A')]); const shown = () => { const s = overview(be).groups[0].settings; return [s.review_lessons, s.hw_lessons, s.quiz_lessons]; };
+    saveGroup(be, { review_lessons: [P], hw_lessons: [] }); eq(shown(), [[P], [], null]); saveGroup(be, { review_lessons: [P], quiz_lessons: [] }); eq(shown(), [[P], null, []]); saveGroup(be, { review_lessons: [P], hw_lessons: [], quiz_lessons: [P] }); eq(shown(), [[P], [], [P]]); saveGroup(be, { review_lessons: [P] }); eq(shown(), [[P], null, null]);
+  });
+
   it('saving again replaces it, and an empty field clears', () => {
     const be = open(); addTo(be, 'G', [be.student('A')]); saveGroup(be, FULL); saveGroup(be, { time: '18:00' }); eq(be.rows('GroupSettings').length, 1);
     has(overview(be).groups[0].settings, { weekday: null, time: '18:00', current_lesson: '', review_lessons: [], hw_lessons: null, quiz_lessons: null, note: '', parents_contacted: false, watch_deadline_override: '' });
@@ -59,6 +70,17 @@ describe('what each student did', () => {
     const f = overview(be).facts; eq([f[key(a)][P2].quiz.score, f[key(a)][P1].quiz.taken, f[key(one)][P1].quiz.score, f[key(one)][P2].quiz.taken], [5, false, 1, false]);
   });
 
+  it('two subjects with a lesson of the same name are not mixed up', () => {
+    const be = open(), a = be.student('A'), P = lesson(be, G2 + 'review'), M = lesson(be, 'math/prep-3/review'); addTo(be, 'G', [a]); solveQuiz(be, a, M, 9, 10); handIn(be, a, M);
+    saveGroup(be, { current_lesson: P }); const only = overview(be).facts[key(a)][P]; eq([only.quiz.taken, only.homework.submitted], [false, false], 'the math work is not shown as programming');
+    saveGroup(be, { current_lesson: P, review_lessons: [M] }); solveQuiz(be, a, P, 2, 10); const f = overview(be).facts[key(a)]; eq([f[P].quiz.score, f[P].homework.submitted, f[M].quiz.score, f[M].homework.submitted], [2, false, 9, true]);
+  });
+
+  it('the best watching counts when a lesson has two rows for one student', () => {
+    const be = open(), a = be.student('A'), P = lesson(be, G2 + 'loops'); addTo(be, 'G', [a]); saveGroup(be, { current_lesson: P }); watch(be, a, P, 85); be.seed('WatchProgress', [], [{ phone: a.phone, lesson: P, pct: 30, duration_s: 600 }]); eq(be.rows('WatchProgress').length, 2);
+    eq(overview(be).facts[key(a)][P].watch_pct, 85);
+  });
+
   it("the page still opens when the site's lesson list cannot be read", () => {
     const be = open(), a = be.student('A'); addTo(be, 'G', [a]); be.onHttp(c => /api\.github\.com/.test(c.url) && { code: 500, body: 'no' }); const s = saveGroup(be, { current_lesson: G2 + 'loops' }); eq(s.ok, true); ok(s.warnings.length);
     const o = overview(be); eq(o.ok, true); ok(o.lessons_error); eq(o.groups[0].settings.current_lesson, G2 + 'loops');
@@ -81,6 +103,23 @@ describe('attendance', () => {
     const { be, a, P } = setup(); attend(be, P, [[a, 'center']]); be.wait({ hours: 1 }); attend(be, P, [[a, 'center']]); eq([be.rows('Attendance').length, be.rows('Entitlements').length, be.rows('QuizAccess').length], [1, 1, 1]);
     attend(be, P, [[a, 'online']]); has(be.rows('Attendance')[0], { mode: 'online' }); eq([be.rows('Entitlements').length, be.rows('QuizAccess').length, opens(be, a, P)], [0, 0, false]);
     attend(be, P, [[a, 'center']]); attend(be, P, [[a, '']]); eq([be.rows('Attendance').length, opens(be, a, P)], [0, false]);
+  });
+
+  it("marking one lesson leaves the student's other lessons as they were", () => {
+    const { be, a, P } = setup(), Q = lesson(be, G2 + 'lists', { locked: true }), marks = () => be.rows('Attendance').map(r => [r.lesson, key(r.phone), r.mode]); attend(be, P, [[a, 'center']]); attend(be, Q, [[a, 'online']]);
+    eq(marks(), [[P, key(a), 'center'], [Q, key(a), 'online']]); eq([opens(be, a, P), opens(be, a, Q)], [true, false]);
+    attend(be, Q, [[a, 'center']]); attend(be, P, [[a, 'online']]); eq(marks(), [[P, key(a), 'online'], [Q, key(a), 'center']]); eq([opens(be, a, P), opens(be, a, Q)], [false, true]);
+    attend(be, P, [[a, '']]); eq(marks(), [[Q, key(a), 'center']]); eq(opens(be, a, Q), true);
+  });
+
+  it('clearing several students at once leaves everybody else marked, with their free lesson', () => {
+    const { be, a, b, P } = setup(), c = be.student('C'), d = be.student('D'), left = tab => be.rows(tab).map(r => key(r.phone)); attend(be, P, [a, b, c, d].map(s => [s, 'center']), { week_confirm: '2026-11-28' }); eq(left('Attendance').length, 4);
+    has(attend(be, P, [[a, ''], [c, '']]), { ok: true }); ['Attendance', 'Entitlements', 'QuizAccess'].forEach(tab => eq(left(tab), [key(b), key(d)], tab)); eq([a, b, c, d].map(s => opens(be, s, P)), [false, true, false, true]);
+  });
+
+  it('while another save is running nothing is marked, and trying again marks once', () => {
+    const { be, a, P } = setup(); be.world.lock.busy = true; const x = be.savedDuring(() => attend(be, P, [[a, 'center']])); refused(x.result, /busy/); eq(x.saved, false);
+    be.world.lock.busy = false; eq(attend(be, P, [[a, 'center']]).ok, true); eq([be.rows('Attendance').length, be.rows('Entitlements').length, be.rows('QuizAccess').length], [1, 1, 1]);
   });
 
   it('access that was paid for or given by hand is never shortened or taken away', () => {
@@ -121,6 +160,11 @@ describe('the contact log with parents', () => {
     refused(be.send('admin_list_parent_notifications', { from: 'yesterday' }, be.owner));
   });
 
+  it('a parent told about the homework still counts as not told about the quiz, and about other lessons', () => {
+    const be = open(), a = be.student('A'), b = be.student('B'), P = G2 + 'loops', left = (kind, ref) => be.send('admin_list_parent_notifications', { kind, ref, not_notified_students: [a.phone, b.phone] }, be.owner).not_notified; log(be, a, { kind: 'homework' });
+    eq([left('homework', P), left('quiz', P), left('homework', G2 + 'lists')], [[b.phone], [a.phone, b.phone], [a.phone, b.phone]]); log(be, b, { kind: 'quiz' }); eq([left('homework', P), left('quiz', P)], [[b.phone], [a.phone]]);
+  });
+
   it('wrong input is refused, and nothing works while the log is switched off', () => {
     const be = open(), a = be.student('A'); [{ kind: 'sms' }, { student: '12' }, { ref: 'x'.repeat(201) }, { sent_at: 'today' }].forEach(o => { const x = be.savedDuring(() => log(be, a, o)); refused(x.result); eq(x.saved, false); });
     const off = start(), s = off.student('S'); refused(log(off, s), /FF_PARENT_LOG/); refused(off.send('admin_list_parent_notifications', {}, off.owner)); has(overview(off), { flags: { FF_PARENT_LOG: false, FF_MONTHLY: false }, parent_log: {} });
@@ -150,6 +194,8 @@ describe('what a lesson requires', () => {
     const be = open(), a = be.student('A'), P = lesson(be, G2 + 'loops'); addTo(be, 'G', [a]); saveGroup(be, { review_lessons: [P] }); has(overview(be).lessons[P], { quiz_required: true, homework_required: true, due_override: '' });
     has(set(be, { quiz_required: false }), { ok: true, requirement: { lesson: P, quiz_required: false, homework_required: true, due_override: '' } }); has(set(be, { due_override: '2026-12-10' }).requirement, { quiz_required: false, due_override: '2026-12-10' }); set(be, { homework_required: false });
     has(be.rows('LessonRequirements')[0], { lesson: P, quiz_required: false, homework_required: false, due_override: '2026-12-10', updated_at: '2026-12-01 12:00:00' }); eq(be.rows('LessonRequirements').length, 1); has(overview(be).lessons[P], { quiz_required: false, homework_required: false, due_override: '2026-12-10' }); refused(set(be, { due_override: 'soon' })); refused(set(be, { lesson: '' }));
+    const both = r => [r.requirement.quiz_required, r.requirement.homework_required]; eq(both(set(be, { quiz_required: true })), [true, false], 'homework stays off'); eq(both(set(be, { due_override: '' })), [true, false]); eq(both(set(be, { homework_required: true })), [true, true]); eq(both(set(be, { quiz_required: false })), [false, true]); eq(both(set(be, { homework_required: false })), [false, false], 'the quiz stays off');
+    has(overview(be).lessons[P], { quiz_required: false, homework_required: false, due_override: '' });
   });
 });
 

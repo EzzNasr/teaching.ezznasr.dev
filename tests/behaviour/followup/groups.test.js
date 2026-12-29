@@ -35,6 +35,11 @@ describe('a group', () => {
     has(r, { ok: true, group: 'G', count: 2, already: [{ phone: a.phone, name: 'A' }] }); eq(r.added.map(x => x.name), ['B', 'C']); eq(members(be, 'G').length, 3);
   });
 
+  it('a group typed in two ways by older data goes by the first of them', () => {
+    const be = start(), a = be.student('A'), b = be.student('B'), c = be.student('C'); add(be, 'Group A', a); be.seed('Groups', [], [{ group: 'GROUP a', phone: b.phone, name: 'B', added_at: '2026-01-01 10:00:00' }]);
+    eq(list(be).map(g => [g.group, g.members.map(m => m.name)]), [['Group A', ['A', 'B']]]); eq(add(be, 'group a', c).group, 'Group A'); eq(be.rows('Groups').pop().group, 'Group A'); eq(be.send('admin_followup_overview', {}, be.owner).groups.map(g => g.group), ['Group A']);
+  });
+
   it('wrong names and phones save nothing', () => {
     const be = start(), a = be.student('A');
     [{ group: '', phone: a.phone }, { group: '=x', phone: a.phone }, { group: 'x'.repeat(61), phone: a.phone }, { group: 'G', phone: '0100' }, { group: 'G' }, { group: 'G', phones: [] }, { group: 'G', phones: [a.phone, '12'] }, { group: 'G', phones: 'all' }]
@@ -60,6 +65,20 @@ describe('what a group was given', () => {
     eq(add(be, 'G', b).inherited.map(g => g.target), [path, path]); eq(can(b), true);
     has(be.rows('Entitlements').find(r => r.phone === b.phone), { scope: path, source: 'group:G' }); has(be.rows('QuizAccess').find(r => r.phone === b.phone), { lesson: path, source: 'group:G' });
     be.send('admin_group_remove', { group: 'G', phones: [a.phone, b.phone] }, be.owner); eq(add(be, 'G', c).inherited, []); eq(can(c), false);
+  });
+});
+
+describe('what a group was given, for students who join later', () => {
+  const setup = () => { const be = start(), path = lesson(be, G2 + 'loops', { locked: true }), a = be.student('A'); add(be, 'G', a); return { be, path, a, can: s => !!be.send('get_video', { lesson: path, slot: 'lesson' }, s).embed_url }; };
+  it('every one of several students added at once gets all of it', () => {
+    const { be, path, a, can } = setup(), late = ['B', 'C', 'D'].map(n => be.student(n)); be.send('admin_group_grant_access', { group: 'G', scope: path, never: true }, be.owner); be.send('admin_group_grant_quiz_access', { group: 'G', lesson: path, never: true }, be.owner);
+    eq(late.map(can), [false, false, false]); const r = be.send('admin_group_add', { group: 'G', phones: [a].concat(late).map(s => s.phone) }, be.owner); eq([r.count, r.inherited.map(g => g.target)], [3, [path, path]]);
+    eq(late.map(can), [true, true, true]); ['Entitlements', 'QuizAccess'].forEach(tab => eq(be.rows(tab).map(x => key(x.phone)), [a].concat(late).map(key), tab));
+  });
+  it('a shorter time given afterwards does not shorten it; a longer one makes it longer', () => {
+    const { be, path, a } = setup(), give = o => ['admin_group_grant_access', 'admin_group_grant_quiz_access'].forEach(x => eq(be.send(x, Object.assign({ group: 'G', scope: path, lesson: path }, o), be.owner).ok, true));
+    const ends = s => ['Entitlements', 'QuizAccess'].map(tab => be.rows(tab).find(r => r.phone === s.phone).expires_at), join = name => { const s = be.student(name); add(be, 'G', s); return ends(s); };
+    give({ expires_at: '2027-01-31' }); give({ expires_at: '2026-12-10' }); eq(ends(a), ['2027-01-31', '2027-01-31']); eq(join('B'), ['2027-01-31', '2027-01-31']); give({ expires_at: '2027-02-28' }); eq(join('C'), ['2027-02-28', '2027-02-28']); give({ never: true }); give({ expires_at: '2026-12-10' }); eq(join('D'), ['', '']);
   });
 });
 
