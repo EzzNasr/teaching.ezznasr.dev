@@ -74,7 +74,7 @@ function load(codeGsPath, opts = {}) {
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = v; } }) },
     CacheService: { getScriptCache: () => ({ get: k => (k in cache ? cache[k] : null), put: (k, v) => { cache[k] = v; }, remove: k => { delete cache[k]; } }) },
     LockService: { getScriptLock: () => ({ waitLock(ms) { if (lockState.busy) throw new Error('Could not obtain lock after ' + ms + ' ms.'); lockState.held = true; lockState.waits.push(ms); }, releaseLock() { lockState.held = false; } }) },
-    SpreadsheetApp: { openById: getSS, WrapStrategy: { CLIP: 1 } },
+    SpreadsheetApp: { openById: getSS, flush() {}, WrapStrategy: { CLIP: 1 } },
     ContentService: { createTextOutput: s => ({ text: s, setMimeType() { return this; } }), MimeType: { JSON: 1 } },
     DriveApp: { Access: {}, Permission: {}, getFolderById: () => ({
       createFile: b => {

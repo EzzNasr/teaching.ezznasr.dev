@@ -65,7 +65,7 @@ function coerce(v) {               // what Sheets does to a value written into a
 class Sheet {
   constructor(world, book, name, id) { Object.assign(this, { world, book, name, id, cells: [], fmt: [], maxRows: 1000, maxCols: 26, frozen: 0, hidden: [] }); }
   _cell(r, c) { const v = (this.cells[r - 1] || [])[c - 1]; return v === undefined || v === null ? '' : v; }
-  _put(r, c, v) {
+  _put(r, c, v) { this.world.unsaved = true;
     if (v === undefined || v === null) v = '';
     if (typeof v === 'string' && v.length > MAX_CELL) throw new Error('Your input contains more than the maximum of 50000 characters in a single cell.');
     if (v !== null && typeof v === 'object' && !(v instanceof Date)) v = String(v);
@@ -96,7 +96,7 @@ class Sheet {
   }
   insertRowsAfter(after, n) { if (after > this.maxRows) throw new Error('Those rows are out of bounds.'); if (after < this.maxRows) { this.cells.splice(after, 0, ...Array(n).fill(undefined)); this.fmt.splice(after, 0, ...Array(n).fill(undefined)); } this.maxRows += n; return this; }
   insertColumnAfter(after) { [this.cells, this.fmt].forEach(g => g.forEach(row => { if (row && row.length > after) row.splice(after, 0, ''); })); this.maxCols++; return this; }
-  deleteRows(start, n) {
+  deleteRows(start, n) { this.world.unsaved = true;
     if (start < 1 || start + n - 1 > this.maxRows) throw new Error('Those rows are out of bounds.');
     [this.cells, this.fmt].forEach(g => { while (g.length < start) g.push(undefined); g.splice(start - 1, n); });
     this.maxRows -= n; this.world.writes++;
@@ -197,7 +197,12 @@ function services(world) {
     const take = () => { if (world.lock.busy) return false; if (!mine) { mine = true; world.lock.held++; world.lock.taken++; } return true; };
     return {
       waitLock: ms => { if (!take()) throw new Error('Lock timeout: another process was holding the lock for too long.'); }, tryLock: () => take(),
-      hasLock: () => mine, releaseLock: () => { if (mine) { mine = false; world.lock.held--; } },
+      hasLock: () => mine, releaseLock: () => {
+        if (!mine) return;
+        mine = false; world.lock.held--;
+        // Google may write a change to the sheet later: whoever gets the lock next would still read the old rows.
+        if (world.unsaved) throw new Error('The lock was released before the changes were saved (SpreadsheetApp.flush).');
+      },
     };
   };
   const scriptLock = makeLock(), userLock = makeLock();
@@ -215,7 +220,7 @@ function services(world) {
   const text = s => ({ body: s, mime: null, setMimeType(m) { this.mime = m; return this; }, getContent() { return this.body; } });
   return {
     Date: ClockDate, console: { log, error: log, warn: log, info: log }, Logger: { log },
-    SpreadsheetApp: { openById: book, getActiveSpreadsheet: () => null, flush() {}, WrapStrategy: { CLIP: 'CLIP', WRAP: 'WRAP' } },
+    SpreadsheetApp: { openById: book, getActiveSpreadsheet: () => null, flush() { world.unsaved = false; }, WrapStrategy: { CLIP: 'CLIP', WRAP: 'WRAP' } },
     PropertiesService: { getScriptProperties: () => props }, CacheService: { getScriptCache: () => cache },
     LockService: { getScriptLock: () => scriptLock, getUserLock: () => userLock },
     ContentService: { createTextOutput: text, MimeType: { JSON: 'application/json', TEXT: 'text/plain' } },

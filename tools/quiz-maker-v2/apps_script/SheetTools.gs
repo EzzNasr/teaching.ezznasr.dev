@@ -260,3 +260,8 @@ function _sheetValuesAsObjects(sheet) {
     return obj;
   });
 }
+
+// Google may write changes to the sheet later. They must be in it before the next request gets the lock and reads.
+function _unlockSaved(lock) {
+  try { SpreadsheetApp.flush(); } finally { lock.releaseLock(); }
+}
