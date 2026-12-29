@@ -1,41 +1,13 @@
 // StudentSummary: one student's page, the monthly review, lesson requirements, and the log of messages sent to parents.
 
-/* ==========================================================================
-   Phase2_Followup.gs — Session 2 (follow-up, student summary, parent log, monthly review)
+// Tables: LessonRequirements, ParentNotifications, MonthlyReviews (made on first use); reads WrittenAnswers.
+// Switches: the parent messages log needs FF_PARENT_LOG, the monthly review FF_MONTHLY.
 
-   Loaded next to Code.gs (Apps Script shares one global scope across .gs files), so this file
-   uses Code.gs helpers (_ss, _dataSs, _requireAdminAny, _withLock, _sheetByName, _appendByHeader,
-   _needCols, _phoneKey, _lessonPath, _cairoDate, _fmt, TZ ...). Every name defined HERE starts
-   with _p2fu / P2_FU_ or is one of the action handlers fixed by the contract (rollout-plan-v2 §3.3),
-   so it cannot collide with Code.gs or with the other Phase2_*.gs files.
-
-   Nothing here is routed yet: Session 5 owns the doPost router. The case lines to add are in
-   handoff/S2-to-S5.md. Handlers:
-
-     p2_admin_set_requirement             admin_set_requirement
-     p2_admin_log_parent_notification      admin_log_parent_notification        (FF_PARENT_LOG)
-     p2_admin_list_parent_notifications    admin_list_parent_notifications      (FF_PARENT_LOG)
-     p2_admin_student_summary             admin_student_summary
-     p2_admin_monthly_review              admin_monthly_review                 (FF_MONTHLY)
-   Wrappers that REPLACE two existing router cases (same action names, extra fields):
-     p2_admin_followup_overview         admin_followup_overview
-     p2_admin_followup_set_attendance    admin_followup_set_attendance
-
-   Sheets (created on first use): LessonRequirements, ParentNotifications, MonthlyReviews, AuditLog.
-   Reads WrittenAnswers (Session 4's tab) when it exists.
-   ========================================================================== */
-
-var P2_FU_REQ_HEADERS = ["lesson", "quiz_required", "homework_required", "due_override", "updated_at"];
-var P2_FU_NOTIF_HEADERS = ["student", "kind", "ref", "sent_at", "by", "note"];
-var P2_FU_MONTHLY_HEADERS = ["student", "month", "status", "sent_at", "note"];
-var FU2_REQ_SNAPSHOT_COL_ = "requirements_json";   // FU2: MonthlyReviews column added with _ensureColumns (same name as FU2_REQ_SNAPSHOT_COL in FollowupRouter.gs)
-var P2_FU_AUDIT_HEADERS = ["who", "when", "action", "before", "after"];
 var P2_FU_KINDS = { quiz: 1, homework: 1, monthly: 1, custom: 1 };
 var P2_FU_MONTH_STATUS = { pending: 1, ready: 1, sent: 1, closed: 1 };
 var P2_FU_MAX_BATCH = 60;
 
-// Contract §3.1 alias map (full-path and bare-slug form). Used only when Session 1 has not published
-// its own resolver as a global function _resolveLessonKey(raw) (see handoff/S2-to-S1.md).
+// Contract §3.1 alias map (full-path and bare-slug form). Used only when p2k_canon (LessonKeys.gs) is missing.
 var P2_FU_G2 = "programming/baccalaureate/grade-2-secondary/";
 var P2_FU_ALIAS_FALLBACK = (function () {
   var m = {};
@@ -57,18 +29,8 @@ function _p2fuCanon(raw) {
   return P2_FU_ALIAS_FALLBACK.hasOwnProperty(s) ? P2_FU_ALIAS_FALLBACK[s] : s;
 }
 function _p2fuSlug(raw) { var s = _p2fuCanon(raw); return s.indexOf("/") < 0 ? s : s.slice(s.lastIndexOf("/") + 1); }
-function _p2fuNorm(h) { return String(h == null ? "" : h).trim().toLowerCase().replace(/[\s-]+/g, "_"); }
-function _p2fuRows(sheet) {
-  if (!sheet || sheet.getLastRow() < 2) return [];
-  var vals = sheet.getRange(1, 1, sheet.getLastRow(), sheet.getLastColumn()).getValues();
-  var hd = vals[0].map(_p2fuNorm), out = [];
-  for (var i = 1; i < vals.length; i++) {
-    var o = { _row: i + 1 };
-    for (var j = 0; j < hd.length; j++) if (hd[j]) o[hd[j]] = vals[i][j];
-    out.push(o);
-  }
-  return out;
-}
+// Only for test_month_lessons.js, which passes a sheet.
+function _p2fuRows(sheet) { return sheet ? db_(sheet.getName()).rows() : []; }
 function _p2fuFlag(name) { return p2_flag(name); }
 function _p2fuNeedFlag(name) { p2_requireFlag(name); }
 function _p2fuWho(payload) { return payload.token ? "token" : String(payload.student_id || ""); }
@@ -103,17 +65,16 @@ function _p2fuBool(v, dflt) {
   return !(s === "false" || s === "0" || s === "no" || s === "off");
 }
 
-function _p2fuAudit(ss, payload, action, before, after, target) {
+function _p2fuAudit(payload, action, before, after, target) {
   // One shared AuditLog (p2_audit, contract section 8). Never breaks the action it records.
   try { p2_audit(_p2fuWho(payload), action, target || "", before, after); } catch (e) { /* ignore */ }
 }
 
 // ---- LessonRequirements -------------------------------------------------------------------
 // lesson -> {quiz_required, homework_required, due_override}. A lesson with no row: both required.
-function _p2fuRequirements(ss) {
+function _p2fuRequirements() {
   var out = {};
-  var sh = ss.getSheetByName("LessonRequirements");
-  _p2fuRows(sh).forEach(function (r) {
+  db_("LessonRequirements").rows().forEach(function (r) {
     var k = _p2fuCanon(r.lesson);
     if (!k || out.hasOwnProperty(k)) return;
     out[k] = { lesson: k, quiz_required: _p2fuBool(r.quiz_required, true), homework_required: _p2fuBool(r.homework_required, true),
@@ -132,28 +93,18 @@ function p2_admin_set_requirement(payload) {
   var due = payload.due_override === undefined ? undefined : String(payload.due_override == null ? "" : payload.due_override).trim();
   if (due !== undefined && due !== "") due = _p2fuCheckYmd(due, "due_override");
   return _withLock(function () {
-    var ss = _ss();
-    var sh = _followupSheet(ss, "LessonRequirements", P2_FU_REQ_HEADERS);
-    _ensureColumns(sh, P2_FU_REQ_HEADERS);
-    var c = _needCols(sh, "LessonRequirements", P2_FU_REQ_HEADERS);
-    var existing = null;
-    _p2fuRows(sh).forEach(function (r) { if (!existing && _p2fuCanon(r.lesson) === lesson) existing = r; });
+    var table = db_("LessonRequirements").prepare();
+    var existing = table.rows().filter(function (r) { return _p2fuCanon(r.lesson) === lesson; })[0];
     var before = existing ? { quiz_required: _p2fuBool(existing.quiz_required, true), homework_required: _p2fuBool(existing.homework_required, true), due_override: String(existing.due_override || "") } : null;
     var rec = {
       quiz_required: _p2fuBool(payload.quiz_required, before ? before.quiz_required : true),
       homework_required: _p2fuBool(payload.homework_required, before ? before.homework_required : true),
       due_override: due === undefined ? (before ? before.due_override : "") : due
     };
-    var now = _p2fuNow();
-    if (existing) {
-      sh.getRange(existing._row, c.quiz_required).setValue(rec.quiz_required);
-      sh.getRange(existing._row, c.homework_required).setValue(rec.homework_required);
-      sh.getRange(existing._row, c.due_override).setNumberFormat("@").setValue(rec.due_override);
-      sh.getRange(existing._row, c.updated_at).setNumberFormat("@").setValue(now);
-    } else {
-      _appendByHeader(sh, { lesson: lesson, quiz_required: rec.quiz_required, homework_required: rec.homework_required, due_override: rec.due_override, updated_at: now });
-    }
-    _p2fuAudit(ss, payload, "set_requirement", before, Object.assign({ lesson: lesson }, rec));
+    var row = Object.assign({ updated_at: _p2fuNow() }, rec);
+    if (existing) table.update(existing._row, row);
+    else table.add(Object.assign({ lesson: lesson }, row));
+    _p2fuAudit(payload, "set_requirement", before, Object.assign({ lesson: lesson }, rec));
     return { ok: true, requirement: Object.assign({ lesson: lesson }, rec) };
   });
 }
@@ -163,8 +114,8 @@ function _p2fuNotifOut(r) {
   return { student: String(r.student == null ? "" : r.student), kind: String(r.kind || ""), ref: String(r.ref == null ? "" : r.ref),
            sent_at: String(r.sent_at == null ? "" : r.sent_at), by: String(r.by || ""), note: String(r.note == null ? "" : r.note) };
 }
-function _p2fuNotifications(ss) {
-  return _p2fuRows(ss.getSheetByName("ParentNotifications")).map(function (r) { var o = _p2fuNotifOut(r); o._row = r._row; return o; });
+function _p2fuNotifications() {
+  return db_("ParentNotifications").rows().map(function (r) { var o = _p2fuNotifOut(r); o._row = r._row; return o; });
 }
 
 // Create or edit: one entry per (student, kind, ref). A repeat call with the same triple edits it.
@@ -184,24 +135,20 @@ function p2_admin_log_parent_notification(payload) {
   var sentAt = String(payload.sent_at == null ? "" : payload.sent_at).trim();
   if (sentAt && !/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}(:\d{2})?)?$/.test(sentAt)) throw new Error("sent_at must look like 2026-10-21 or 2026-10-21 18:30:00.");
   return _withLock(function () {
-    var ss = _ss();
-    var sh = _followupSheet(ss, "ParentNotifications", P2_FU_NOTIF_HEADERS);
-    _ensureColumns(sh, P2_FU_NOTIF_HEADERS);
-    var c = _needCols(sh, "ParentNotifications", P2_FU_NOTIF_HEADERS);
-    var hit = null;
-    _p2fuRows(sh).forEach(function (r) {
-      if (!hit && _phoneKey(r.student) === key && String(r.kind).trim().toLowerCase() === kind && String(r.ref == null ? "" : r.ref).trim().toLowerCase() === ref) hit = r;
-    });
+    var table = db_("ParentNotifications").prepare();
+    var hit = table.rows().filter(function (r) {
+      return _phoneKey(r.student) === key && String(r.kind).trim().toLowerCase() === kind && String(r.ref == null ? "" : r.ref).trim().toLowerCase() === ref;
+    })[0];
     var when = sentAt || _p2fuNow();
     if (hit) {
-      if (sentAt || payload.sent_at === undefined) sh.getRange(hit._row, c.sent_at).setNumberFormat("@").setValue(sentAt || String(hit.sent_at));
-      sh.getRange(hit._row, c.by).setValue(_p2fuWho(payload));
-      if (payload.note !== undefined) sh.getRange(hit._row, c.note).setNumberFormat("@").setValue(note);
-      var edited = _p2fuNotifOut(_p2fuRows(sh).filter(function (r) { return r._row === hit._row; })[0]);
-      return { ok: true, created: false, notification: edited };
+      var change = { by: _p2fuWho(payload) };
+      if (sentAt || payload.sent_at === undefined) change.sent_at = sentAt || String(hit.sent_at);
+      if (payload.note !== undefined) change.note = note;
+      table.update(hit._row, change);
+      return { ok: true, created: false, notification: _p2fuNotifOut(table.row(hit._row)) };
     }
     var rec = { student: _canonicalPhone(digits) || digits, kind: kind, ref: ref, sent_at: when, by: _p2fuWho(payload), note: note };
-    _appendByHeader(sh, rec);
+    table.add(rec);
     return { ok: true, created: true, notification: rec };
   });
 }
@@ -211,7 +158,7 @@ function p2_admin_log_parent_notification(payload) {
 function p2_admin_list_parent_notifications(payload) {
   _requireAdminAny(payload);
   _p2fuNeedFlag("FF_PARENT_LOG");
-  var ss = _ss(), rows = _p2fuNotifications(ss);
+  var rows = _p2fuNotifications();
   var key = payload.student ? _phoneKey(_normalizePhone(payload.student)) : "";
   var kind = String(payload.kind || "").trim().toLowerCase(), ref = String(payload.ref || "").trim().toLowerCase();
   var from = payload.from ? _p2fuCheckYmd(payload.from, "from") : "", to = payload.to ? _p2fuCheckYmd(payload.to, "to") : "";
@@ -255,11 +202,11 @@ function _p2fuHwDue(settings, today, hm, cfg) {
 
 // ---- Student summary ----------------------------------------------------------------------
 // Everything is loaded once into `X`, so a batch (monthly review of a group) costs one pass over the sheets.
-function _p2fuLoad(ss, dataSs) {
+function _p2fuLoad(ss) {
   var X = { ss: ss, today: _p2fuToday(), hm: _fmt(new Date(), TZ, true).slice(11, 16) };
   X.cfg = _followupSettings();
   X.students = {};
-  _sheetValuesAsObjects(_students()).forEach(function (r) {
+  db_("Students").objects().forEach(function (r) {
     var k = _phoneKey(r.phone);
     if (!k || X.students.hasOwnProperty(k)) return;
     X.students[k] = { phone: _restoreLeadingZero(String(r.phone == null ? "" : r.phone).trim()), name: String(r.display_name == null ? "" : r.display_name).trim(),
@@ -267,54 +214,53 @@ function _p2fuLoad(ss, dataSs) {
                       admin: _isTruthyFlag(r.is_admin) };
   });
   // groups + settings
-  var gSheet = ss.getSheetByName("Groups"), spellings = _groupSpellings(), byKey = {};
-  (gSheet && gSheet.getLastRow() >= 2 ? _sheetValuesAsObjects(gSheet) : []).forEach(function (m) {
+  var spellings = _groupSpellings(), byKey = {};
+  db_("Groups").objects().forEach(function (m) {
     var gk = _groupKey(m.group), pk = _phoneKey(m.phone);
     if (!gk || !pk) return;
     var g = byKey[gk] = byKey[gk] || { group: spellings[gk] || String(m.group), key: gk, members: [], seen: {} };
     if (g.seen[pk]) return; g.seen[pk] = true; g.members.push(pk);
     if (!X.students.hasOwnProperty(pk)) X.students[pk] = { phone: _restoreLeadingZero(String(m.phone).trim()), name: String(m.name == null ? "" : m.name).trim(), year: "", parent_phone: "", admin: false };
   });
-  var gs = ss.getSheetByName("GroupSettings"), settingsByKey = {};
-  (gs && gs.getLastRow() >= 2 ? _sheetValuesAsObjects(gs) : []).forEach(function (r) {
+  var settingsByKey = {};
+  db_("GroupSettings").objects().forEach(function (r) {
     var k = _groupKey(r.group_key || r.group); if (k && !settingsByKey.hasOwnProperty(k)) settingsByKey[k] = _groupSettingsFromRow(r);
   });
   X.groups = Object.keys(byKey).map(function (k) { return { group: byKey[k].group, key: k, members: byKey[k].members, settings: settingsByKey[k] || _emptyGroupSettings() }; });
-  X.req = _p2fuRequirements(ss);
-  X.notifs = _p2fuNotifications(ss);
-  X.monthly = _p2fuRows(ss.getSheetByName("MonthlyReviews"));
-  X.written = _p2fuRows(dataSs.getSheetByName("WrittenAnswers"));   // lives next to QuizResults (contract v1.5)
+  X.req = _p2fuRequirements();
+  X.notifs = _p2fuNotifications();
+  X.monthly = db_("MonthlyReviews").rows();
+  X.written = db_("WrittenAnswers").rows();
   // Nov 2026: the lessons ticked for each month (Requirements.gs, MonthLessons tab). Absent / failing = old behaviour.
   X.monthPlans = null;
   try { if (typeof req_month_all_ === "function") X.monthPlans = req_month_all_(); } catch (e) { console.error("month lessons failed: " + e); }
 
   // raw results (columns only, like the overview)
   X.quiz = {}; X.hw = {};      // phoneKey -> [{slug, subject, date, time, score, total, idx}]
-  var qc = _readColumns(dataSs.getSheetByName("QuizResults"), ["student_id", "lesson"], ["subject", "date", "start_time", "score", "total", "quiz_title", "dedupe_key", "lesson_path"], "QuizResults");
+  function results(name, columns) {      // these tabs have very large cells, so only the needed columns are read
+    var table = db_(name);
+    return table.count() ? table.need(["student_id", "lesson"]).rows({ columns: columns }) : [];
+  }
   function num(v) { var n = parseFloat(v); return isFinite(n) ? n : null; }
   var examOf = _examOf_();
-  function examIn(cols, i, pk) {
-    return examOf({ subject: cols.subject[i], lesson: cols.lesson[i], quiz_title: cols.quiz_title ? cols.quiz_title[i] : "", dedupe_key: cols.dedupe_key[i], lesson_path: cols.lesson_path[i] },
-      (X.students[pk] || {}).year).lesson;   // "" = the only lesson with this name, or can't tell
-  }
-  for (var i = 0; i < qc.n; i++) {
-    var qk = _phoneKey(qc.col.student_id[i]); if (!qk) continue;
-    (X.quiz[qk] = X.quiz[qk] || []).push({ slug: _p2fuSlug(qc.col.lesson[i]), exam: examIn(qc.col, i, qk), subject: String(qc.col.subject[i] || "").trim().toLowerCase(),
-      date: _cairoDate(qc.col.date[i]), time: String(_cairoTime(qc.col.start_time[i]) || ""), score: num(qc.col.score[i]), total: num(qc.col.total[i]), idx: i });
-  }
-  var sc = _readColumns(dataSs.getSheetByName("Submissions"), ["student_id", "lesson"], ["subject", "date", "score", "total", "dedupe_key", "lesson_path"], "Submissions");
-  for (i = 0; i < sc.n; i++) {
-    var sk = _phoneKey(sc.col.student_id[i]); if (!sk) continue;
-    (X.hw[sk] = X.hw[sk] || []).push({ slug: _p2fuSlug(sc.col.lesson[i]), exam: examIn(sc.col, i, sk), subject: String(sc.col.subject[i] || "").trim().toLowerCase(),
-      date: _cairoDate(sc.col.date[i]), score: num(sc.col.score[i]), total: num(sc.col.total[i]), idx: i });
-  }
+  function examIn(r, pk) { return examOf(r, (X.students[pk] || {}).year).lesson; }   // "" = the only lesson with this name, or can't tell
+  results("QuizResults", ["student_id", "lesson", "subject", "date", "start_time", "score", "total", "quiz_title", "dedupe_key", "lesson_path"]).forEach(function (r) {
+    var qk = _phoneKey(r.student_id); if (!qk) return;
+    (X.quiz[qk] = X.quiz[qk] || []).push({ slug: _p2fuSlug(r.lesson), exam: examIn(r, qk), subject: String(r.subject || "").trim().toLowerCase(),
+      date: _cairoDate(r.date), time: String(_cairoTime(r.start_time) || ""), score: num(r.score), total: num(r.total), idx: r._row });
+  });
+  results("Submissions", ["student_id", "lesson", "subject", "date", "score", "total", "dedupe_key", "lesson_path"]).forEach(function (r) {
+    var sk = _phoneKey(r.student_id); if (!sk) return;
+    (X.hw[sk] = X.hw[sk] || []).push({ slug: _p2fuSlug(r.lesson), exam: examIn(r, sk), subject: String(r.subject || "").trim().toLowerCase(),
+      date: _cairoDate(r.date), score: num(r.score), total: num(r.total), idx: r._row });
+  });
   // attendance + watch
   X.att = {}; X.watch = {};
-  _p2fuRows(ss.getSheetByName("Attendance")).forEach(function (r) {
+  db_("Attendance").rows().forEach(function (r) {
     var k = _phoneKey(r.phone), m = String(r.mode || "").trim().toLowerCase(); if (!k || (m !== "center" && m !== "online")) return;
     (X.att[k] = X.att[k] || []).push({ lesson: _p2fuCanon(r.lesson), mode: m, date: String(r.marked_at || "").slice(0, 10) });
   });
-  _p2fuRows(ss.getSheetByName("WatchProgress")).forEach(function (r) {
+  db_("WatchProgress").rows().forEach(function (r) {
     var k = _phoneKey(r.phone), p = parseFloat(r.pct); if (!k || !isFinite(p)) return;
     (X.watch[k] = X.watch[k] || []).push({ lesson: _p2fuCanon(r.lesson), pct: p, date: String(r.updated_at || "").slice(0, 10) });
   });
@@ -435,7 +381,7 @@ function _p2fuSummaryFor(X, key, from, to, opts) {
     return { lesson: l, can_watch: !s.video_locked || _entitlementCovers(X.ent, X.statuses, key, l, X.ss, X.today) };
   });
 
-  // written answers (Session 4's tab; absent => zeros)
+  // written answers (no table yet => zeros)
   var w = { pending: 0, graded: 0, awarded: 0, max: 0, items: [] };
   X.written.forEach(function (r) {
     if (_phoneKey((r.student_id || r.student)) !== key) return;
@@ -473,7 +419,7 @@ function p2_admin_student_summary(payload) {
   var from = payload.from ? _p2fuCheckYmd(payload.from, "from") : today.slice(0, 8) + "01";
   var to = payload.to ? _p2fuCheckYmd(payload.to, "to") : today;
   if (from > to) throw new Error("from must not be after to.");
-  var X = _p2fuLoad(_ss(), _dataSs());
+  var X = _p2fuLoad(_ss());
   var out = _p2fuSummaryFor(X, _phoneKey(digits), from, to);
   out.ok = true;
   if (X.lessonsError) out.lessons_error = X.lessonsError;
@@ -491,7 +437,7 @@ function p2_admin_monthly_review(payload) {
   var op = String(payload.op || "get").trim().toLowerCase();
   if (op === "mark") return _p2fuMonthlyMark(payload, r);
   if (op !== "get") throw new Error('op must be "get" or "mark".');
-  var ss = _ss(), X = _p2fuLoad(ss, _dataSs()), keys = [];
+  var X = _p2fuLoad(_ss()), keys = [];
   if (payload.student) keys = [_phoneKey(_normalizePhone(payload.student))];
   else if (payload.group) {
     var gk = _groupKey(payload.group), hit = X.groups.filter(function (g) { return g.key === gk; })[0];
@@ -506,7 +452,7 @@ function p2_admin_monthly_review(payload) {
     var rev = { status: row ? String(row.status || "pending") : "pending", sent_at: row ? String(row.sent_at || "") : "", note: row ? String(row.note || "") : "" };
     // FU2: a month marked sent or closed shows the requirements as they were THEN (saved when it was marked); it is never recomputed.
     if (rev.status === "sent" || rev.status === "closed") {
-      var snap = typeof fu2_core_snapshotParse_ === "function" ? fu2_core_snapshotParse_(row[FU2_REQ_SNAPSHOT_COL_]) : null;
+      var snap = typeof fu2_core_snapshotParse_ === "function" ? fu2_core_snapshotParse_(row.requirements_json) : null;
       if (snap) { s.requirements = snap; s.requirements_snapshot = true; }
       else if (typeof fu2_core_requirements_ === "function") { s.requirements = null; s.requirements_unavailable = true; }   // marked before snapshots existed
     }
@@ -525,38 +471,26 @@ function _p2fuMonthlyMark(payload, r) {
   var snapJson = null;   // null = leave the cell alone, "" = clear, text = write
   if (typeof fu2_core_requirements_ === "function") {
     if (status === "sent" || status === "closed") {
-      var prev = null;
-      _p2fuRows(_ss().getSheetByName("MonthlyReviews")).forEach(function (m) { if (!prev && _phoneKey(m.student) === key && String(m.month).trim() === r.month) prev = m; });
+      var prev = db_("MonthlyReviews").rows().filter(function (m) { return _phoneKey(m.student) === key && String(m.month).trim() === r.month; })[0];
       var prevDone = prev && (String(prev.status) === "sent" || String(prev.status) === "closed");
-      if (!(prevDone && fu2_core_snapshotParse_(prev[FU2_REQ_SNAPSHOT_COL_]))) {
+      if (!(prevDone && fu2_core_snapshotParse_(prev.requirements_json))) {
         try {
           var today0 = _p2fuToday(), to0 = r.to > today0 ? today0 : r.to;
-          var sum0 = _p2fuSummaryFor(_p2fuLoad(_ss(), _dataSs()), key, r.from, to0, { month: r.month, group: payload.group ? _groupKey(payload.group) : "" });
+          var sum0 = _p2fuSummaryFor(_p2fuLoad(_ss()), key, r.from, to0, { month: r.month, group: payload.group ? _groupKey(payload.group) : "" });
           if (sum0.requirements) snapJson = JSON.stringify(sum0.requirements);
         } catch (e) { console.error("FU2 snapshot failed: " + e); }
       }
     } else snapJson = "";
   }
   return _withLock(function () {
-    var ss = _ss();
-    var sh = _followupSheet(ss, "MonthlyReviews", P2_FU_MONTHLY_HEADERS);
-    _ensureColumns(sh, P2_FU_MONTHLY_HEADERS);
-    if (snapJson !== null) _ensureColumns(sh, [FU2_REQ_SNAPSHOT_COL_]);   // FU2: additive column
-    var c = _needCols(sh, "MonthlyReviews", P2_FU_MONTHLY_HEADERS);
-    var snapCol = snapJson !== null ? _headerIndex(sh)[FU2_REQ_SNAPSHOT_COL_] : 0;
-    var hit = null;
-    _p2fuRows(sh).forEach(function (m) { if (!hit && _phoneKey(m.student) === key && String(m.month).trim() === r.month) hit = m; });
+    var table = db_("MonthlyReviews").prepare(snapJson !== null ? ["requirements_json"] : []);
+    var hit = table.rows().filter(function (m) { return _phoneKey(m.student) === key && String(m.month).trim() === r.month; })[0];
     var now = _p2fuNow(), sent = status === "sent" ? now : (hit ? String(hit.sent_at || "") : "");
-    if (hit) {
-      sh.getRange(hit._row, c.status).setValue(status);
-      sh.getRange(hit._row, c.sent_at).setNumberFormat("@").setValue(sent);
-      if (payload.note !== undefined) sh.getRange(hit._row, c.note).setNumberFormat("@").setValue(note);
-      if (snapCol) sh.getRange(hit._row, snapCol).setNumberFormat("@").setValue(snapJson);
-    } else {
-      var rec = { student: _canonicalPhone(digits) || digits, month: r.month, status: status, sent_at: sent, note: note };
-      if (snapCol && snapJson) rec[FU2_REQ_SNAPSHOT_COL_] = snapJson;
-      _appendByHeader(sh, rec);
-    }
+    var rec = { status: status, sent_at: sent };
+    if (snapJson !== null) rec.requirements_json = snapJson;
+    if (!hit || payload.note !== undefined) rec.note = note;
+    if (hit) table.update(hit._row, rec);
+    else table.add(Object.assign(rec, { student: _canonicalPhone(digits) || digits, month: r.month }));
     if (status === "sent" && _p2fuFlag("FF_PARENT_LOG")) {
       p2_admin_log_parent_notification({ token: payload.token, student_id: payload.student_id, session_token: payload.session_token,
                                          student: digits, kind: "monthly", ref: r.month, note: note });
@@ -565,15 +499,14 @@ function _p2fuMonthlyMark(payload, r) {
   });
 }
 
-// ---- admin_followup_overview, plus what Session 2 needs on the page -----------------------------
+// ---- admin_followup_overview, plus what the follow-up page needs -----------------------------
 // Adds: flags, week (Sat..Fri), requirements (also merged into lessons[path].quiz_required / homework_required /
 // due_override, default true), parent_log (phoneKey -> [{kind, ref, sent_at, note}], newest first).
 function p2_admin_followup_overview(payload) {
   var o = handleAdminFollowupOverview(payload);     // does its own admin check
-  var ss = _ss();
   o.flags = { FF_PARENT_LOG: _p2fuFlag("FF_PARENT_LOG"), FF_MONTHLY: _p2fuFlag("FF_MONTHLY") };
   o.week = _p2fuWeek(o.today);
-  var req = _p2fuRequirements(ss);
+  var req = _p2fuRequirements();
   o.requirements = req;
   Object.keys(o.lessons || {}).forEach(function (p) {
     var r = _p2fuReq(req, p);
@@ -583,7 +516,7 @@ function p2_admin_followup_overview(payload) {
   if (o.flags.FF_PARENT_LOG) {
     var wanted = {};
     Object.keys(o.students || {}).forEach(function (k) { wanted[k] = true; });
-    _p2fuNotifications(ss).sort(function (a, b) { return a.sent_at < b.sent_at ? 1 : -1; }).forEach(function (n) {
+    _p2fuNotifications().sort(function (a, b) { return a.sent_at < b.sent_at ? 1 : -1; }).forEach(function (n) {
       var k = _phoneKey(n.student); if (!wanted[k]) return;
       (o.parent_log[k] = o.parent_log[k] || []).push({ kind: n.kind, ref: n.ref, sent_at: n.sent_at, note: n.note });
     });
@@ -617,34 +550,30 @@ function p2_admin_followup_set_attendance(payload) {
   if (grant && centers.length > 1 && String(payload.week_confirm || "") !== week.start) {
     throw new Error("Bulk center needs this week's confirmation (week_confirm = " + week.start + ", the week " + week.start + " to " + week.end + ").");
   }
-  var lesson = _lessonPath(payload.lesson), ss = _ss();
+  var lesson = _lessonPath(payload.lesson);
   var before = {};
-  _p2fuRows(ss.getSheetByName("Attendance")).forEach(function (r) {
+  db_("Attendance").rows().forEach(function (r) {
     if (String(r.lesson || "").trim().toLowerCase() === lesson) before[_phoneKey(r.phone)] = String(r.mode || "");
   });
   var res = handleAdminFollowupSetAttendance(payload);
   var keys = {};
   centers.forEach(function (it) { keys[_phoneKey(_normalizePhone(it.phone))] = true; });
-  if (grant && Object.keys(keys).length) _withLock(function () { _p2fuExpireCenterRows(ss, lesson, keys, week.end); });
+  if (grant && Object.keys(keys).length) _withLock(function () { _p2fuExpireCenterRows(lesson, keys, week.end); });
   items.forEach(function (it) {
     var k = _phoneKey(_normalizePhone(it && it.phone)), mode = String(it && it.mode != null ? it.mode : "").trim().toLowerCase();
-    _p2fuAudit(ss, payload, mode === "" ? "attendance_clear" : "attendance_" + mode, { lesson: lesson, phone: k, mode: before[k] || "" },
+    _p2fuAudit(payload, mode === "" ? "attendance_clear" : "attendance_" + mode, { lesson: lesson, phone: k, mode: before[k] || "" },
                { lesson: lesson, phone: k, mode: mode, expires_at: mode === "center" && grant ? week.end : "" });
   });
   res.week = week; res.expires_at = grant && centers.length ? week.end : "";
   return res;
 }
-function _p2fuExpireCenterRows(ss, lesson, keys, endYmd) {
-  [["Entitlements", ENT_HEADERS, "scope"], ["QuizAccess", QUIZ_ACCESS_HEADERS, "lesson"]].forEach(function (t) {
-    var sh = ss.getSheetByName(t[0]);
-    if (!sh || sh.getLastRow() < 2) return;
-    var c = _needCols(sh, t[0], t[1]);
-    sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).getValues().forEach(function (r, i) {
-      if (String(r[c.source - 1]).trim() !== ATTENDANCE_SOURCE) return;
-      if (String(r[c[t[2]] - 1]).trim().toLowerCase() !== lesson) return;
-      if (!keys[_phoneKey(r[c.phone - 1])]) return;
-      if (String(r[c.expires_at - 1]).trim() !== "") return;
-      sh.getRange(i + 2, c.expires_at).setNumberFormat("@").setValue(endYmd);
-    });
+function _p2fuExpireCenterRows(lesson, keys, endYmd) {
+  [["Entitlements", "scope"], ["QuizAccess", "lesson"]].forEach(function (t) {
+    var table = db_(t[0]);
+    if (!table.count()) return;
+    table.updateAll(table.need(DB_TABLES[t[0]].columns).rows().filter(function (r) {
+      return String(r.source).trim() === ATTENDANCE_SOURCE && String(r[t[1]]).trim().toLowerCase() === lesson &&
+             keys[_phoneKey(r.phone)] && String(r.expires_at).trim() === "";
+    }).map(function (r) { return { _row: r._row, expires_at: endYmd }; }));
   });
 }
