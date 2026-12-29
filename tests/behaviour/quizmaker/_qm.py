@@ -326,6 +326,10 @@ class Desk:
                 dialogs[-1].destroy()
         job = self.root.after(20, act)
         next(find(where, tk.Button, text)).invoke()
+        end = time.time() + 5           # some dialogs do not hold the button's call open
+        while not seen and time.time() < end:
+            self.root.update()
+            time.sleep(0.005)
         if not seen:
             self.root.after_cancel(job)
             raise AssertionError("%r opened no dialog" % text)
