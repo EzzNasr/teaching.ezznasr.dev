@@ -1,7 +1,6 @@
 // Access: who may open which lesson (the Entitlements table), "I paid" requests, and granting or removing access by hand.
 // Reads never create a table; that only happens inside the lock of an action that writes.
 
-var ENT_HEADERS = ["phone", "scope", "expires_at", "granted_at", "source"];   // still used by Followup.gs and StudentSummary.gs
 var MAX_PENDING_REQUESTS = 5;
 var PAY_REQUEST_COLUMNS = ["pay_txn_id", "pay_method"];   // what the student typed on the payment form; added to Payments on first use
 
@@ -96,8 +95,8 @@ function _sourcePayment(source) {
   return m ? m[1] : "";
 }
 
-// {payment_id: "approved" | "rejected" | ...} for every payment. (`ss`, here and below: not used any more, other files still pass it.)
-function _paymentStatuses(ss) {
+// {payment_id: "approved" | "rejected" | ...} for every payment.
+function _paymentStatuses() {
   var map = {}, payments = db_("Payments");
   if (!payments.count()) return map;
   payments.need(["payment_id", "status"]).rows().forEach(function (r) {
@@ -112,7 +111,7 @@ function _paymentStatuses(ss) {
 // `expired` = the latest end date among covering entitlements that have run out.
 // An entitlement that came from a payment only counts while that payment is still
 // "approved" (a missing Payments row does not switch it off — only an explicit other status does).
-function _accessState(ss, phone, lesson) {
+function _accessState(phone, lesson) {
   var out = { active: false, expired: null }, table = db_("Entitlements");
   if (!table.count()) return out;
   var rows = table.need(["phone", "scope", "expires_at"]).rows(), tz = table.timeZone();
@@ -125,7 +124,7 @@ function _accessState(ss, phone, lesson) {
     if (ymd === "" || today <= ymd) {
       var pid = _sourcePayment(rows[i].source);
       if (pid) {
-        if (statuses === null) statuses = _paymentStatuses(ss);
+        if (statuses === null) statuses = _paymentStatuses();
         if (statuses.hasOwnProperty(pid) && statuses[pid] !== "approved") continue;   // payment cancelled
       }
       out.active = true;
@@ -137,7 +136,7 @@ function _accessState(ss, phone, lesson) {
 }
 
 // "pending" / "rejected" / "revoked" for this student's most recent request for exactly this lesson.
-function _latestRequest(ss, phone, lesson) {
+function _latestRequest(phone, lesson) {
   var payments = db_("Payments");
   if (!payments.count()) return null;
   var mine = payments.need(["phone", "scope", "status"]).rows().filter(function (r) {
@@ -196,7 +195,7 @@ function _grantIn_(ent, phone, scope, explicitYmd, days, source) {
 }
 
 // The same for one phone. The first argument is not used: Groups.gs still passes the open spreadsheet.
-function _grantRaw(ss, phone, scope, explicitYmd, days, source) {
+function _grantRaw(phone, scope, explicitYmd, days, source) {
   return _grantIn_(_accessToWrite_(), phone, scope, explicitYmd, days, source);
 }
 
@@ -212,7 +211,7 @@ function handleRequestAccess(payload) {
   if (!found) throw new Error("No matching student.");
   var phone = _canonicalPhone(found.phone) || String(found.phone);
 
-  if (_accessState(null, phone, lesson).active) return { ok: true, status: "active" };
+  if (_accessState(phone, lesson).active) return { ok: true, status: "active" };
 
   var res = _withLock(function () {
     var payments = db_("Payments").prepare(PAY_REQUEST_COLUMNS);
@@ -257,7 +256,7 @@ function handleAdminGrantAccess(payload) {
   var scope = _normalizeScope(payload.scope);
   var explicit = payload.expires_at ? _cleanYmd(payload.expires_at) : "";
   var days = explicit || payload.never === true ? 0 : _accessDays(payload);
-  var g = _withLock(function () { return _grantRaw(null, phone, scope, explicit, days, "manual"); });
+  var g = _withLock(function () { return _grantRaw(phone, scope, explicit, days, "manual"); });
   var stu = _findStudentRow(_students(), phone);
   return { ok: true, phone: phone, scope: g.scope, expires_at: g.expires_at, extended: g.extended,
            known_student: !!stu, name: stu ? String(stu.display_name == null ? "" : stu.display_name) : "" };

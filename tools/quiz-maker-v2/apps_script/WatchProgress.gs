@@ -17,7 +17,6 @@ function handleRecordWatch(payload) {
 
   var key = _phoneKey(payload.student_id);
   var cache = CacheService.getScriptCache();
-  var ss = _ss();
   var rec = _lookupVideo(lesson, "lesson");
   if (!rec) return { ok: true, ignored: true };                                   // no video here to watch
   // Several parts: which one is this? (No "video" = a page loaded before parts existed: part 1.) Vimeo parts are
@@ -31,7 +30,7 @@ function handleRecordWatch(payload) {
   var tk = "wpt:" + _md5(key + "|" + lesson + (part ? "|" + part : ""));
   if (cache.get(tk) !== null) return { ok: true, ignored: true };
 
-  if ((rec.locked || _isLessonLocked(lesson)) && !_accessState(ss, payload.student_id, lesson).active) {
+  if ((rec.locked || _isLessonLocked(lesson)) && !_accessState(payload.student_id, lesson).active) {
     return { ok: true, ignored: true };
   }
   cache.put(tk, "1", WATCH_THROTTLE_SECONDS);

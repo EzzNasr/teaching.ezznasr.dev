@@ -200,8 +200,8 @@ function _p2fuHwDue(settings, today, hm, cfg) {
 
 // ---- Student summary ----------------------------------------------------------------------
 // Everything is loaded once into `X`, so a batch (monthly review of a group) costs one pass over the sheets.
-function _p2fuLoad(ss) {
-  var X = { ss: ss, today: _p2fuToday(), hm: _fmt(new Date(), TZ, true).slice(11, 16) };
+function _p2fuLoad() {
+  var X = { today: _p2fuToday(), hm: _fmt(new Date(), TZ, true).slice(11, 16) };
   X.cfg = _followupSettings();
   X.students = {};
   db_("Students").objects().forEach(function (r) {
@@ -270,7 +270,7 @@ function _p2fuLoad(ss) {
       (X.pathBySlug[kk] = X.pathBySlug[kk] || []).push(_p2fuCanon(l.lesson));
     });
   } catch (e) { X.lessonsError = String(e.message || e); }
-  X.locks = _lockIndex(ss); X.ent = _entitlementIndex(ss); X.statuses = _paymentStatuses(ss);
+  X.locks = _lockIndex(); X.ent = _entitlementIndex(); X.statuses = _paymentStatuses();
   return X;
 }
 function _p2fuPathOf(X, subject, slug) {
@@ -376,7 +376,7 @@ function _p2fuSummaryFor(X, key, from, to, opts) {
   exp.forEach(function (e) { accessLessons[e.lesson] = 1; });
   var access = Object.keys(accessLessons).sort().map(function (l) {
     var s = _lessonLockState(X.locks, l);
-    return { lesson: l, can_watch: !s.video_locked || _entitlementCovers(X.ent, X.statuses, key, l, X.ss, X.today) };
+    return { lesson: l, can_watch: !s.video_locked || _entitlementCovers(X.ent, X.statuses, key, l, X.today) };
   });
 
   // written answers (no table yet => zeros)
@@ -417,7 +417,7 @@ function p2_admin_student_summary(payload) {
   var from = payload.from ? _p2fuCheckYmd(payload.from, "from") : today.slice(0, 8) + "01";
   var to = payload.to ? _p2fuCheckYmd(payload.to, "to") : today;
   if (from > to) throw new Error("from must not be after to.");
-  var X = _p2fuLoad(_ss());
+  var X = _p2fuLoad();
   var out = _p2fuSummaryFor(X, _phoneKey(digits), from, to);
   out.ok = true;
   if (X.lessonsError) out.lessons_error = X.lessonsError;
@@ -435,7 +435,7 @@ function p2_admin_monthly_review(payload) {
   var op = String(payload.op || "get").trim().toLowerCase();
   if (op === "mark") return _p2fuMonthlyMark(payload, r);
   if (op !== "get") throw new Error('op must be "get" or "mark".');
-  var X = _p2fuLoad(_ss()), keys = [];
+  var X = _p2fuLoad(), keys = [];
   if (payload.student) keys = [_phoneKey(_normalizePhone(payload.student))];
   else if (payload.group) {
     var gk = _groupKey(payload.group), hit = X.groups.filter(function (g) { return g.key === gk; })[0];
@@ -474,7 +474,7 @@ function _p2fuMonthlyMark(payload, r) {
       if (!(prevDone && fu2_core_snapshotParse_(prev.requirements_json))) {
         try {
           var today0 = _p2fuToday(), to0 = r.to > today0 ? today0 : r.to;
-          var sum0 = _p2fuSummaryFor(_p2fuLoad(_ss()), key, r.from, to0, { month: r.month, group: payload.group ? _groupKey(payload.group) : "" });
+          var sum0 = _p2fuSummaryFor(_p2fuLoad(), key, r.from, to0, { month: r.month, group: payload.group ? _groupKey(payload.group) : "" });
           if (sum0.requirements) snapJson = JSON.stringify(sum0.requirements);
         } catch (e) { console.error("FU2 snapshot failed: " + e); }
       }

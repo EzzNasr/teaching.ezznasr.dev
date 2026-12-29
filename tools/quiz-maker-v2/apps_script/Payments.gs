@@ -53,9 +53,9 @@ function handleAdminDecidePayment(payload) {
         if (_todayCairo() > yearEnd) {
           throw new Error("This grade's year has already ended (" + yearEnd + ") \u2014 update YEAR_END_" + subSuffix + " first.");
         }
-        g = _grantRaw(null, phone, scope, yearEnd, 0, "payment:" + id);
+        g = _grantRaw(phone, scope, yearEnd, 0, "payment:" + id);
       } else {
-        g = _grantRaw(null, phone, scope, explicit, days, "payment:" + id);
+        g = _grantRaw(phone, scope, explicit, days, "payment:" + id);
       }
       out.scope = g.scope; out.expires_at = g.expires_at; out.extended = g.extended;
     }

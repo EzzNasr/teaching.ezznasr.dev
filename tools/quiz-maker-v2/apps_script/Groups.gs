@@ -37,8 +37,8 @@ function _liveGroupGrants(rules) {
   return rules.filter(function (r) { return r.ymd !== null && (r.ymd === "" || r.ymd >= today); });
 }
 
-// INSIDE the lock. Remember (or extend, never shorten) one group grant. (`ss` is not used: callers in other files still pass it.)
-function _rememberGroupGrant(ss, key, spelling, kind, target, explicitYmd, days) {
+// INSIDE the lock. Remember (or extend, never shorten) one group grant.
+function _rememberGroupGrant(key, spelling, kind, target, explicitYmd, days) {
   var today = _todayCairo();
   var now = _fmt(new Date(), TZ, true);
   var found = _groupGrantRows(key).filter(function (r) { return r.kind === kind && r.target === target; })[0], table = db_("GroupGrants");
@@ -53,8 +53,8 @@ function _rememberGroupGrant(ss, key, spelling, kind, target, explicitYmd, days)
   return t;
 }
 
-// INSIDE the lock. Forget one remembered group grant (or all of a group's, when kind is ""). (`ss` is not used.)
-function _forgetGroupGrants(ss, key, kind, target) {
+// INSIDE the lock. Forget one remembered group grant (or all of a group's, when kind is "").
+function _forgetGroupGrants(key, kind, target) {
   var rows = _groupGrantRows(key).filter(function (r) { return !kind || (r.kind === kind && r.target === target); })
     .map(function (r) { return r.row; });
   db_("GroupGrants").remove(rows);
@@ -63,13 +63,14 @@ function _forgetGroupGrants(ss, key, kind, target) {
 
 // INSIDE the lock. Give newly-added phones everything the group currently gives.
 // Returns [{kind, target, expires_at}] that were applied.
-function _applyGroupGrantsTo(ss, key, spelling, phones) {
-  var live = _liveGroupGrants(_groupGrantRows(key)), quizAccess = null;
+function _applyGroupGrantsTo(key, spelling, phones) {
+  var live = _liveGroupGrants(_groupGrantRows(key)), quizAccess = null, access = null;
   live.forEach(function (r) {
-    if (r.kind === "quiz" && !quizAccess) quizAccess = _quizAccessToWrite_();   // read once for all quizzes and students
+    if (r.kind === "quiz" && !quizAccess) quizAccess = _quizAccessToWrite_();   // each table is read once for all students
+    if (r.kind !== "quiz" && !access) access = _accessToWrite_();
     phones.forEach(function (phone) {
       if (r.kind === "quiz") _grantQuizIn_(quizAccess, phone, r.target, r.ymd, 0, "group:" + spelling);
-      else _grantRaw(ss, phone, r.target, r.ymd, 0, "group:" + spelling);
+      else _grantIn_(access, phone, r.target, r.ymd, 0, "group:" + spelling);
     });
   });
   return live.map(function (r) { return { kind: r.kind, target: r.target, expires_at: r.ymd }; });
@@ -116,8 +117,8 @@ function _groupMembers(groupKey, who) {
 }
 
 // What a group currently gives new members. `rules`: _groupGrantRows("") when the caller asks for many groups, so the table is
-// read once. (`ss` is not used.)
-function _groupGrantsForApi(ss, key, rules) {
+// read once.
+function _groupGrantsForApi(key, rules) {
   return _liveGroupGrants(rules ? rules.filter(function (r) { return r.key === key; }) : _groupGrantRows(key))
     .map(function (r) { return { kind: r.kind, target: r.target, expires_at: r.ymd, granted_at: r.granted_at }; });
 }
@@ -134,7 +135,7 @@ function handleAdminListGroups(payload) {
     byKey[k].members.push({ phone: m.phone, name: m.name, known_student: m.known_student });
   });
   var keys = Object.keys(byKey), rules = keys.length ? _groupGrantRows("") : [];
-  var groups = keys.map(function (k) { byKey[k].grants = _groupGrantsForApi(null, k, rules); return byKey[k]; })
+  var groups = keys.map(function (k) { byKey[k].grants = _groupGrantsForApi(k, rules); return byKey[k]; })
     .sort(function (a, b) { return a.group.toLowerCase() < b.group.toLowerCase() ? -1 : 1; });
   return { ok: true, groups: groups };
 }
@@ -156,7 +157,6 @@ function handleAdminGroupAdd(payload) {
       if (!wanted.some(function (w) { return _phonesMatch(w, cp); })) wanted.push(cp);
     });
     return _withLock(function () {
-      var ss = _ss();
       var spelling = _groupSpellings()[key] || group;
       var members = _groupMembers(key);
       var who = _nameLookup();
@@ -177,7 +177,7 @@ function handleAdminGroupAdd(payload) {
       });
       var now = _fmt(new Date(), TZ, true);
       db_("Groups").addAll(added.map(function (a) { return { group: spelling, phone: a.phone, name: a.name, added_at: now }; }));
-      var inherited = added.length ? _applyGroupGrantsTo(ss, key, spelling, added.map(function (a) { return a.phone; })) : [];
+      var inherited = added.length ? _applyGroupGrantsTo(key, spelling, added.map(function (a) { return a.phone; })) : [];
       var res = { ok: true, group: spelling, added: added, already: already, count: added.length, inherited: inherited };
       if (moved.length) res.moved = moved;
       return res;
@@ -188,7 +188,6 @@ function handleAdminGroupAdd(payload) {
   var phone = _canonicalPhone(payload.phone);
 
   return _withLock(function () {
-    var ss = _ss();
     var spelling = _groupSpellings()[key] || group;   // keep the group's existing spelling if it has one
     var existing = _groupMembers(key).filter(function (m) { return _phonesMatch(m.phone, phone); });
     var stu = _findStudentRow(_students(), phone);
@@ -203,7 +202,7 @@ function handleAdminGroupAdd(payload) {
     var moved1 = conflicts1.length ? _fu2MoveOut(conflicts1, spelling, payload) : [];
     if (existing.length) return { ok: true, group: spelling, phone: phone, name: name, known_student: !!stu, already: true, moved: moved1 };
     db_("Groups").add({ group: spelling, phone: phone, name: name, added_at: _fmt(new Date(), TZ, true) });
-    var inheritedOne = _applyGroupGrantsTo(ss, key, spelling, [phone]);
+    var inheritedOne = _applyGroupGrantsTo(key, spelling, [phone]);
     var res1 = { ok: true, group: spelling, phone: phone, name: name, known_student: !!stu, already: false, inherited: inheritedOne };
     if (moved1.length) res1.moved = moved1;
     return res1;
@@ -285,7 +284,7 @@ function _fu2MoveOut(conflicts, toSpelling, payload) {
   db_("Groups").remove(rows);
   var left = {};
   _groupMembers("").forEach(function (m) { left[_groupKey(m.group)] = true; });
-  Object.keys(touched).forEach(function (k) { if (!left[k]) _forgetGroupGrants(null, k, "", ""); });
+  Object.keys(touched).forEach(function (k) { if (!left[k]) _forgetGroupGrants(k, "", ""); });
   var who = payload.student_id && !payload.token ? payload.student_id : "token";
   return conflicts.map(function (c) {
     try { p2_audit(who, "group_move", c.phone, { groups: c.from_groups }, { group: toSpelling }); } catch (e) { /* audit never blocks */ }
@@ -330,7 +329,7 @@ function handleAdminGroupRemove(payload) {
       }).map(function (m) { return m.row; });
       if (!rows.length) throw new Error("None of those students are in that group.");
       db_("Groups").remove(rows);
-      if (members.length === rows.length) _forgetGroupGrants(null, key, "", "");   // group is gone: forget what it gave
+      if (members.length === rows.length) _forgetGroupGrants(key, "", "");   // group is gone: forget what it gave
       return { ok: true, removed: rows.length };
     });
   }
@@ -343,7 +342,7 @@ function handleAdminGroupRemove(payload) {
     var rows = members.filter(function (m) { return _phonesMatch(m.phone, phone); }).map(function (m) { return m.row; });
     if (!rows.length) throw new Error("That student isn't in that group.");
     db_("Groups").remove(rows);
-    if (members.length === rows.length) _forgetGroupGrants(null, key, "", "");
+    if (members.length === rows.length) _forgetGroupGrants(key, "", "");
     return { ok: true, removed: rows.length };
   });
 }
@@ -357,19 +356,18 @@ function handleAdminGroupGrantAccess(payload) {
   var days = explicit || payload.never === true ? 0 : _accessDays(payload);
 
   return _withLock(function () {
-    var ss = _ss();
     var spelling = _groupSpellings()[key];
     var members = _groupMembers(key);
     if (!members.length) throw new Error("That group has no members yet.");
     var who = _nameLookup();
-    var expiresAt = "";
+    var expiresAt = "", access = _accessToWrite_();
     var granted = members.map(function (m) {
-      var g = _grantRaw(ss, m.phone, scope, explicit, days, "group:" + (spelling || payload.group));
+      var g = _grantIn_(access, m.phone, scope, explicit, days, "group:" + (spelling || payload.group));
       expiresAt = g.expires_at;
       return { phone: m.phone, name: who(m.phone).name };
     });
     // Remember it, so students added to the group later get the same access.
-    var groupEnds = _rememberGroupGrant(ss, key, spelling || payload.group, "access", scope, explicit, days);
+    var groupEnds = _rememberGroupGrant(key, spelling || payload.group, "access", scope, explicit, days);
     return { ok: true, group: spelling || payload.group, scope: scope,
              expires_at: groupEnds, granted: granted, count: granted.length };
   });
@@ -410,7 +408,7 @@ function handleAdminGroupRevokeAccess(payload) {
     access.remove(gone);
     var now = _fmt(new Date(), TZ, true);
     payments.updateAll(cancel.map(function (p) { return { _row: p._row, status: "revoked", decided_at: now }; }));
-    var forgot = _forgetGroupGrants(null, key, "access", scope);   // later joiners no longer get it
+    var forgot = _forgetGroupGrants(key, "access", scope);   // later joiners no longer get it
     return { ok: true, group: spelling || payload.group, scope: scope, removed_students: removedStudents, payments_revoked: paymentsRevoked, group_rule_removed: forgot > 0 };
   });
 }

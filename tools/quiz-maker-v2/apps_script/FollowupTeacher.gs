@@ -218,14 +218,14 @@ function fu2_tu_quizOf_(ctx, payload) {
   q = fu2_tu_info_(lesson, _lookupQuizContent(lesson));
   if (!q) throw fu2_tq_deny_();
   q.id = lesson; q.marks = {}; q.ref = "quiz-unsolved";
-  var ss = _ss(), studs = fu2_tq_students_(ctx), today = _todayCairo(), locks = _lockIndex(), st = _lessonLockState(locks, lesson);
-  var ent = _entitlementIndex(), statuses = _paymentStatuses(ss), qa = _quizAccessIndex(), solved = fu2_tu_solvers_(q, studs);
+  var studs = fu2_tq_students_(ctx), today = _todayCairo(), locks = _lockIndex(), st = _lessonLockState(locks, lesson);
+  var ent = _entitlementIndex(), statuses = _paymentStatuses(), qa = _quizAccessIndex(), solved = fu2_tu_solvers_(q, studs);
   var want = fu2_tu_yearOf_(lesson), left = { other_grade: 0, no_year: 0, unclear: 0 }, expected = 0;
   Object.keys(studs).forEach(function (k) {
     var s = studs[k], own = !!(qa[k] && qa[k][lesson]);
     if (!s.current) return;
     if (st.quiz_locked && !own) return;                                               // they cannot open it
-    if (!own && !_entitlementCovers(ent, statuses, k, lesson, ss, today)) return;     // no access to the lesson
+    if (!own && !_entitlementCovers(ent, statuses, k, lesson, today)) return;     // no access to the lesson
     if (want && s.year !== want) { if (!solved[k]) left[s.year ? "other_grade" : "no_year"]++; return; }
     if (solved[k] === "unclear") { left.unclear++; return; }
     expected++;

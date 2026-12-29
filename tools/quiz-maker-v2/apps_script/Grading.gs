@@ -27,12 +27,6 @@ var GRADING_MAX_MODEL_CHARS = 5000;
 function _gCanon(l) { var s = String(l == null ? "" : l).trim().toLowerCase(); return typeof p2k_canon === "function" ? p2k_canon(s) : s; }
 function _gKind(v) { return String(v || "").trim().toLowerCase() === "homework" ? "homework" : "quiz"; }
 
-// Only for test_centre_results.js and test_p4_s3_people.js, which fill the sheet by hand.
-function _gAnswersSheet() {
-  db_("WrittenAnswers").prepare();
-  return _dataSs().getSheetByName("WrittenAnswers");
-}
-
 function _gNum(v) {
   if (v === "" || v === null || v === undefined) return null;
   var n = Number(v);

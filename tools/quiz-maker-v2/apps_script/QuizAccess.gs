@@ -41,11 +41,6 @@ function _isQuizAccessRow_(r, phone, lesson) {
   return _phonesMatch(r.phone, phone) && _canonKey(String(r.lesson).trim().toLowerCase()) === lesson;
 }
 
-// The same for one phone. Groups.gs and BulkAccess.gs call it with the spreadsheet as first argument, which is not used.
-function _grantQuizRaw(ss, phone, lesson, explicitYmd, days, source) {
-  return _grantQuizIn_(_quizAccessToWrite_(), phone, lesson, explicitYmd, days, source);
-}
-
 // Does this phone currently hold a live QuizAccess row for this exact lesson?
 function _hasActiveQuizAccess(lesson, phone) {
   var table = db_("QuizAccess");
@@ -103,7 +98,6 @@ function handleAdminGroupGrantQuizAccess(payload) {
   var days = explicit || payload.never === true ? 0 : _accessDays(payload);
 
   return _withLock(function () {
-    var ss = _ss();
     var spelling = _groupSpellings()[key];
     var members = _groupMembers(key);
     if (!members.length) throw new Error("That group has no members yet.");
@@ -112,7 +106,7 @@ function handleAdminGroupGrantQuizAccess(payload) {
       _grantQuizIn_(qa, m.phone, lesson, explicit, days, "group:" + (spelling || payload.group));
       return { phone: m.phone, name: who(m.phone).name };
     });
-    var groupEndsQ = _rememberGroupGrant(ss, key, spelling || payload.group, "quiz", lesson, explicit, days);
+    var groupEndsQ = _rememberGroupGrant(key, spelling || payload.group, "quiz", lesson, explicit, days);
     return { ok: true, group: spelling || payload.group, lesson: lesson,
              expires_at: groupEndsQ, granted: granted, count: granted.length };
   });
@@ -126,7 +120,6 @@ function handleAdminGroupRevokeQuizAccess(payload) {
   var lesson = _lessonPath(payload.lesson);
 
   return _withLock(function () {
-    var ss = _ss();
     var spelling = _groupSpellings()[key];
     var members = _groupMembers(key);
     if (!members.length) throw new Error("That group has no members yet.");
@@ -139,7 +132,7 @@ function handleAdminGroupRevokeQuizAccess(payload) {
       left = left.filter(function (r) { return his.indexOf(r) === -1; });
     });
     table.remove(gone);
-    var forgotQ = _forgetGroupGrants(ss, key, "quiz", lesson);
+    var forgotQ = _forgetGroupGrants(key, "quiz", lesson);
     return { ok: true, group: spelling || payload.group, lesson: lesson, removed_students: removed, group_rule_removed: forgotQ > 0 };
   });
 }

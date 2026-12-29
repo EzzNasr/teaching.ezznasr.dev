@@ -184,15 +184,14 @@ function handleGetVideo(payload) {
   }
   var info = _payInfo();
   if (who === "student") {
-    var ss = _ss();
-    var acc = _accessState(ss, payload.student_id, key.lesson);
+    var acc = _accessState(payload.student_id, key.lesson);
     if (acc.active) {
       if (rec) return withParts({ ok: true, found: true, locked: true, embed_url: rec.embed_url }, true);
       return { ok: true, found: true, locked: true, no_video: true };
     }
     var out = { ok: true, found: true, locked: true, need: "payment" };
     if (!rec) out.no_video = true;
-    var req = _latestRequest(ss, payload.student_id, key.lesson);
+    var req = _latestRequest(payload.student_id, key.lesson);
     if (req) out.request = req;                    // "pending" (waiting for you) or "rejected"
     if (acc.expired) out.expired = acc.expired;    // their access ended on this date
     if (info) out.pay_info = info;

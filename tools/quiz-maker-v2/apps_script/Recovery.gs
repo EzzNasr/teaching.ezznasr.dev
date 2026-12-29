@@ -67,7 +67,7 @@ function _p3rIndexDriveMeta() {
 // Core: returns the report object, touches nothing.
 function p3_diagnose_core() {
   var ss = _ss(), dataSs = _dataSs();
-  var X = _p2fuLoad(ss);
+  var X = _p2fuLoad();
   var drive = _p3rIndexDriveMeta();
 
   // photos that landed: phoneKey|slug -> count of WrittenAnswers rows

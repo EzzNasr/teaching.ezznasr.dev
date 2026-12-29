@@ -42,7 +42,7 @@ function handleAdminAccessOverview(payload) {
   });
   var groupSpellings = _groupSpellings();
   var groups = Object.keys(groupsByKey).map(function (k) {
-    var g = groupsByKey[k]; g.group = groupSpellings[k] || g.group; g.grants = _groupGrantsForApi(_ss(), k); return g;
+    var g = groupsByKey[k]; g.group = groupSpellings[k] || g.group; g.grants = _groupGrantsForApi(k); return g;
   }).sort(function (a, b) { return a.group.toLowerCase() < b.group.toLowerCase() ? -1 : 1; });
 
   var wallets = typeof pi_walletByPayment_ === "function" ? pi_walletByPayment_() : {};   // PaymentIntake.gs: SMS wallet per payment

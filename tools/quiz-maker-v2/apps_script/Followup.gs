@@ -28,37 +28,6 @@ function _followupSettings() {
   };
 }
 
-// The tab, created on first use. A second request creating it at the same moment is harmless.
-function _followupSheet(ss, name, headers) {
-  try { return _sheetByName(ss, name, headers); }
-  catch (e) {
-    var again = ss.getSheetByName(name);
-    if (again) return again;
-    throw e;
-  }
-}
-
-// Reads a few COLUMNS of a sheet (one range call each) instead of the whole grid —
-// QuizResults/Submissions rows carry big JSON blobs that the overview never needs.
-// Returns {n: rowCount, col: {name: [values]}}; an optional column that is missing reads as "".
-function _readColumns(sheet, required, optional, tabName) {
-  var out = { n: 0, col: {} };
-  if (!sheet || sheet.getLastRow() < 2) return out;
-  var idx = _needCols(sheet, tabName, required);
-  var n = sheet.getLastRow() - 1;
-  out.n = n;
-  required.concat(optional || []).forEach(function (name) {
-    if (!idx[name]) {
-      var blanks = [];
-      for (var i = 0; i < n; i++) blanks.push("");
-      out.col[name] = blanks;
-      return;
-    }
-    out.col[name] = sheet.getRange(2, idx[name], n, 1).getValues().map(function (r) { return r[0]; });
-  });
-  return out;
-}
-
 // Some columns of a table. A missing `required` column stops the request when there are rows; a missing `optional` one reads "".
 function _followupRows(name, required, optional) {
   var table = db_(name);
@@ -147,13 +116,13 @@ function _entitlementIndex() {
   return idx;
 }
 
-function _entitlementCovers(idx, statuses, key, lesson, ss, today) {
+function _entitlementCovers(idx, statuses, key, lesson, today) {
   var rows = idx.byPhone[key] || [];
   for (var i = 0; i < rows.length; i++) {
     var e = rows[i];
     if (e.ymd === null) continue;                                   // unreadable date: fail closed
     if (!(e.ymd === "" || today <= e.ymd)) continue;
-    if (!_scopeCovers(e.scope, lesson, ss)) continue;
+    if (!_scopeCovers(e.scope, lesson)) continue;
     if (e.pid && statuses.hasOwnProperty(e.pid) && statuses[e.pid] !== "approved") continue;   // payment cancelled
     return true;
   }
@@ -215,7 +184,6 @@ function _lessonLockState(locks, path) {
 // ---- admin_followup_overview ----------------------------------------------------------------------
 function handleAdminFollowupOverview(payload) {
   _requireAdminAny(payload);
-  var ss = _ss();
   var now = new Date();
   var today = _fmt(now, TZ, false);
   var settings = _followupSettings();
@@ -336,7 +304,7 @@ function handleAdminFollowupOverview(payload) {
   var facts = {};
   if (used.length && factKeys.length) {
     var ent = _entitlementIndex();
-    var statuses = _paymentStatuses(ss);
+    var statuses = _paymentStatuses();
     var qaccess = _quizAccessIndex();
 
     var att = {};     // phoneKey|lesson -> mode
@@ -389,7 +357,7 @@ function handleAdminFollowupOverview(payload) {
       var perLesson = facts[k] = {};
       used.forEach(function (path) {
         var st = _lessonLockState(locks, path), slug = _lastSegment(path);
-        var canWatch = !st.video_locked || _entitlementCovers(ent, statuses, k, path, ss, today);
+        var canWatch = !st.video_locked || _entitlementCovers(ent, statuses, k, path, today);
         var quizOpen = !st.quiz_locked || !!(qaccess[k] && qaccess[k][path]);
         var mode = att.hasOwnProperty(k + "|" + path) ? att[k + "|" + path] : null;
         var watch = wp.hasOwnProperty(k + "|" + path) ? wp[k + "|" + path] : null;
@@ -463,8 +431,7 @@ function handleAdminFollowupSetAttendance(payload) {
   });
 
   return _withLock(function () {
-    var ss = _ss();
-    var now = _fmt(new Date(), TZ, true);
+      var now = _fmt(new Date(), TZ, true);
 
     // 1. Attendance rows.
     var attendance = db_("Attendance").prepare();
@@ -506,11 +473,11 @@ function handleAdminFollowupSetAttendance(payload) {
 
     if (Object.keys(give).length) {
       var video = [], quiz = [];
-      var ent = _entitlementIndex(), statuses = _paymentStatuses(ss), qidx = _quizAccessIndex();
+      var ent = _entitlementIndex(), statuses = _paymentStatuses(), qidx = _quizAccessIndex();
       order.forEach(function (k) {
         if (!give[k]) return;
         var row = { phone: wanted[k].phone, expires_at: "", granted_at: now, source: ATTENDANCE_SOURCE };
-        if (!_entitlementCovers(ent, statuses, k, lesson, ss, today)) video.push(Object.assign({ scope: lesson }, row));
+        if (!_entitlementCovers(ent, statuses, k, lesson, today)) video.push(Object.assign({ scope: lesson }, row));
         if (!(qidx[k] && qidx[k][lesson])) quiz.push(Object.assign({ lesson: lesson }, row));
       });
       db_("Entitlements").addAll(video);
@@ -518,11 +485,11 @@ function handleAdminFollowupSetAttendance(payload) {
     }
 
     // 3. Fresh values for the students just touched.
-    var ent2 = _entitlementIndex(), statuses2 = _paymentStatuses(ss), qidx2 = _quizAccessIndex();
+    var ent2 = _entitlementIndex(), statuses2 = _paymentStatuses(), qidx2 = _quizAccessIndex();
     var locks = _lockIndex(), st = _lessonLockState(locks, lesson);
     var results = order.map(function (k) {
       return { phone: wanted[k].phone, mode: wanted[k].mode,
-               can_watch: !st.video_locked || _entitlementCovers(ent2, statuses2, k, lesson, ss, today),
+               can_watch: !st.video_locked || _entitlementCovers(ent2, statuses2, k, lesson, today),
                quiz_open: !st.quiz_locked || !!(qidx2[k] && qidx2[k][lesson]) };
     });
     return { ok: true, results: results };

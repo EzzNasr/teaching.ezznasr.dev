@@ -209,7 +209,7 @@ function p3_admin_bulk_grant(payload) {
     plan.targets.groups.forEach(function (g) {
       plan.lessons.forEach(function (l) {
         try {
-          _rememberGroupGrant(_ss(), g.key, g.spelling, plan.kind === "quiz" ? "quiz" : "access", l, plan.term.explicit, plan.term.days);
+          _rememberGroupGrant(g.key, g.spelling, plan.kind === "quiz" ? "quiz" : "access", l, plan.term.explicit, plan.term.days);
           rules++;
         } catch (e) {
           failed.push({ target: g.spelling, lesson: l, error: "Group rule not saved: " + String(e && e.message || e) });
@@ -264,7 +264,7 @@ function p3_admin_bulk_revoke(payload) {
     var rules = 0;
     plan.targets.groups.forEach(function (g) {
       plan.lessons.forEach(function (l) {
-        try { rules += _forgetGroupGrants(_ss(), g.key, plan.kind === "quiz" ? "quiz" : "access", l) > 0 ? 1 : 0; }
+        try { rules += _forgetGroupGrants(g.key, plan.kind === "quiz" ? "quiz" : "access", l) > 0 ? 1 : 0; }
         catch (e) { failed.push({ target: g.spelling, lesson: l, error: "Group rule not removed: " + String(e && e.message || e) }); }
       });
     });
