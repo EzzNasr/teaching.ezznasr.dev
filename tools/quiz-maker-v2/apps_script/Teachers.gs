@@ -1,48 +1,32 @@
 // Teachers: teacher accounts and app tokens, a teacher's own assistants, and a teacher correcting a student's name or phone.
 
-// ============================================================================
-// Phase4_Team.gs  (P4 / S5)  Teacher accounts, teacher-appointed assistants, student record edits.
-//
-// Contract: 00-MASTER-CONTRACT.md v2 sections 2, 3, 6, 6c. Nothing here runs at load time.
-// Depends on Code.gs helpers only (+ Phase3 role helpers when present). Every call into another
-// P4 session is guarded with typeof and fails CLOSED:
-//   S2: p4_ctx(payload)            (who is calling; kind "owner" | "teacher" | "assistant" ...)
-//   S3: p4_ownsStudent(ctx, phone), p4_lookupAllowed_(ctx)  (shared A17 bucket)
-//   S6: p4_ownerPing_(text)
-// Private helpers are prefixed p4t_ (or P4T_) and never collide with S2/S3/S6/S8 names.
-//
-// Editor functions: p4_setup, p4_mint_teacher_token, p4_revoke_teacher_token, p4_selfTest_team.
-// Router actions:   p4_admin_set_teacher, p4_admin_list_teachers, p4_admin_list_edit_log,
-//                   p4_teacher_set_assistant, p4_teacher_list_assistants, p4_teacher_revoke_assistant,
-//                   p4_teacher_update_student.
-// ============================================================================
+// Who is calling comes from p4_ctx (Permissions.gs), which students are his from p4_ownsStudent (TeacherScope.gs). When either
+// cannot answer, the request is refused.
+// Run from the editor: p4_setup, p4_mint_teacher_token, p4_revoke_teacher_token, p4_selfTest_team.
 
 var P4T_SUBJECTS = ["programming", "english", "math", "science"];
-var P4T_STU_COLS = ["teacher_scope", "assistant_of"];
-var P4T_GROUPOWNERS_HEADERS = ["group", "owner_id", "created_at"];
-var P4T_TELEGRAM_HEADERS = ["teacher_id", "chat_id", "linked_at"];
-var P4T_EDITLOG_HEADERS = ["ts", "actor_kind", "actor_id", "student_old", "student_new", "field", "old_value", "new_value"];
+var P4T_STU_COLS = ["role", "teacher_scope", "assistant_of"];   // columns of Students, added on first use
 var P4T_GENERIC = "Could not apply that change.";
 var P4T_LOCK_MS = 20000;
 var P4T_LOOKUP_LIMIT = 30;
 var P4T_LOOKUP_WINDOW_S = 3600;
 // Ships OFF: Drive meta files and written-image file names still carry the old phone and cannot
-// be rewritten (see HANDOFF section 7). An explicit "1" in Script Properties turns it on.
+// be rewritten. An explicit "1" in Script Properties turns it on.
 var P4T_PHONE_EDIT_DEFAULT = "0";
 
-// Every store that keys data by a student's phone. book: "ss" = _ss(), "data" = _dataSs().
+// Every table that keeps data by a student's phone.
 var P4T_PHONE_STORES = [
-  { book: "ss", tab: "Entitlements", col: "phone" },
-  { book: "ss", tab: "Payments", col: "phone" },
-  { book: "ss", tab: "QuizAccess", col: "phone" },
-  { book: "ss", tab: "Groups", col: "phone" },
-  { book: "ss", tab: "Attendance", col: "phone" },
-  { book: "ss", tab: "WatchProgress", col: "phone" },
-  { book: "ss", tab: "ParentNotifications", col: "student" },
-  { book: "ss", tab: "MonthlyReviews", col: "student" },
-  { book: "data", tab: "QuizResults", col: "student_id" },
-  { book: "data", tab: "Submissions", col: "student_id" },
-  { book: "data", tab: "WrittenAnswers", col: "student_id" }
+  { tab: "Entitlements", col: "phone" },
+  { tab: "Payments", col: "phone" },
+  { tab: "QuizAccess", col: "phone" },
+  { tab: "Groups", col: "phone" },
+  { tab: "Attendance", col: "phone" },
+  { tab: "WatchProgress", col: "phone" },
+  { tab: "ParentNotifications", col: "student" },
+  { tab: "MonthlyReviews", col: "student" },
+  { tab: "QuizResults", col: "student_id" },
+  { tab: "Submissions", col: "student_id" },
+  { tab: "WrittenAnswers", col: "student_id" }
 ];
 
 // ---------------------------------------------------------------- small pure helpers
@@ -106,7 +90,7 @@ function p4t_audit_(payload, action, target, before, after) {
   try { if (typeof p2_audit === "function") p2_audit(p4t_who_(payload), action, target, before, after); } catch (e) { /* best effort */ }
 }
 
-// A17: one lookup bucket per principal. S3's helper when present, otherwise the same idea on
+// One lookup bucket per teacher: p4_lookupAllowed_ (TeacherScope.gs) when present, otherwise the same idea on
 // CacheService (key p4lk:<principal or id>, 30 per rolling window). true = allowed.
 function p4t_lookup_(ctx) {
   try {
@@ -129,15 +113,11 @@ function p4t_lookup_(ctx) {
   } catch (e2) { return false; }
 }
 
-// ---------------------------------------------------------------- Students-sheet access
+// ---------------------------------------------------------------- accounts
 
-function p4t_headers_(sheet) {
-  var last = sheet.getLastColumn();
-  return last < 1 ? [] : sheet.getRange(1, 1, 1, last).getValues()[0];
-}
-
+// Used only by FollowupWhatsApp.gs. Delete it when that file no longer calls it.
 function p4t_ensureCol_(sheet, name) {
-  var headers = p4t_headers_(sheet);
+  var headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
   for (var i = 0; i < headers.length; i++) if (String(headers[i]).trim() === name) return i + 1;
   var last = sheet.getLastColumn();
   if (typeof sheet.getMaxColumns === "function" && last >= sheet.getMaxColumns()) sheet.insertColumnAfter(last);
@@ -145,69 +125,30 @@ function p4t_ensureCol_(sheet, name) {
   return last + 1;
 }
 
-// Write path: makes sure role / teacher_scope / assistant_of exist, returns {sheet, c}.
-function p4t_studentsForWrite_() {
-  var sheet = _students();
-  if (typeof _p3EnsureRoleColumn === "function") _p3EnsureRoleColumn(sheet); else p4t_ensureCol_(sheet, "role");
-  P4T_STU_COLS.forEach(function (n) { p4t_ensureCol_(sheet, n); });
-  return { sheet: sheet, c: _studentCols(p4t_headers_(sheet)) };
-}
+// The Students table for writing: role, teacher_scope and assistant_of are added when missing.
+function p4t_studentsForWrite_() { return db_("Students").prepare(P4T_STU_COLS); }
 
-// Read path: never creates columns; a missing column reads as blank.
-function p4t_studentsRead_() {
-  var values = _students().getDataRange().getValues();
-  return { values: values, c: _studentCols(values[0]) };
-}
-
-function p4t_get_(values, c, i, name) {
-  return c[name] ? values[i][c[name] - 1] : "";
-}
-
-function p4t_findIdx_(values, c, phone) {
+// The account with this phone among rows of _studentRows(), or null.
+function p4t_find_(rows, phone) {
   var target = _normalizePhone(phone);
-  if (!target) return -1;
-  for (var i = 1; i < values.length; i++) if (_phonesMatch(values[i][c.phone - 1], target)) return i;
-  return -1;
+  return (target && rows.filter(function (s) { return _phonesMatch(s.phone, target); })[0]) || null;
 }
 
-function p4t_roleOf_(values, c, i) { return p4t_lc_(p4t_get_(values, c, i, "role")); }
-function p4t_isAdminRow_(values, c, i) { return c.is_admin ? _isTruthyFlag(values[i][c.is_admin - 1]) : false; }
+function p4t_isAdmin_(s) { return _isTruthyFlag(s.is_admin); }
+function p4t_isAssistantOf_(s, teacherPhone) { return p4t_lc_(s.role) === "assistant" && _phonesMatch(s.assistant_of, teacherPhone); }
 function p4t_phoneOut_(v) { return _restoreLeadingZero(String(v == null ? "" : v)); }
 function p4t_nameOut_(v) { return String(v == null ? "" : v); }
-
-function p4t_setCell_(sheet, row, col, value) {
-  sheet.getRange(row, col).setNumberFormat("@").setValue(value);
-}
-
-// Appends one row as plain text (phones keep their leading 0, "=..." stays text).
-function p4t_appendText_(sheet, headers, rec) {
-  var hs = p4t_headers_(sheet);
-  var row = hs.map(function (h) { return rec.hasOwnProperty(h) && rec[h] !== null && rec[h] !== undefined ? String(rec[h]) : ""; });
-  var r = sheet.getLastRow() + 1;
-  if (r > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), Math.max(50, r - sheet.getMaxRows()));
-  sheet.getRange(r, 1, 1, hs.length).setNumberFormat("@").setValues([row]);
-  return r;
-}
 
 function p4t_now_() { return Utilities.formatDate(new Date(), "Africa/Cairo", "yyyy-MM-dd HH:mm:ss"); }
 
 // ---------------------------------------------------------------- editor functions
 
-// Idempotent. Run once from the editor after pasting.
+// Run once from the editor; running it again changes nothing.
 function p4_setup() {
   var done = [];
-  var S = p4t_studentsForWrite_();
-  done.push("Students columns: role, teacher_scope, assistant_of");
-  var rows = Math.max(S.sheet.getMaxRows() - 1, 1);
-  P4T_STU_COLS.forEach(function (n) { S.sheet.getRange(2, S.c[n], rows, 1).setNumberFormat("@"); });
-  var ss = _ss();
-  [["GroupOwners", P4T_GROUPOWNERS_HEADERS], ["TeacherTelegram", P4T_TELEGRAM_HEADERS], ["StudentEditLog", P4T_EDITLOG_HEADERS]].forEach(function (p) {
-    var sh = _followupSheet(ss, p[0], p[1]);
-    _ensureColumns(sh, p[1]);
-    var hs = p4t_headers_(sh), n = Math.max(sh.getMaxRows() - 1, 1);
-    hs.forEach(function (h, i) { if (p[1].indexOf(h) !== -1) sh.getRange(2, i + 1, n, 1).setNumberFormat("@"); });
-    done.push("tab " + p[0]);
-  });
+  p4t_studentsForWrite_();
+  done.push("Students columns: " + P4T_STU_COLS.join(", "));
+  ["GroupOwners", "TeacherTelegram", "StudentEditLog"].forEach(function (name) { db_(name).prepare(); done.push("tab " + name); });
   var props = _props();
   if (!props.getProperty("P4_TEACHER_TOKENS")) props.setProperty("P4_TEACHER_TOKENS", "{}");
   if (!props.getProperty("P4_MAX_ASSISTANTS")) props.setProperty("P4_MAX_ASSISTANTS", "5");
@@ -262,72 +203,42 @@ function p4_admin_set_teacher(payload) {
   var scope = p4t_scope_(payload.scope);
   if (scope === null) return { ok: false, error: "Unknown subject. Use: " + P4T_SUBJECTS.join(", ") + "." };
   var res = _withLock(function () {
-    var S = p4t_studentsForWrite_();
-    var values = S.sheet.getDataRange().getValues(), c = S.c;
-    var i = p4t_findIdx_(values, c, phone);
-    if (i < 0) return { ok: false, error: "No student account with that phone number." };
-    if (p4t_isAdminRow_(values, c, i)) return { ok: false, error: "This account is the owner; its role can't be changed here." };
-    var row = i + 1, tPhone = _normalizePhone(values[i][c.phone - 1]);
-    var beforeRole = p4t_roleOf_(values, c, i), beforeScope = p4t_lc_(p4t_get_(values, c, i, "teacher_scope"));
-    var out = { ok: true, phone: p4t_phoneOut_(values[i][c.phone - 1]) };
+    var table = p4t_studentsForWrite_(), rows = _studentRows(), s = p4t_find_(rows, phone);
+    if (!s) return { ok: false, error: "No student account with that phone number." };
+    if (p4t_isAdmin_(s)) return { ok: false, error: "This account is the owner; its role can't be changed here." };
+    var beforeRole = p4t_lc_(s.role), beforeScope = p4t_lc_(s.teacher_scope);
+    var out = { ok: true, phone: p4t_phoneOut_(s.phone) };
     if (scope !== "") {
-      p4t_setCell_(S.sheet, row, c.role, "teacher");
-      p4t_setCell_(S.sheet, row, c.teacher_scope, scope);
-      p4t_setCell_(S.sheet, row, c.assistant_of, "");
+      table.update(s._row, { role: "teacher", teacher_scope: scope, assistant_of: "" });
       out.role = "teacher"; out.scope = scope;
       out._before = { role: beforeRole, scope: beforeScope }; out._after = { role: "teacher", scope: scope };
       return out;
     }
     // Removal. Only a teacher is demoted; any other role is left alone.
     if (beforeRole !== "teacher") { out.role = beforeRole === "assistant" ? "assistant" : "student"; out.scope = ""; out._noop = true; return out; }
-    p4t_setCell_(S.sheet, row, c.role, "");
-    p4t_setCell_(S.sheet, row, c.teacher_scope, "");
-    var reset = 0;
-    for (var k = 1; k < values.length; k++) {
-      if (k === i) continue;
-      if (p4t_roleOf_(values, c, k) === "assistant" && String(p4t_get_(values, c, k, "assistant_of")).trim() !== "" && _phonesMatch(p4t_get_(values, c, k, "assistant_of"), tPhone)) {
-        p4t_setCell_(S.sheet, k + 1, c.role, "");
-        p4t_setCell_(S.sheet, k + 1, c.assistant_of, "");
-        reset++;
-      }
-    }
-    out.role = "student"; out.scope = ""; out._reset = reset;
+    table.update(s._row, { role: "", teacher_scope: "" });
+    table.updateAll(rows.filter(function (a) { return a !== s && p4t_isAssistantOf_(a, s.phone); })     // his assistants go with him
+      .map(function (a) { return { _row: a._row, role: "", assistant_of: "" }; }));
+    out.role = "student"; out.scope = "";
     out._before = { role: "teacher", scope: beforeScope }; out._after = { role: "student", scope: "" };
     return out;
   });
   if (res && res.ok && !res._noop && res._before) p4t_audit_(payload, "p4_admin_set_teacher", res.phone, res._before, res._after);
-  if (res) { delete res._before; delete res._after; delete res._noop; delete res._reset; }
+  if (res) { delete res._before; delete res._after; delete res._noop; }
   return res;
 }
 
 // {} -> {ok, teachers:[{phone,name,scope,telegram,assistants:[{phone,name}]}], tokens:[{name,scope,created}]}
 function p4_admin_list_teachers(payload) {
   if (!p4t_isOwner_(payload)) return p4t_denied_();
-  var R = p4t_studentsRead_(), values = R.values, c = R.c;
-  var linked = [];
+  var students = _studentRows(), linked = [];
   try {
-    var tg = _ss().getSheetByName("TeacherTelegram");
-    if (tg && tg.getLastRow() >= 2) {
-      var h = _headerIndex(tg);
-      if (h.teacher_id) tg.getRange(2, h.teacher_id, tg.getLastRow() - 1, 1).getValues().forEach(function (r) { if (String(r[0]).trim() !== "") linked.push(r[0]); });
-    }
-  } catch (e) { /* tab missing: nobody linked */ }
-  var teachers = [], byPhone = {};
-  for (var i = 1; i < values.length; i++) {
-    if (p4t_roleOf_(values, c, i) !== "teacher" || p4t_isAdminRow_(values, c, i)) continue;
-    var ph = _normalizePhone(values[i][c.phone - 1]);
-    var t = { phone: p4t_phoneOut_(values[i][c.phone - 1]), name: p4t_nameOut_(values[i][c.display_name - 1]), scope: p4t_lc_(p4t_get_(values, c, i, "teacher_scope")),
-              telegram: linked.some(function (l) { return _phonesMatch(l, ph); }), assistants: [] };
-    teachers.push(t); byPhone[ph] = t;
-  }
-  for (var k = 1; k < values.length; k++) {
-    if (p4t_roleOf_(values, c, k) !== "assistant") continue;
-    var of = p4t_get_(values, c, k, "assistant_of");
-    if (String(of).trim() === "") continue;
-    teachers.forEach(function (t2) {
-      if (_phonesMatch(of, t2.phone)) t2.assistants.push({ phone: p4t_phoneOut_(values[k][c.phone - 1]), name: p4t_nameOut_(values[k][c.display_name - 1]) });
-    });
-  }
+    linked = db_("TeacherTelegram").rows({ columns: ["teacher_id"] }).map(function (r) { return r.teacher_id; });
+  } catch (e) { /* unreadable: nobody linked */ }
+  var teachers = students.filter(function (s) { return p4t_lc_(s.role) === "teacher" && !p4t_isAdmin_(s); }).map(function (s) {
+    return { phone: p4t_phoneOut_(s.phone), name: p4t_nameOut_(s.display_name), scope: p4t_lc_(s.teacher_scope),
+             telegram: linked.some(function (l) { return _phonesMatch(l, s.phone); }), assistants: p4t_assistantsOf_(students, s.phone) };
+  });
   var toks = p4t_tokens_(), tokens = Object.keys(toks).map(function (h2) {
     return { name: String(toks[h2] && toks[h2].name || ""), scope: String(toks[h2] && toks[h2].scope || ""), created: String(toks[h2] && toks[h2].created || "") };
   });
@@ -344,17 +255,11 @@ function p4_admin_list_edit_log(payload) {
   if (isNaN(limit) || limit < 1) limit = 200;
   limit = Math.min(limit, 1000);
   var rows = [];
-  var sh = _ss().getSheetByName("StudentEditLog");
-  if (sh && sh.getLastRow() >= 2) {
-    var hs = p4t_headers_(sh);
-    var vals = sh.getRange(2, 1, sh.getLastRow() - 1, hs.length).getValues();
-    for (var r = vals.length - 1; r >= 0 && rows.length < limit; r--) {
-      var o = {};
-      hs.forEach(function (h, j) { if (h !== "") o[h] = String(vals[r][j] == null ? "" : vals[r][j]); });
-      o.source = "edit";
-      rows.push(o);
-    }
-  }
+  db_("StudentEditLog").rows({ last: limit }).reverse().forEach(function (r) {
+    var o = { source: "edit" };
+    Object.keys(r).forEach(function (col) { if (col !== "_row") o[col] = String(r[col] == null ? "" : r[col]); });
+    rows.push(o);
+  });
   var staff = {};
   try { staff = p4t_staffByPhone_(); } catch (e) { staff = {}; }
   rows.forEach(function (o) { var who = staff[_normalizePhone(o.actor_id)]; if (who && !o.actor_name) o.actor_name = who.name; });
@@ -365,36 +270,29 @@ function p4_admin_list_edit_log(payload) {
 
 // {normalized phone: {kind: "teacher"|"assistant", name}} for every teacher and assistant row in Students.
 function p4t_staffByPhone_() {
-  var S = p4_readStudents_(), out = {};
-  for (var i = 1; i < S.values.length; i++) {
-    var role = p4_roleOf_(S, i);
-    if (role !== "teacher" && role !== "assistant") continue;
-    if (S.c.is_admin && _isTruthyFlag(p4_cell_(S, i, "is_admin"))) continue;
-    var ph = _normalizePhone(p4_idOf_(S, i));
-    if (!ph) continue;
-    var nm = S.c.display_name ? String(p4_cell_(S, i, "display_name") || "") : "";
-    out[ph] = { kind: role, name: nm };
-  }
+  var out = {};
+  _studentRows().forEach(function (s) {
+    var role = p4t_lc_(s.role), phone = _canonicalPhone(s.phone) || _normalizePhone(s.phone);
+    if ((role === "teacher" || role === "assistant") && !p4t_isAdmin_(s) && phone) out[phone] = { kind: role, name: String(s.display_name || "") };
+  });
   return out;
 }
 
 // The newest AuditLog rows whose "who" is a teacher or an assistant, shaped like StudentEditLog rows.
 // Reads only the last 3000 AuditLog rows so a long log stays quick.
 function p4t_staffAudit_(staff, limit) {
-  var sh = _dataSs().getSheetByName("AuditLog");
-  if (!sh || sh.getLastRow() < 2 || !Object.keys(staff).length) return [];
-  var last = sh.getLastRow(), n = Math.min(last - 1, 3000);
-  var vals = sh.getRange(last - n + 1, 1, n, 6).getValues(), out = [];
+  if (!Object.keys(staff).length) return [];
+  var log = db_("AuditLog").rows({ last: 3000 }), out = [];
   var s = function (v) { return v == null ? "" : (v instanceof Date ? _cairoIso(v) : String(v)); };
-  for (var r = vals.length - 1; r >= 0 && out.length < limit; r--) {
-    var who = staff[_normalizePhone(s(vals[r][1]))];
+  for (var i = log.length - 1; i >= 0 && out.length < limit; i--) {
+    var r = log[i], who = staff[_normalizePhone(s(r.who))];
     if (!who) continue;
-    var target = s(vals[r][3]);
+    var target = s(r.target);
     if (!target) {   // attendance rows keep the student's phone inside before/after
-      try { var bj = JSON.parse(s(vals[r][5]) || "{}"); target = String(bj.phone || bj.student || ""); } catch (e) { /* not JSON */ }
+      try { var bj = JSON.parse(s(r.after) || "{}"); target = String(bj.phone || bj.student || ""); } catch (e) { /* not JSON */ }
     }
-    out.push({ ts: s(vals[r][0]).replace("T", " ").slice(0, 19), actor_kind: who.kind, actor_id: s(vals[r][1]), actor_name: who.name,
-               student_old: target, student_new: target, field: s(vals[r][2]), old_value: s(vals[r][4]), new_value: s(vals[r][5]), source: "audit" });
+    out.push({ ts: s(r.at).replace("T", " ").slice(0, 19), actor_kind: who.kind, actor_id: s(r.who), actor_name: who.name,
+               student_old: target, student_new: target, field: s(r.action), old_value: s(r.before), new_value: s(r.after), source: "audit" });
   }
   return out;
 }
@@ -408,38 +306,33 @@ function p4t_teacher_(payload) {
   if (!ctx || ctx.kind !== "teacher") return null;
   var phone = _normalizePhone(ctx.principal || ctx.id);
   if (!phone) return null;
-  var R = p4t_studentsRead_(), i = p4t_findIdx_(R.values, R.c, phone);
-  if (i < 0 || p4t_isAdminRow_(R.values, R.c, i) || p4t_roleOf_(R.values, R.c, i) !== "teacher") return null;
-  var scope = p4t_lc_(p4t_get_(R.values, R.c, i, "teacher_scope"));
+  var s = p4t_find_(_studentRows(), phone);
+  if (!s || p4t_isAdmin_(s) || p4t_lc_(s.role) !== "teacher") return null;
+  var scope = p4t_lc_(s.teacher_scope);
   if (scope === "") return null;
-  return { ctx: ctx, phone: _normalizePhone(R.values[i][R.c.phone - 1]), name: p4t_nameOut_(R.values[i][R.c.display_name - 1]), scope: scope };
+  return { ctx: ctx, phone: _normalizePhone(s.phone), name: p4t_nameOut_(s.display_name), scope: scope };
 }
 
 // ---------------------------------------------------------------- teacher: assistants
 
-function p4t_countAssistants_(values, c, tPhone) {
-  var n = 0;
-  for (var i = 1; i < values.length; i++) {
-    if (p4t_roleOf_(values, c, i) === "assistant" && String(p4t_get_(values, c, i, "assistant_of")).trim() !== "" && _phonesMatch(p4t_get_(values, c, i, "assistant_of"), tPhone)) n++;
-  }
-  return n;
+// A teacher's assistants, as the pages show them: [{phone, name}].
+function p4t_assistantsOf_(students, teacherPhone) {
+  return students.filter(function (s) { return p4t_isAssistantOf_(s, teacherPhone); })
+    .map(function (s) { return { phone: p4t_phoneOut_(s.phone), name: p4t_nameOut_(s.display_name) }; });
 }
 
-// R-P25-B: true when the student is linked to anyone else's teaching: a group this teacher does not own (the owner's
+// True when the student is linked to anyone else's teaching: a group this teacher does not own (the owner's
 // groups included), or access, a quiz result, a submission or a payment for a lesson outside his subjects. Such a
 // student belongs (also) to someone else, so a teacher must not turn him into his own assistant.
 function p4t_linkedElsewhere_(ctx, phone) {
   var k = _phoneKey(phone);
   if (!k) return true;
-  var ss = _ss(), ds = _dataSs(), me = p4_principalKey_(ctx), owners = p4_ownersMap_(ctx), hit = false;
-  var mine = function (r, f) { return _phoneKey(r[f]) === k; };
-  p4_rows_(ss, "Groups").forEach(function (r) { if (!hit && mine(r, "phone") && owners[_groupKey(r.group)] !== me) hit = true; });
-  [[ss, "Entitlements", "phone", "scope"], [ss, "QuizAccess", "phone", "lesson"], [ds, "QuizResults", "student_id", "lesson"],
-   [ds, "Submissions", "student_id", "lesson"], [ss, "Payments", "phone", "scope"]].forEach(function (t) {
-    if (hit) return;
-    p4_rows_(t[0], t[1]).forEach(function (r) { if (!hit && mine(r, t[2]) && !p4_inSubjects_(ctx, r[t[3]])) hit = true; });
+  var me = p4_principalKey_(ctx), owners = p4_ownersMap_(ctx);
+  if (db_("Groups").objects().some(function (r) { return _phoneKey(r.phone) === k && owners[_groupKey(r.group)] !== me; })) return true;
+  return [["Entitlements", "phone", "scope"], ["QuizAccess", "phone", "lesson"], ["QuizResults", "student_id", "lesson"],
+          ["Submissions", "student_id", "lesson"], ["Payments", "phone", "scope"]].some(function (t) {
+    return db_(t[0]).rows({ columns: [t[1], t[2]] }).some(function (r) { return _phoneKey(r[t[1]]) === k && !p4_inSubjects_(ctx, r[t[2]]); });
   });
-  return hit;
 }
 
 // {phone}. Always {ok:true, registered:bool}; only a plain student who is not linked to another teacher (or the
@@ -452,22 +345,17 @@ function p4_teacher_set_assistant(payload) {
   var phone = _normalizePhone(payload.phone);
   var registered = false;
   try {
-    var R0 = p4t_studentsRead_();
-    registered = !!phone && p4t_findIdx_(R0.values, R0.c, phone) >= 0;
+    registered = !!p4t_find_(_studentRows(), phone);
     if (registered && !p4t_linkedElsewhere_(T.ctx, phone)) {
       _withLock(function () {
-        var S = p4t_studentsForWrite_();
-        var values = S.sheet.getDataRange().getValues(), c = S.c;
-        var i = p4t_findIdx_(values, c, phone);
-        if (i < 0) return;
-        var role = p4t_roleOf_(values, c, i);
-        var plain = (role === "" || role === "student") && !p4t_isAdminRow_(values, c, i) &&
-          p4t_lc_(p4t_get_(values, c, i, "teacher_scope")) === "" && String(p4t_get_(values, c, i, "assistant_of")).trim() === "";
-        if (!plain || _phonesMatch(values[i][c.phone - 1], T.phone)) return;
-        if (p4t_countAssistants_(values, c, T.phone) >= p4t_maxAssistants_()) return;
-        p4t_setCell_(S.sheet, i + 1, c.role, "assistant");
-        p4t_setCell_(S.sheet, i + 1, c.assistant_of, T.phone);
-        p4t_audit_(payload, "p4_teacher_set_assistant", p4t_phoneOut_(values[i][c.phone - 1]), { role: "", assistant_of: "" }, { role: "assistant", assistant_of: T.phone });
+        var table = p4t_studentsForWrite_(), rows = _studentRows(), s = p4t_find_(rows, phone);
+        if (!s) return;
+        var role = p4t_lc_(s.role);
+        var plain = (role === "" || role === "student") && !p4t_isAdmin_(s) && p4t_lc_(s.teacher_scope) === "" && p4t_lc_(s.assistant_of) === "";
+        if (!plain || _phonesMatch(s.phone, T.phone)) return;
+        if (p4t_assistantsOf_(rows, T.phone).length >= p4t_maxAssistants_()) return;
+        table.update(s._row, { role: "assistant", assistant_of: T.phone });
+        p4t_audit_(payload, "p4_teacher_set_assistant", p4t_phoneOut_(s.phone), { role: "", assistant_of: "" }, { role: "assistant", assistant_of: T.phone });
       }, P4T_LOCK_MS);
     }
   } catch (e) { /* the answer must not depend on what happened */ }
@@ -477,13 +365,7 @@ function p4_teacher_set_assistant(payload) {
 function p4_teacher_list_assistants(payload) {
   var T = p4t_teacher_(payload);
   if (!T) return p4t_denied_();
-  var R = p4t_studentsRead_(), out = [];
-  for (var i = 1; i < R.values.length; i++) {
-    if (p4t_roleOf_(R.values, R.c, i) === "assistant" && String(p4t_get_(R.values, R.c, i, "assistant_of")).trim() !== "" && _phonesMatch(p4t_get_(R.values, R.c, i, "assistant_of"), T.phone)) {
-      out.push({ phone: p4t_phoneOut_(R.values[i][R.c.phone - 1]), name: p4t_nameOut_(R.values[i][R.c.display_name - 1]) });
-    }
-  }
-  return { ok: true, assistants: out, max: p4t_maxAssistants_() };
+  return { ok: true, assistants: p4t_assistantsOf_(_studentRows(), T.phone), max: p4t_maxAssistants_() };
 }
 
 // {phone}. Only an assistant whose assistant_of is this teacher; anything else is "Not authorized.".
@@ -496,15 +378,10 @@ function p4_teacher_revoke_assistant(payload) {
   var done = false;
   try {
     done = _withLock(function () {
-      var S = p4t_studentsForWrite_();
-      var values = S.sheet.getDataRange().getValues(), c = S.c;
-      var i = p4t_findIdx_(values, c, phone);
-      if (i < 0 || p4t_roleOf_(values, c, i) !== "assistant") return false;
-      var of = p4t_get_(values, c, i, "assistant_of");
-      if (String(of).trim() === "" || !_phonesMatch(of, T.phone)) return false;
-      p4t_setCell_(S.sheet, i + 1, c.role, "");
-      p4t_setCell_(S.sheet, i + 1, c.assistant_of, "");
-      p4t_audit_(payload, "p4_teacher_revoke_assistant", p4t_phoneOut_(values[i][c.phone - 1]), { role: "assistant", assistant_of: T.phone }, { role: "", assistant_of: "" });
+      var table = p4t_studentsForWrite_(), s = p4t_find_(_studentRows(), phone);
+      if (!s || !p4t_isAssistantOf_(s, T.phone)) return false;
+      table.update(s._row, { role: "", assistant_of: "" });
+      p4t_audit_(payload, "p4_teacher_revoke_assistant", p4t_phoneOut_(s.phone), { role: "assistant", assistant_of: T.phone }, { role: "", assistant_of: "" });
       return true;
     }, P4T_LOCK_MS);
   } catch (e) { done = false; }
@@ -513,23 +390,15 @@ function p4_teacher_revoke_assistant(payload) {
 
 // ---------------------------------------------------------------- teacher: student record edits
 
-// Plans one store: every cell in `col` that matches oldPhone gets newPhone. Reads the column once.
-// Returns null when the tab does not exist or is empty (nothing to rewrite); throws when the tab
-// exists but lacks the column (cannot rewrite -> the whole edit is refused before any write).
+// Plans one table: which rows hold the old phone, what they get, and what puts them back. null = nothing to change.
+// A table without its phone column stops the whole edit before anything is written.
 function p4t_planStore_(store, oldPhone, newPhone) {
-  var book = store.book === "data" ? _dataSs() : _ss();
-  var sh = book.getSheetByName(store.tab);
-  if (!sh || sh.getLastRow() < 1 || sh.getLastColumn() < 1) return null;
-  var idx = _headerIndex(sh);
-  if (!idx[store.col]) throw new Error("The " + store.tab + ' sheet is missing the "' + store.col + '" column.');
-  var n = sh.getLastRow() - 1;
-  if (n < 1) return null;
-  var oldVals = sh.getRange(2, idx[store.col], n, 1).getValues(), newVals = [], hits = 0;
-  for (var i = 0; i < n; i++) {
-    var cell = oldVals[i][0];
-    if (cell !== "" && cell !== null && _phonesMatch(cell, oldPhone)) { newVals.push([newPhone]); hits++; } else newVals.push([cell]);
-  }
-  return hits ? { store: store, sheet: sh, col: idx[store.col], n: n, oldVals: oldVals, newVals: newVals, hits: hits } : null;
+  var table = db_(store.tab);
+  if (!table.count()) return null;
+  var hits = table.need([store.col]).rows({ columns: [store.col] }).filter(function (r) { return _phonesMatch(r[store.col], oldPhone); });
+  if (!hits.length) return null;
+  var changes = hits.map(function (r) { var c = { _row: r._row }; c[store.col] = newPhone; return c; });
+  return { store: store, table: table, changes: changes, undo: hits };
 }
 
 // Rewrites the phone everywhere or nowhere. Throws (after restoring what it had changed) on any failure.
@@ -539,21 +408,16 @@ function p4t_cascade_(oldPhone, newPhone, studentsWrites) {
   var applied = [];
   try {
     plans.forEach(function (p) {
-      var rng = p.sheet.getRange(2, p.col, p.n, 1);
       applied.push(p);
-      rng.setNumberFormat("@");
-      rng.setValues(p.newVals);
+      p.table.updateAll(p.changes);
     });
-    studentsWrites(applied);
+    studentsWrites();
   } catch (e) {
-    for (var k = applied.length - 1; k >= 0; k--) {
-      try { applied[k].sheet.getRange(2, applied[k].col, applied[k].n, 1).setValues(applied[k].oldVals); } catch (e2) { Logger.log("p4 cascade rollback failed on " + applied[k].store.tab + ": " + e2); }
-    }
+    applied.reverse().forEach(function (p) {
+      try { p.table.updateAll(p.undo); } catch (e2) { Logger.log("p4 cascade rollback failed on " + p.store.tab + ": " + e2); }
+    });
     throw e;
   }
-  var counts = {};
-  plans.forEach(function (p) { counts[p.store.tab] = p.hits; });
-  return counts;
 }
 
 // {student_id, session_token, student, changes:{name?, phone?, parent_phone?}}
@@ -566,17 +430,14 @@ function p4_teacher_update_student(payload) {
 
   // Ownership and "plain student" check against the CURRENT stored phone. Same answer for
   // "does not exist", "not yours" and "not a plain student".
-  function resolve(values, c) {
-    var i = p4t_findIdx_(values, c, target);
-    if (i < 0 || !ownsFn) return -1;
-    var role = p4t_roleOf_(values, c, i);
-    if ((role !== "" && role !== "student") || p4t_isAdminRow_(values, c, i)) return -1;
-    var cur = p4t_phoneOut_(values[i][c.phone - 1]);
-    try { if (!ownsFn(T.ctx, cur)) return -1; } catch (e) { return -1; }
-    return i;
+  function resolve(rows) {
+    var s = p4t_find_(rows, target);
+    if (!s || !ownsFn) return null;
+    var role = p4t_lc_(s.role);
+    if ((role !== "" && role !== "student") || p4t_isAdmin_(s)) return null;
+    try { return ownsFn(T.ctx, p4t_phoneOut_(s.phone)) ? s : null; } catch (e) { return null; }
   }
-  var R0 = p4t_studentsRead_();
-  if (resolve(R0.values, R0.c) < 0) return p4t_denied_();
+  if (!resolve(_studentRows())) return p4t_denied_();
 
   // Whitelist + validation.
   var ch = payload.changes;
@@ -592,14 +453,9 @@ function p4_teacher_update_student(payload) {
   var result = null, logRows = [], pingText = "";
   try {
     result = _withLock(function () {
-      var S = p4t_studentsForWrite_();
-      var values = S.sheet.getDataRange().getValues(), c = S.c;
-      var i = resolve(values, c);                              // re-check inside the lock
-      if (i < 0) return p4t_denied_();
-      var row = i + 1;
-      var curName = p4t_nameOut_(values[i][c.display_name - 1]);
-      var curPhone = p4t_phoneOut_(values[i][c.phone - 1]);
-      var curParent = c.parent_phone ? p4t_phoneOut_(values[i][c.parent_phone - 1]) : "";
+      var table = p4t_studentsForWrite_(), rows = _studentRows(), s = resolve(rows);      // checked again inside the lock
+      if (!s) return p4t_denied_();
+      var curName = p4t_nameOut_(s.display_name), curPhone = p4t_phoneOut_(s.phone), curParent = p4t_phoneOut_(s.parent_phone);
       var eff = {};
       if (want.hasOwnProperty("name") && want.name !== curName) eff.name = want.name;
       if (want.hasOwnProperty("phone") && _normalizePhone(want.phone) !== _normalizePhone(curPhone)) eff.phone = want.phone;
@@ -609,30 +465,23 @@ function p4_teacher_update_student(payload) {
 
       if (eff.hasOwnProperty("phone")) {
         if (!p4t_phoneEditOn_()) return p4t_generic_();
-        for (var j = 1; j < values.length; j++) {
-          if (j !== i && _phonesMatch(values[j][c.phone - 1], eff.phone)) { p4t_lookup_(T.ctx); return p4t_generic_(); }
-        }
+        if (rows.some(function (x) { return x !== s && _phonesMatch(x.phone, eff.phone); })) { p4t_lookup_(T.ctx); return p4t_generic_(); }
       }
       var newName = eff.hasOwnProperty("name") ? eff.name : curName;
       var newPhone = eff.hasOwnProperty("phone") ? eff.phone : curPhone;
       var newParent = eff.hasOwnProperty("parent_phone") ? eff.parent_phone : curParent;
-      var old = { name: values[i][c.display_name - 1], phone: values[i][c.phone - 1], parent: c.parent_phone ? values[i][c.parent_phone - 1] : "" };
-
-      var writeStudents = function (applied) {
-        var done = [];
-        try {
-          if (eff.hasOwnProperty("phone")) { p4t_setCell_(S.sheet, row, c.phone, newPhone); done.push(["phone", c.phone, old.phone]); }
-          if (eff.hasOwnProperty("name")) { p4t_setCell_(S.sheet, row, c.display_name, newName); done.push(["name", c.display_name, old.name]); }
-          if (eff.hasOwnProperty("parent_phone")) {
-            if (!c.parent_phone) throw new Error("The Students sheet has no parent_phone column.");
-            p4t_setCell_(S.sheet, row, c.parent_phone, newParent); done.push(["parent", c.parent_phone, old.parent]);
-          }
-        } catch (e) {
-          done.forEach(function (d) { try { S.sheet.getRange(row, d[1]).setValue(d[2]); } catch (e2) { /* best effort */ } });
+      var writeStudents = function () {
+        var changes = {}, undo = {};
+        [["phone", "phone"], ["name", "display_name"], ["parent_phone", "parent_phone"]].forEach(function (f) {
+          if (eff.hasOwnProperty(f[0])) { changes[f[1]] = eff[f[0]]; undo[f[1]] = s[f[1]]; }
+        });
+        try { table.update(s._row, changes); }
+        catch (e) {
+          try { table.update(s._row, undo); } catch (e2) { /* best effort */ }
           throw e;
         }
       };
-      if (eff.hasOwnProperty("phone")) p4t_cascade_(curPhone, newPhone, writeStudents); else writeStudents([]);
+      if (eff.hasOwnProperty("phone")) p4t_cascade_(curPhone, newPhone, writeStudents); else writeStudents();
 
       var ts = p4t_now_();
       ["name", "phone", "parent_phone"].forEach(function (f) {
@@ -649,9 +498,7 @@ function p4_teacher_update_student(payload) {
   }
   if (result && result.ok && logRows.length) {
     try {
-      var logSheet = _followupSheet(_ss(), "StudentEditLog", P4T_EDITLOG_HEADERS);
-      _ensureColumns(logSheet, P4T_EDITLOG_HEADERS);
-      logRows.forEach(function (r) { p4t_appendText_(logSheet, P4T_EDITLOG_HEADERS, r); });
+      db_("StudentEditLog").addAll(logRows);
     } catch (e3) { Logger.log("StudentEditLog write failed: " + (e3 && e3.message)); }
     if (pingText) { try { if (typeof p4_ownerPing_ === "function") p4_ownerPing_(pingText); } catch (e4) { /* best effort */ } }
   }
