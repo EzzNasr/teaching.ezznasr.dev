@@ -3,7 +3,7 @@
 // subject a teacher teaches (Students.teacher_scope) is locked until it is explicitly opened; an explicit row wins;
 // owner-only subjects keep "no row = open".
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const src = fs.readFileSync(path.join(__dirname, '..', 'apps_script', 'Code.gs'), 'utf8');
+const src = require('./harness').coreText();
 const pick = n => { const i = src.indexOf('function ' + n + '('); if (i < 0) throw new Error('missing ' + n); let d = 0, j = src.indexOf('{', i);
   for (; j < src.length; j++) { if (src[j] === '{') d++; else if (src[j] === '}' && --d === 0) break; } return src.slice(i, j + 1); };
 const line = n => { const m = new RegExp('^var ' + n + ' = .*$', 'm').exec(src); if (!m) throw new Error('missing var ' + n); return m[0]; };
@@ -15,7 +15,7 @@ function build(lessonRows, students, noSheet) {
     line('P4_SUBJECTS'),
     'function p4_readStudents_(){ var c = {}; ROWS[0].forEach(function(h, k){ c[h] = k + 1; }); return { values: ROWS, c: c }; }',
     'var _c = {}; var CacheService = { getScriptCache: function(){ return { get: function(k){ return k in _c ? _c[k] : null; }, put: function(k, v){ _c[k] = v; } }; } };',
-    'function _ss(){ return { getSheetByName: function(){ return NOSHEET ? null : {}; } }; }',
+    'function db_(){ return { exists: function(){ return !NOSHEET; } }; }',
     'function _lessonPath(x){ var s = String(x || ""); while (s.slice(-1) === "/") s = s.slice(0, -1); return s; }',
     'function _findLessonRow(sh, lesson){ for (var i = 0; i < LROWS.length; i++) if (LROWS[i][0] === lesson) return { locked: LROWS[i][1] }; return null; }',
     ['p4_subjectOf', 'p4_parseScope_', 'p4_cell_', 'p4_roleOf_', 'p4_scopeOf_', '_isTruthyFlag', '_tgTeacherSubjects_', '_teacherLessonDefaultLocked_', '_lessonLockedNow', '_withTeacherDefaultLocks_'].map(pick).join('\n'),

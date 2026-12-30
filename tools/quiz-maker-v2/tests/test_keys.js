@@ -1,10 +1,7 @@
-// S1: lesson-key aliases (R-003, R-005, R-020). Loads Code.gs + Phase2_Keys.gs together.
-//   node tests/test_keys.js apps_script/Code.gs apps_script/Phase2_Core.gs apps_script/Phase2_Keys.gs
-const fs = require('fs'), os = require('os'), pathMod = require('path'), crypto = require('crypto');
+// S1: lesson-key aliases (R-003, R-005, R-020). Uses the real backend.
+//   node tests/test_keys.js apps_script/Code.gs
+const fs = require('fs'), crypto = require('crypto');
 const { load } = require('./harness');
-const tmp = pathMod.join(fs.mkdtempSync(pathMod.join(os.tmpdir(), 'keys-')), 'all.gs');
-// a Phase2_*.gs that was merged into Code.gs and then deleted is skipped
-fs.writeFileSync(tmp, process.argv.slice(2).filter((p, i) => i === 0 || fs.existsSync(p)).map(p => fs.readFileSync(p, 'utf8')).join('\n'));
 let pass = 0, fail = 0;
 const t = (name, cond, extra) => { (cond ? pass++ : fail++); console.log((cond ? 'PASS ' : 'FAIL ') + name + (cond ? '' : '  -> ' + (extra || ''))); };
 const H = s => crypto.createHash('sha256').update(s).digest('hex');
@@ -15,7 +12,7 @@ const OLD = [ 'lesson-1-development-of-information-technology-and-social-transfo
 const ID = ['AAAAAAAAAAA', 'BBBBBBBBBBB', 'CCCCCCCCCCC'];
 const url = id => 'https://www.youtube.com/embed/' + id;
 
-const env = load(tmp);
+const env = load(process.argv[2]);
 const { post, getSS, ctx } = env;
 const tab = n => getSS('STU').getSheetByName(n);
 const colOf = (sh, name) => { for (let c = 1; c <= 14; c++) if (sh.get(1, c) === name) return c; return 0; };

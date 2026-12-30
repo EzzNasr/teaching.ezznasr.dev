@@ -1,17 +1,10 @@
-// =====================================================================================
-// Phase 4 / S3 - people and money: student ownership, response filters, group ownership,
-// payment scope, per-owner follow-up templates, add-by-phone rules.
-//
-// Contract: Docs/02-plans/math-teacher-sessions/00-MASTER-CONTRACT.md (v2), sections 2, 4, 5, 6.
-// Paste into Apps Script as its own file, or let scripts/p4_wire.py --merge append it to Code.gs.
-// Depends on Phase4_Scope.gs only through: p4_subjectOf(keyOrScope), and (optionally) p4_ctx(payload).
-// Every p4f_* filter is a no-op unless the caller is a teacher or a SCOPED assistant, so the owner
-// and the owner's own (unscoped) assistants see exactly what they saw before.
-// Refusal text is always: {ok:false, error:"Not authorized."}.
-// =====================================================================================
+// TeacherScope: which students, groups and payments belong to a teacher, and removing everyone else's from the lists a teacher
+// or their assistant receives.
 
-var P4_LOOKUPS_PER_HOUR = 30;                                   // contract A4 / A17 (one bucket per principal)
-var P4_GROUPOWNER_HEADERS = ["group", "owner_id", "created_at"];
+// Every p4f_* filter changes nothing unless the caller is a teacher or a teacher's assistant, so the owner and the owner's own
+// assistants see everything. A refusal always says {ok:false, error:"Not authorized."}.
+
+var P4_LOOKUPS_PER_HOUR = 30;                                   // one bucket per teacher, shared with his assistants
 var P4_PC_ = { key: "", set: null, owners: null };               // per-request cache, keyed by principal + subjects (an assistant shares his teacher's)
 var P4_GSTATE_ = {};                                             // "<principalKey>|<groupKey>" -> own|free|foreign (state at gate time)
 
@@ -41,9 +34,10 @@ function p4_inSubjects_(ctx, v) {
   return !!s && subs.indexOf(s) >= 0;
 }
 
-function p4_rows_(ss, name) {
-  var sh = ss.getSheetByName(name);
-  return sh && sh.getLastRow() >= 2 ? _sheetValuesAsObjects(sh) : [];
+// The rows of a table, cleaned as for a page; with `columns`, only these columns, as stored (for tables with very large cells).
+// The first argument is not used any more; the test of the dashboard's teacher split still passes it.
+function p4_rows_(ss, name, columns) {
+  return columns ? db_(name).rows({ columns: columns }) : db_(name).objects();
 }
 
 function p4_cacheKey_(ctx) {
@@ -67,12 +61,12 @@ function p4_ctxFor_(payload) {
 
 // ---- group ownership --------------------------------------------------------------------
 
-// groupKey -> owner id key, from the GroupOwners tab. No tab / no row: the group belongs to the owner.
+// groupKey -> owner id key, from the GroupOwners table. No row: the group belongs to the owner.
 function p4_ownersMap_(ctx) {
   var c = p4_cache_(ctx);
   if (c.owners) return c.owners;
   var m = {};
-  p4_rows_(_ss(), "GroupOwners").forEach(function (r) {
+  p4_rows_(null, "GroupOwners").forEach(function (r) {
     var k = _groupKey(r.group);
     if (k && !m.hasOwnProperty(k)) m[k] = p4_idKey_(r.owner_id);
   });
@@ -103,7 +97,7 @@ function p4_groupState(ctx, groupName) {
     st = owners[key] === me ? "own" : "foreign";
   } else {
     var has = false;
-    p4_rows_(_ss(), "Groups").forEach(function (r) { if (!has && _groupKey(r.group) === key) has = true; });
+    p4_rows_(null, "Groups").forEach(function (r) { if (!has && _groupKey(r.group) === key) has = true; });
     st = has ? "foreign" : "free";
   }
   P4_GSTATE_[me + "|" + key] = st;
@@ -114,33 +108,84 @@ function p4_groupState(ctx, groupName) {
 
 function p4_mark_(set, phone) { var k = _phoneKey(phone); if (k) set[k] = true; }
 
-// phoneKey -> true for every student linked to this caller (contract section 2, four rules).
+// phoneKey -> true for every student linked to this caller (four rules).
 function p4_linkedSet_(ctx) {
   var c = p4_cache_(ctx);
   if (c.set) return c.set;
   var set = {};
   if (ctx.kind === "owner") {
-    _sheetValuesAsObjects(_students()).forEach(function (r) { p4_mark_(set, r.phone); });
+    set = p4_registeredSet_();
   } else if (p4_scoped_(ctx)) {
-    var ss = _ss(), ds = _dataSs();
     var me = p4_principalKey_(ctx), owners = p4_ownersMap_(ctx), mine = {};
     Object.keys(owners).forEach(function (k) { if (owners[k] === me) mine[k] = true; });
     // 1. member of a group the teacher owns
-    p4_rows_(ss, "Groups").forEach(function (r) { if (mine[_groupKey(r.group)]) p4_mark_(set, r.phone); });
+    p4_rows_(null, "Groups").forEach(function (r) { if (mine[_groupKey(r.group)]) p4_mark_(set, r.phone); });
     // 2. entitlement or quiz access for a lesson in scope
-    p4_rows_(ss, "Entitlements").forEach(function (r) { if (p4_inSubjects_(ctx, r.scope)) p4_mark_(set, r.phone); });
-    p4_rows_(ss, "QuizAccess").forEach(function (r) { if (p4_inSubjects_(ctx, r.lesson)) p4_mark_(set, r.phone); });
+    p4_rows_(null, "Entitlements").forEach(function (r) { if (p4_inSubjects_(ctx, r.scope)) p4_mark_(set, r.phone); });
+    p4_rows_(null, "QuizAccess").forEach(function (r) { if (p4_inSubjects_(ctx, r.lesson)) p4_mark_(set, r.phone); });
     // 3. quiz result or submission for a lesson in scope
-    p4_rows_(ds, "QuizResults").forEach(function (r) { if (p4_inSubjects_(ctx, r.lesson)) p4_mark_(set, r.student_id); });
-    p4_rows_(ds, "Submissions").forEach(function (r) { if (p4_inSubjects_(ctx, r.lesson)) p4_mark_(set, r.student_id); });
+    p4_rows_(null, "QuizResults", ["student_id", "lesson"]).forEach(function (r) { if (p4_inSubjects_(ctx, r.lesson)) p4_mark_(set, r.student_id); });
+    p4_rows_(null, "Submissions", ["student_id", "lesson"]).forEach(function (r) { if (p4_inSubjects_(ctx, r.lesson)) p4_mark_(set, r.student_id); });
     // 4. payment or subscription request for a scope in scope
-    p4_rows_(ss, "Payments").forEach(function (r) { if (p4_inSubjects_(ctx, r.scope)) p4_mark_(set, r.phone); });
+    p4_rows_(null, "Payments").forEach(function (r) { if (p4_inSubjects_(ctx, r.scope)) p4_mark_(set, r.phone); });
   }
   c.set = set;
   return set;
 }
 
-// Array of phone keys (last 10 digits) linked to the caller. Used by S8 (stats) through typeof p4_linked_.
+// Who teaches whom, for the owner's main dashboard. Same rules as p4_linkedSet_, each table read once:
+// a row for a lesson in subject X (entitlement, quiz access, quiz result, submission, payment) gives the student X;
+// a member of a group a teacher owns is that teacher's. A teacher has a student who has any of the teacher's
+// subjects. The owner's subjects are the ones no teacher covers (admin rows skipped, as _tgTeacherSubjects_);
+// the owner has a student who has one of them, or who is nobody else's (no subject and no teacher's group).
+// -> { teachers: [{key:"owner", is_owner:true, name:"", subjects}, {key: phoneKey, name, subjects}],
+//      students: { phoneKey: { subjects: [...], teachers: ["owner", phoneKey, ...] } } }
+function p4_attribution_() {
+  var S = p4_readStudents_(), teachers = [], covered = {}, byId = {};
+  for (var i = 1; i < S.values.length; i++) {
+    if (p4_roleOf_(S, i) !== "teacher") continue;
+    if (S.c.is_admin && _isTruthyFlag(p4_cell_(S, i, "is_admin"))) continue;
+    var scope = p4_scopeOf_(S, i);
+    if (!scope.length) continue;
+    var id = p4_idOf_(S, i), key = _phoneKey(id);
+    if (!key || byId[p4_idKey_(id)]) continue;
+    var tc = { key: key, name: String(p4_cell_(S, i, "display_name") == null ? "" : p4_cell_(S, i, "display_name")).trim(), subjects: scope };
+    byId[p4_idKey_(id)] = tc; teachers.push(tc);
+    scope.forEach(function (x) { covered[x] = true; });
+  }
+  var mine = P4_SUBJECTS.filter(function (x) { return !covered[x]; });
+  var subj = {}, grp = {};
+  var addSubj = function (phone, lesson) {
+    var k = _phoneKey(phone), x = p4_subjectOf(String(lesson == null ? "" : lesson));
+    if (k && x) (subj[k] = subj[k] || {})[x] = true;
+  };
+  p4_rows_(null, "Entitlements").forEach(function (r) { addSubj(r.phone, r.scope); });
+  p4_rows_(null, "QuizAccess").forEach(function (r) { addSubj(r.phone, r.lesson); });
+  p4_rows_(null, "QuizResults", ["student_id", "lesson"]).forEach(function (r) { addSubj(r.student_id, r.lesson); });
+  p4_rows_(null, "Submissions", ["student_id", "lesson"]).forEach(function (r) { addSubj(r.student_id, r.lesson); });
+  p4_rows_(null, "Payments").forEach(function (r) { addSubj(r.phone, r.scope); });
+  var owners = {};   // read here, not through p4_ownersMap_, so the per-request ctx cache is left alone
+  p4_rows_(null, "GroupOwners").forEach(function (r) { var gk = _groupKey(r.group); if (gk && !owners.hasOwnProperty(gk)) owners[gk] = p4_idKey_(r.owner_id); });
+  p4_rows_(null, "Groups").forEach(function (r) {
+    var gk = _groupKey(r.group), k = _phoneKey(r.phone);
+    var tc = gk && k && owners.hasOwnProperty(gk) ? byId[owners[gk]] : null;
+    if (tc) (grp[k] = grp[k] || {})[tc.key] = true;
+  });
+  var out = {}, keys = {};
+  for (var j = 1; j < S.values.length; j++) { var sk = _phoneKey(S.values[j][S.c.phone - 1]); if (sk) keys[sk] = true; }
+  Object.keys(subj).concat(Object.keys(grp)).forEach(function (k) { keys[k] = true; });
+  Object.keys(keys).forEach(function (k) {
+    var has = subj[k] || {}, list = P4_SUBJECTS.filter(function (x) { return has[x]; }), who = [];
+    teachers.forEach(function (tc) {
+      if ((grp[k] && grp[k][tc.key]) || tc.subjects.some(function (x) { return has[x]; })) who.push(tc.key);
+    });
+    if (mine.some(function (x) { return has[x]; }) || !who.length) who.unshift("owner");
+    out[k] = { subjects: list, teachers: who };
+  });
+  return { teachers: [{ key: "owner", is_owner: true, name: "", subjects: mine }].concat(teachers), students: out };
+}
+
+// Array of phone keys (last 10 digits) linked to the caller. Used by TeacherStats.gs.
 function p4_linked_(ctx) { return ctx ? Object.keys(p4_linkedSet_(ctx)) : []; }
 
 function p4_ownsStudent(ctx, phoneOrRow) {
@@ -163,7 +208,7 @@ function p4_paymentInScope(ctx, payload) {
   var id = String(payload && payload.payment_id != null ? payload.payment_id : "").trim();
   if (!id) return false;
   var row = null;
-  p4_rows_(_ss(), "Payments").forEach(function (r) { if (!row && String(r.payment_id).trim() === id) row = r; });
+  p4_rows_(null, "Payments").forEach(function (r) { if (!row && String(r.payment_id).trim() === id) row = r; });
   if (!row) return false;
   if (!p4_inSubjects_(ctx, row.scope)) return false;
   if (payload.scope && !p4_inSubjects_(ctx, payload.scope)) return false;
@@ -256,7 +301,7 @@ function p4_allowKeys_(resp, keys, tag) {
   return resp;
 }
 
-// ---- filters (names fixed by the contract table) ---------------------------------------------
+// ---- filters (p4f_<action>: named in P4_ACTIONS) ---------------------------------------------
 
 function p4f_admin_get_all(resp, ctx, payload) {
   if (!p4_scoped_(ctx) || !resp || resp.ok === false) return resp;
@@ -315,7 +360,7 @@ function p4f_admin_list_groups(resp, ctx, payload) {
 
 function p4f_admin_followup_overview(resp, ctx, payload) {
   if (!p4_scoped_(ctx) || !resp || resp.ok === false) return resp;
-  p4_allowKeys_(resp, ["ok", "today", "now", "settings", "groups", "unclassified", "students", "lessons", "all_lessons", "lessons_error", "slug_collisions", "join_mismatches", "facts", "templates", "flags", "week", "requirements", "parent_log"], "followup_overview");
+  p4_allowKeys_(resp, ["ok", "today", "now", "settings", "groups", "unclassified", "students", "lessons", "all_lessons", "lessons_error", "slug_collisions", "join_mismatches", "facts", "templates", "flags", "week", "requirements", "parent_log", "tz_label", "unclassified_requirements"], "followup_overview");   // FU2: tz_label = "Alex"; unclassified_requirements = global policy, no student data
   resp.groups = p4_filterRows_(resp.groups, ctx, { group: ["group"] }, "followup.groups");
   resp.unclassified = p4_filterRows_(resp.unclassified, ctx, { student: ["phone"] }, "followup.unclassified");
   resp.students = p4_filterMap_(resp.students, function (k, v) { return p4_ownsStudent(ctx, v && v.phone ? v.phone : k); });
@@ -338,6 +383,10 @@ function p4f_admin_followup_overview(resp, ctx, payload) {
 // Shared by the summary and the monthly review. Filters every list to the caller's subjects and recomputes the totals.
 function p4_summaryFilter_(s, ctx) {
   if (!s || typeof s !== "object") return s;
+  // FU2 x P4 (integration): summary.requirements (FollowupRouter.gs) counts lessons of EVERY subject and cannot be recomputed
+  // from the filtered lists here, so a scoped caller gets none (fail closed, like p4f_admin_student_summary's key list).
+  if (s.requirements !== undefined) { delete s.requirements; s.requirements_unavailable = true; }
+  delete s.requirements_snapshot;
   var lk = ["path", "subject", "lesson"];
   var okL = function (names) { return function (r) { return p4_rowOk_(ctx, r, names); }; };
   var arr = function (x) { return Array.isArray(x) ? x : []; };
@@ -414,14 +463,12 @@ function p4f_admin_list_parent_notifications(resp, ctx, payload) {
 
 function p4_gradingCounts_(ctx) {
   try {
-    var sh = _gAnswersSheet(), pending = 0, graded = 0;
-    if (sh && sh.getLastRow() >= 2) {
-      _sheetValuesAsObjects(sh).forEach(function (r) {
-        if (!r.submission_id || !r.question_id) return;
-        if (!p4_ownsStudent(ctx, r.student_id) || !p4_inSubjects_(ctx, _gCanon(r.lesson))) return;
-        if (_gNum(r.awarded) !== null) graded++; else pending++;
-      });
-    }
+    var pending = 0, graded = 0;
+    p4_rows_(null, "WrittenAnswers", ["submission_id", "student_id", "lesson", "question_id", "awarded"]).forEach(function (r) {
+      if (!r.submission_id || !r.question_id) return;
+      if (!p4_ownsStudent(ctx, r.student_id) || !p4_inSubjects_(ctx, _gCanon(r.lesson))) return;
+      if (_gNum(r.awarded) !== null) graded++; else pending++;
+    });
     return { pending: pending, graded: graded };
   } catch (e) { return null; }
 }
@@ -436,7 +483,7 @@ function p4f_admin_grading_queue(resp, ctx, payload) {
 
 // ---- add-by-phone (LINK) and group creation -------------------------------------------------------
 
-// The A17 bucket: 30 lookups per hour per principal, shared with S5 (appointments, phone-collision checks).
+// 30 lookups per hour per teacher, shared with Teachers.gs (assistants, phone-collision checks).
 // p4_lookupAllowed_(ctx[, n=1]) -> true if n more lookups fit in this hour (and counts them), false otherwise (also on any error).
 // CacheService key: p4lk:<principal key>:<yyyymmddhh>
 function p4_lookupAllowed_(ctx, n) {
@@ -454,7 +501,7 @@ function p4_lookupAllowed_(ctx, n) {
 
 function p4_registeredSet_() {
   var set = {};
-  _sheetValuesAsObjects(_students()).forEach(function (r) { p4_mark_(set, r.phone); });
+  db_("Students").rows({ columns: ["phone"] }).forEach(function (r) { p4_mark_(set, r.phone); });
   return set;
 }
 
@@ -474,16 +521,9 @@ function p4_groupOwnerId_(ctx) {
 
 function p4_createGroupOwner_(ctx, groupName) {
   return _withLock(function () {
-    var ss = _ss();
-    var sh = _sheetByName(ss, "GroupOwners", P4_GROUPOWNER_HEADERS);
-    _ensureColumns(sh, P4_GROUPOWNER_HEADERS);
-    var key = _groupKey(groupName), exists = false;
-    p4_rows_(ss, "GroupOwners").forEach(function (r) { if (_groupKey(r.group) === key) exists = true; });
-    if (exists) return false;
-    var row = _appendByHeader(sh, { group: String(groupName), owner_id: p4_groupOwnerId_(ctx), created_at: _fmt(new Date(), TZ, true) });
-    var hdr = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
-    var col = hdr.indexOf("owner_id") + 1;
-    if (col > 0) sh.getRange(row, col).setNumberFormat("@").setValue(p4_groupOwnerId_(ctx));
+    var owners = db_("GroupOwners").prepare(), key = _groupKey(groupName);
+    if (owners.objects().some(function (r) { return _groupKey(r.group) === key; })) return false;
+    owners.add({ group: groupName, owner_id: p4_groupOwnerId_(ctx), created_at: _fmt(new Date(), TZ, true) });
     return true;
   });
 }
@@ -525,47 +565,27 @@ function p4_admin_set_group_owner(payload) {
   if (!key) return { ok: false, error: "Missing group." };
   var ownerPhone = String(payload.owner_phone == null ? "" : payload.owner_phone).trim();
   return _withLock(function () {
-    var ss = _ss();
-    var members = p4_rows_(ss, "Groups").some(function (r) { return _groupKey(r.group) === key; });
-    var sh = ss.getSheetByName("GroupOwners");
-    var existingRow = 0;
-    if (sh && sh.getLastRow() >= 2) {
-      var vals = sh.getDataRange().getValues(), h = vals[0], gi = h.indexOf("group");
-      for (var i = 1; i < vals.length; i++) if (_groupKey(vals[i][gi]) === key) { existingRow = i + 1; break; }
-    }
-    if (!members && !existingRow) return { ok: false, error: "No such group." };
+    var members = p4_rows_(null, "Groups").some(function (r) { return _groupKey(r.group) === key; });
+    var owners = db_("GroupOwners");
+    var saved = owners.rows().filter(function (r) { return _groupKey(r.group) === key; })[0];
+    if (!members && !saved) return { ok: false, error: "No such group." };
     if (ownerPhone === "") {
-      if (existingRow) sh.deleteRows(existingRow, 1);
+      if (saved) owners.remove(saved._row);
       p4_resetCache_();
       return { ok: true };
     }
-    var stu = _students(), sv = stu.getDataRange().getValues(), c = _studentCols(sv[0]), isTeacher = false;
-    for (var j = 1; j < sv.length; j++) {
-      if (_phonesMatch(sv[j][c.phone - 1], ownerPhone)) {
-        var role = c.role ? String(sv[j][c.role - 1]).trim().toLowerCase() : "";
-        var scope = c.teacher_scope ? String(sv[j][c.teacher_scope - 1]).trim() : "";
-        isTeacher = role === "teacher" && scope !== "";
-        break;
-      }
-    }
-    if (!isTeacher) return { ok: false, error: "That person is not a teacher." };
+    var teacher = _studentRows().filter(function (s) { return _phonesMatch(s.phone, ownerPhone); })[0];
+    if (!teacher || p4t_lc_(teacher.role) !== "teacher" || p4t_lc_(teacher.teacher_scope) === "") return { ok: false, error: "That person is not a teacher." };
     var id = _canonicalPhone(ownerPhone);
-    var tab = _sheetByName(ss, "GroupOwners", P4_GROUPOWNER_HEADERS);
-    _ensureColumns(tab, P4_GROUPOWNER_HEADERS);
-    var hdr = tab.getRange(1, 1, 1, tab.getLastColumn()).getValues()[0];
-    var oc = hdr.indexOf("owner_id") + 1;
-    if (existingRow) {
-      tab.getRange(existingRow, oc).setNumberFormat("@").setValue(id);
-    } else {
-      var r = _appendByHeader(tab, { group: group, owner_id: id, created_at: _fmt(new Date(), TZ, true) });
-      tab.getRange(r, oc).setNumberFormat("@").setValue(id);
-    }
+    owners.prepare();
+    if (saved) owners.update(saved._row, { owner_id: id });
+    else owners.add({ group: group, owner_id: id, created_at: _fmt(new Date(), TZ, true) });
     p4_resetCache_();
     return { ok: true };
   });
 }
 
-// ---- per-owner follow-up templates (used by the small Code.gs diff, patches/S3-templates.diff) -------------
+// ---- per-owner follow-up templates -------------
 
 // "" = the owner's own templates (unchanged behavior). ":<id>" = a teacher's own set. null = scoped caller with no id (refuse).
 function p4_tplSuffix_(payload) {
@@ -575,7 +595,7 @@ function p4_tplSuffix_(payload) {
   return id ? ":" + p4_idKey_(id) : null;
 }
 
-// rows of the FollowupTemplates tab -> {key: body}. Owner (sfx falsy): plain keys only, exactly as before.
+// rows of the FollowupTemplates table -> {key: body}. Owner (sfx falsy): plain keys only, exactly as before.
 // Teacher: his own rows override the owner's plain ones, which remain visible as read-only defaults.
 function p4_tplView_(rows, sfx) {
   var out = {}, mine = {};
@@ -590,7 +610,7 @@ function p4_tplView_(rows, sfx) {
   return out;
 }
 
-// ---- self test (S2's p4_selfTest calls this when it exists) -------------------------------------------------
+// ---- self test (called by p4_selfTest) -------------------------------------------------
 
 function p4_selfTest_people() {
   var bad = [];

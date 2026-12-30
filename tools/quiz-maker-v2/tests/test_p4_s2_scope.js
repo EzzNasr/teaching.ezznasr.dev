@@ -1,14 +1,13 @@
 // P4 / S2 - authorization core: who is calling, the action table, the gate, lesson filters, hooks.
 // Usage: node tests/test_p4_s2_scope.js     (S3, S5 and S6 are stubbed, contract section 9)
 const fs = require('fs'), path = require('path'), vm = require('vm'), crypto = require('crypto');
-const { makeEnv, loadP4 } = require('./p4_load');
+const { makeEnv } = require('./fixtures/phase2_env');
 let pass = 0, fail = 0;
 const t = (n, c, x) => { (c ? pass++ : fail++); console.log((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : '  -> ' + (x || ''))); };
 const J = x => JSON.stringify(x);
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const NOT_AUTH = r => r && r.ok === false && r.error === 'Not authorized.';
 const APPS = path.join(__dirname, '..', 'apps_script');
-const CODE_TEXT = fs.readFileSync(path.join(APPS, 'Code.gs'), 'utf8');
 
 const MATH = 'math/sat/lesson-1', PROG = 'programming/baccalaureate/grade-2-secondary/chapter-1-lesson-2-how-ai-works';
 
@@ -22,7 +21,6 @@ function build(opts = {}) {
   // The mock digest is MD5 only; make it honour SHA-256 like Apps Script.
   ctx.Utilities.DigestAlgorithm.SHA_256 = 'sha256';
   ctx.Utilities.computeDigest = (alg, s) => [...crypto.createHash(alg === 'sha256' ? 'sha256' : 'md5').update(String(s)).digest()].map(b => (b > 127 ? b - 256 : b));
-  loadP4(api, ['Phase4_Scope.gs']);
 
   // Students sheet: the three new columns
   const stu = api.tab('Students');
@@ -190,11 +188,9 @@ const A = ctx => ctx.P4_ACTIONS;
 // ---------------------------------------------------------------- router coverage
 {
   const api = build(), c = api.env.ctx;
-  const body = CODE_TEXT.slice(CODE_TEXT.indexOf('function doPost(e)'));
-  const sw = body.slice(0, body.indexOf('\nfunction ', 10));
-  const cases = [...new Set([...sw.matchAll(/case "([A-Za-z0-9_]+)"/g)].map(m => m[1]))];
+  const cases = Object.keys(require('./harness').routes());
   const missing = cases.filter(a => !Object.prototype.hasOwnProperty.call(c.P4_ACTIONS, a));
-  t('every doPost case has a P4_ACTIONS row (' + cases.length + ' cases)', cases.length > 60 && missing.length === 0, missing.join(','));
+  t('every route has a P4_ACTIONS row (' + cases.length + ' cases)', cases.length > 60 && missing.length === 0, missing.join(','));
   const contract = ['upload_attachment', 'delete_attachment', 'admin_set_video', 'admin_list_videos', 'admin_set_quiz_content', 'admin_get_quiz_content', 'admin_set_written_models', 'admin_get_written_models', 'admin_set_lesson_lock', 'admin_set_quiz_lock', 'admin_set_lesson_tags', 'admin_list_lesson_tags', 'admin_list_lessons', 'admin_set_requirement', 'admin_grant_access', 'admin_grant_quiz_access', 'admin_revoke_access', 'admin_revoke_quiz_access', 'admin_group_add', 'admin_group_remove', 'admin_group_grant_access', 'admin_group_grant_quiz_access', 'admin_group_revoke_access', 'admin_group_revoke_quiz_access', 'admin_list_groups', 'admin_get_all', 'admin_access_overview', 'admin_list_payments', 'admin_decide_payment', 'admin_followup_overview', 'admin_followup_set_attendance', 'admin_followup_save_group', 'admin_followup_save_templates', 'admin_student_summary', 'admin_monthly_review', 'admin_log_parent_notification', 'admin_list_parent_notifications', 'admin_grading_queue', 'admin_grade_written', 'get_written_image', 'admin_migrate_lesson_keys', 'p3_admin_set_role', 'p3_admin_backfill_submission', 'p3_admin_bulk_preview', 'p3_admin_bulk_grant', 'p3_admin_bulk_revoke', 'ping', 'p4_session_scope', 'p4_admin_set_teacher', 'p4_admin_list_teachers', 'p4_admin_set_group_owner', 'p4_admin_tg_unlink', 'p4_admin_list_edit_log', 'p4_admin_teacher_stats', 'p4_teacher_update_student', 'p4_teacher_set_assistant', 'p4_teacher_list_assistants', 'p4_teacher_revoke_assistant', 'p4_tg_link_start', 'p4_tg_status', 'p4_tg_unlink',
     'admin_fu2_mark_done',   // integration: follow-up v2 "reminder sent / advance done" (routed by FollowupRouter.gs, not a doPost case)
     'admin_fu2_tq_quizzes', 'admin_fu2_tq_marks', 'admin_fu2_tq_queue', 'admin_fu2_tq_template'];   // WhatsApp B2 (FollowupTeacher.gs, routed by FollowupRouter.gs)
@@ -440,10 +436,7 @@ const A = ctx => ctx.P4_ACTIONS;
   vm.runInContext('function p4f_admin_get_all() { throw new Error("x"); }', c);
   r = run('admin_get_all', { ok: true }, S);
   t('p4_filter: a throwing filter fails closed', NOT_AUTH(r));
-  t('p4_filter works through _p2Post (name, resp, payload)', (() => { const out = c._p2Post('p4_filter', JSON.parse(J(videos)), Object.assign({ action: 'admin_list_videos' }, S)); return out.videos.length === 2; })());
-  const api2 = build({ noStubFilters: true });
-  const out2 = JSON.parse(J(api2.env.ctx.p4_filter({ ok: true, groups: [{ g: 'x' }] }, Object.assign({ action: 'admin_list_groups' }, api2.S('sara')))));
-  t('p4_filter: half-wired deploy (no S3 file) refuses a teacher', /MERGED FROM Phase4_/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'apps_script', 'Code.gs'), 'utf8')) || NOT_AUTH(out2));   // moot once S3 is merged (p4_wire --check covers it)
+  t('p4_filter keeps only the videos of this teacher', (() => { const out = c.p4_filter(JSON.parse(J(videos)), Object.assign({ action: 'admin_list_videos' }, S)); return out.videos.length === 2; })());
 }
 
 // ---------------------------------------------------------------- session scope and ping
@@ -475,15 +468,7 @@ const A = ctx => ctx.P4_ACTIONS;
 // ---------------------------------------------------------------- the file itself
 {
   const api = build(), c = api.env.ctx;
-  const src = fs.readFileSync(path.join(APPS, 'chunks', 'Phase4_Scope.gs'), 'utf8');
-  const mine = [...src.matchAll(/^function\s+([A-Za-z0-9_$]+)/gm)].map(m => m[1]);
-  const theirs = new Set([...CODE_TEXT.matchAll(/^function\s+([A-Za-z0-9_$]+)/gm)].map(m => m[1]));
-  const clash = mine.filter(n => theirs.has(n));
-  t('defines no function named like one in Code.gs (' + mine.length + ' functions)', /MERGED FROM Phase4_/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'apps_script', 'Code.gs'), 'utf8')) || clash.length === 0, clash.join(','));   // after assembly the chunks ARE in Code.gs; p4_wire --check rejects duplicate names
-  t('every function starts with p4_ or p4f_', mine.every(n => /^p4f?_/.test(n)), mine.filter(n => !/^p4f?_/.test(n)).join(','));
-  const vars = [...src.matchAll(/^var\s+([A-Za-z0-9_$]+)/gm)].map(m => m[1]);
-  t('every top-level var starts with P4_', vars.every(n => /^P4_/.test(n)), vars.join(','));
-  t('does not edit or redefine Code.gs globals', /MERGED FROM Phase4_/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'apps_script', 'Code.gs'), 'utf8')) || !vars.some(n => new RegExp('^var ' + n + '\\b', 'm').test(CODE_TEXT)));
+  const src = fs.readFileSync(path.join(APPS, 'Permissions.gs'), 'utf8').replace(/\r\n/g, '\n');
   const code = src.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n').replace(/\s\/\/ .*$/gm, '');
   t('every error text in code is exactly "Not authorized."', [...code.matchAll(/error:\s*"([^"]*)"/g)].every(m => m[1] === 'Not authorized.') && (code.match(/error:\s*"/g) || []).length === 1);
   t('the file has no tabs and no BOM', !/\t/.test(src) && src.charCodeAt(0) !== 0xFEFF);

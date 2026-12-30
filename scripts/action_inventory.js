@@ -5,7 +5,7 @@
 //   node scripts/action_inventory.js --json   the same as JSON
 //
 // Sources of actions (the three routers):
-//   1. Code.gs doPost: every `case "name":` inside doPost
+//   1. Routes.gs: the ROUTES table
 //   2. FollowupRouter.gs fu2_routes_(): the merged route maps (read from the loaded backend, so it is exact)
 //   3. AttendanceAll.gs att_dispatch_: the STUDENT / SCOPED / ADMIN_ONLY maps, plus att_login
 // "Named by a test" = the action appears as a quoted string in a test file or test fixture. It is a static check:
@@ -24,16 +24,8 @@ const TEST_DIRS = [
 function read(f) { return fs.readFileSync(f, 'utf8'); }
 
 function routerActions() {
-  const src = read(path.join(GS_DIR, 'Code.gs'));
-  const start = src.indexOf('\nfunction doPost(');
-  const end = src.indexOf('\nfunction ', start + 10);
-  if (start < 0 || end < 0) throw new Error('doPost not found in Code.gs');
-  const body = src.slice(start, end);
-  const out = new Set();
-  const re = /case\s+"([a-z0-9_]+)"\s*:/g;
-  let m;
-  while ((m = re.exec(body))) out.add(m[1]);
-  return out;
+  const { routes } = require(path.join(ROOT, 'tools', 'quiz-maker-v2', 'tests', 'harness.js'));
+  return new Set(Object.keys(routes()));
 }
 
 function followupActions(ctx) {

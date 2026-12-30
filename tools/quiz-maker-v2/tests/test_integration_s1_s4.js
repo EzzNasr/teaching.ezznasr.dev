@@ -109,10 +109,9 @@ const rows = (ss, name) => { const s = ss.getSheetByName(name); if (!s) return n
 // ---------------------------------------------------------------------------------------------
 // The WrittenAnswers header contract between S3 (writer) and S4 (reader)
 {
-  const gsd = require('path').join(__dirname, '..', 'apps_script'), grf = require('path').join(gsd, 'Phase2_Grading.gs');
-  const src = require('fs').readFileSync(require('fs').existsSync(grf) ? grf : require('path').join(gsd, 'Code.gs'), 'utf8');   // merged into Code.gs once the part is deleted
-  const m = /var WA_HEADERS = (\[[^\]]*\])/.exec(src);
-  const hs = m ? JSON.parse(m[1].replace(/\s+/g, ' ')) : [];
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'apps_script', 'Tables.gs'), 'utf8');
+  const m = /WrittenAnswers: \{ book: "data", columns: (\[[^\]]*\])/.exec(src);
+  const hs = m ? JSON.parse(m[1].replace(/\s+/g, ' ')).slice(0, 9) : [];
   t('WrittenAnswers headers S4 reads: student_id (not "student"); S3 must write exactly these (contract 3, v1.3)',
     JSON.stringify(hs) === JSON.stringify(['submission_id', 'student_id', 'lesson', 'question_id', 'drive_file_id', 'awarded', 'max', 'note', 'graded_at']), JSON.stringify(hs));
   const contract = require('fs').readFileSync(require('path').join(__dirname, '..', '..', '..', 'docs', 'contract.md'), 'utf8');

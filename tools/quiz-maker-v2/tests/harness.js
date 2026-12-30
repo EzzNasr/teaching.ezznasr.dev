@@ -1,5 +1,5 @@
 // Minimal Apps Script mock — enough to run Code.gs's web-app actions.
-const fs = require('fs'), vm = require('vm'), crypto = require('crypto');
+const fs = require('fs'), path = require('path'), vm = require('vm'), crypto = require('crypto');
 
 class Range {
   constructor(sh, r, c, nr, nc) {
@@ -36,6 +36,15 @@ class Spreadsheet {
   getSheetByName(n) { return this.sheets.find(s => s.name === n) || null; }
   insertSheet(n) { const s = new Sheet(this, n, this.sheets.length + 100); this.sheets.push(s); return s; }
 }
+
+// Code.gs is only the front door (doGet, doPost). The rest of the core is in the files marked "core" in deploy.json, so
+// wherever a test names Code.gs it means Code.gs and those files.
+const APPS = path.join(__dirname, '..', 'apps_script');
+const CORE = JSON.parse(fs.readFileSync(path.join(APPS, 'deploy.json'), 'utf8')).files.filter(f => f.core).map(f => path.join(APPS, f.repo));
+const isFrontDoor = f => path.resolve(f) === path.join(APPS, 'Code.gs');
+const withCore = files => [].concat(...files.map(f => (isFrontDoor(f) ? [f, ...CORE.filter(c => !files.some(x => path.resolve(x) === c))] : [f])));
+/** The source text of the whole core, for the few checks that are about the text itself. */
+const coreText = () => [path.join(APPS, 'Code.gs'), ...CORE].map(f => fs.readFileSync(f, 'utf8')).join('\n').replace(/\r\n/g, '\n');
 
 function load(codeGsPath, opts = {}) {
   const store = {}, spreadsheets = {};
@@ -92,30 +101,22 @@ function load(codeGsPath, opts = {}) {
   };
   vm.createContext(ctx);
   // Apps Script shares one global scope across all .gs files, so load them all into one context.
-  // Code.gs first, then (unless opts.phase2 === false) every Phase2_*.gs next to it, sorted by name.
-  // Pass an array to choose the files yourself. Order must not matter (contract.md section 1).
-  const files = Array.isArray(codeGsPath) ? codeGsPath.slice() : [codeGsPath];
-  if (!Array.isArray(codeGsPath) && opts.phase2 !== false) {
-    const dir = require('path').dirname(codeGsPath);
-    fs.readdirSync(dir).filter(f => /^Phase2_.*\.gs$/.test(f)).sort().forEach(f => files.push(require('path').join(dir, f)));
-  }
-  // Layout-proof: Code.gs may have the Phase2_*.gs files merged into it, and the standalone copies may be deleted.
-  // A missing Phase2_*.gs is skipped when Code.gs already defines that code; any other missing file is still an error.
-  const merged = files.length && fs.existsSync(files[0]) && /^function p2_flag\b/m.test(fs.readFileSync(files[0], 'utf8'));
+  // Pass an array to add files next to the core. Order must not matter (contract.md section 1).
+  const files = withCore(Array.isArray(codeGsPath) ? codeGsPath : [codeGsPath]);
   files.forEach(f => {
-    if (!fs.existsSync(f) && merged && /^Phase2_.*\.gs$/.test(require('path').basename(f))) return;
+    if (!fs.existsSync(f) && /^Phase2_.*\.gs$/.test(path.basename(f))) return;   // old names; that code is in the core files
     let src = fs.readFileSync(f, 'utf8');
-    // P4 assembly: the S2/S3/S5/S8 unit tests stub S2's identity functions and were written against an UNWIRED Code.gs.
-    // P4_UNWIRED=1 (set per entry in registry.json) removes hooks H1-H4 in memory so they keep testing the chunks alone.
-    // The wired whole is covered by test_p4_s4_matrix.js and test_p4_s4_acceptance.js (no flag).
-    if ((opts.unwired || process.env.P4_UNWIRED === '1') && /^Code\.gs$/.test(require('path').basename(f))) {
+    // P4_UNWIRED=1 (set per entry in registry.json) takes the permission checks out of the router, in memory only, for unit
+    // tests that pretend to be a teacher by replacing p4_ctx. The checks themselves are covered by test_p4_s4_matrix.js,
+    // test_p4_s4_acceptance.js and tests/behaviour/ (no flag there).
+    if ((opts.unwired || process.env.P4_UNWIRED === '1') && (isFrontDoor(f) || CORE.includes(path.resolve(f)))) {
       src = src.replace(/^[ \t]*if \(typeof p4_tokenAllows === "function".*$/m, '')
                .replace(/^[ \t]*if \(tokenOk && !isAdmin && typeof p4_teacherAllows === "function".*$/m, '')
-               .replace(/^[ \t]*var __g = \(typeof p4_gate === "function"\).*$/m, '')
-               .replace(/_json\(_p2Post\("p4_filter", ([\s\S]*?), payload\)\);/g, '_json($1);')
-               .replace(/_json\(_p2Post\("p4_pingDecorate", ([\s\S]*?), payload\)\);/g, '_json($1);');
+               .replace(/^[ \t]*var gate = p4_gate\(payload\);$/m, 'var gate = {};')
+               .replace(/, limit: true/g, '')
+               .replace('return p4_pingDecorate({ ok: true, message: "pong" }, payload);', 'return { ok: true, message: "pong" };');
     }
-    vm.runInContext(src, ctx, { filename: require('path').basename(f) });
+    vm.runInContext(src, ctx, { filename: path.basename(f) });
   });
   // Code.gs's doPost calls att_route_ (AttendanceAll.gs). Tests that don't care about attendance get a no-op hook
   // so the router keeps working; a test that loads AttendanceAll.gs itself (array form) keeps the real one.
@@ -124,4 +125,10 @@ function load(codeGsPath, opts = {}) {
   const setNow = iso => { if (!opts.clock) throw new Error("load(..., { clock: true }) is needed before setNow"); nowMs = iso === null ? null : new Date(iso).getTime(); };
   return { ctx, post, getSS, props, cache, drive, lockState, setNow, files, hmacCalls };
 }
-module.exports = { load };
+/** The route table of Routes.gs: { action: { run, audit, limit, role } }. */
+function routes() {
+  const ctx = vm.createContext({});
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'apps_script', 'Routes.gs'), 'utf8'), ctx);
+  return JSON.parse(JSON.stringify(ctx.ROUTES));
+}
+module.exports = { load, routes, coreText, coreFiles: () => CORE.slice() };

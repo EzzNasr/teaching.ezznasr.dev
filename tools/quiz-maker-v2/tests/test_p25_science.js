@@ -12,7 +12,7 @@ const t = (n, ok, d) => { console.log((ok ? 'PASS ' : 'FAIL ') + n + (ok ? '' : 
 const J = o => JSON.stringify(o);
 const NA = r => !!r && r.ok === false && r.error === 'Not authorized.';
 const SITE = path.resolve(__dirname, '..', '..', '..');
-const CODE = fs.readFileSync(path.join(__dirname, '..', 'apps_script', 'Code.gs'), 'utf8');
+const CODE = require('./harness').coreText();
 
 // ---------------------------------------------------------------- backend
 const lists = ['P4_SUBJECTS', 'P4T_SUBJECTS', 'P4S_SUBJECTS'].map(n => (CODE.match(new RegExp('^var ' + n + ' = (\\[[^\\]]*\\]);', 'm')) || [])[1]);
