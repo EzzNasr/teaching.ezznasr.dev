@@ -456,7 +456,7 @@ function p2_admin_monthly_review(payload) {
     }
     return { student: s.student, summary: s, review: rev };
   });
-  return { ok: true, month: r.month, range: { from: r.from, to: to }, closed: to < r.to ? false : true, reviews: out };
+  return { ok: true, month: r.month, range: { from: r.from, to: to }, closed: today > r.to, reviews: out };
 }
 function _p2fuMonthlyMark(payload, r) {
   var digits = _normalizePhone(payload.student);

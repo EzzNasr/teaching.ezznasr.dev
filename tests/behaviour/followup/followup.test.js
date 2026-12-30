@@ -220,6 +220,8 @@ describe('the monthly review', () => {
     has(review(be, { op: 'mark', student: a.phone, status: 'ready', note: 'كويس' }).review, { status: 'ready', note: 'كويس' }); eq(review(be, { student: a.phone }).reviews[0].review.status, 'ready'); eq(review(be, { student: b.phone }).reviews[0].review.status, 'pending'); eq(be.rows('ParentNotifications'), []);
     review(be, { op: 'mark', student: a.phone, status: 'sent' }); eq(be.rows('MonthlyReviews').map(m => [key(m.student), m.month, m.status, m.note]), [[key(a), '2026-11', 'sent', 'كويس']]); eq(be.rows('ParentNotifications').map(n => [key(n.student), n.kind]), [[key(a), 'monthly']]);
     has(review(be, { month: '2026-12', group: 'G' }), { closed: false, range: { from: '2026-12-01', to: '2026-12-01' } });
+    be.setNow('2026-12-31T10:00:00Z'); has(review(be, { month: '2026-12', group: 'G' }), { closed: false, range: { from: '2026-12-01', to: '2026-12-31' } });   // the last day still counts
+    be.setNow('2026-12-31T22:30:00Z'); has(review(be, { month: '2026-12', group: 'G' }), { closed: true });
   });
   it('a report that was sent keeps its figures when work arrives later, until it is opened again', () => {
     const be = open(), a = be.student('A'), P = lesson(be, G2 + 'loops'); addTo(be, 'G', [a]); saveGroup(be, { review_lessons: [P] }); const quiz = () => review(be, { month: '2026-12', student: a.phone }).reviews[0].summary, met = s => s.requirements.items.find(i => i.key === 'quiz').met;
