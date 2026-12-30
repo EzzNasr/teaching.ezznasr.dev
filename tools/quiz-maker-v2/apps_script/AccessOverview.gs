@@ -3,6 +3,10 @@
 // Everything the access dashboard shows, in one round trip. Read-only.
 function handleAdminAccessOverview(payload) {
   _requireAdminAny(payload);
+  return dbReadOnce_(_accessOverview_);
+}
+
+function _accessOverview_() {
   var today = _todayCairo();
   var tz = TZ;
 

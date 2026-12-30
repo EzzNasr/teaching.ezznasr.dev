@@ -74,6 +74,8 @@ function start(opts = {}) {
   be.get = query => answer(scope().doGet({ parameter: query || {} }));
   /** A trigger or an editor function, by the name Google or the owner starts it with. */
   be.runJob = (name, ...args) => { const ctx = scope(); if (typeof ctx[name] !== 'function') throw new Error('no function "' + name + '" to run'); return ctx[name](...args); };
+  /** Code that only reads, as the big pages run it: be.readOnce(db => db('Payments').rows()). For the tests of the data layer only. */
+  be.readOnce = fn => { const ctx = scope(); return { result: ctx.dbReadOnce_(() => fn(ctx.db_)), db: ctx.db_ }; };
 
   // ---- time
   be.setNow = iso => { world.now = new Date(iso).getTime(); };

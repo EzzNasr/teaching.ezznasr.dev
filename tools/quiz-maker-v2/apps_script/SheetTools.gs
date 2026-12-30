@@ -270,10 +270,11 @@ function _cellOut(header, v, sheetTz) {
 // Shared by both dashboard-facing actions: turns a sheet's rows into
 // [{header: value}, ...] using row 1 as keys.
 function _sheetValuesAsObjects(sheet) {
-  var values = sheet.getDataRange().getValues();
+  return _valuesAsObjects(sheet.getDataRange().getValues(), sheet.getParent().getSpreadsheetTimeZone() || TZ);
+}
+function _valuesAsObjects(values, sheetTz) {
   if (values.length < 2) return [];
   var headers = values[0];
-  var sheetTz = sheet.getParent().getSpreadsheetTimeZone() || TZ;
   return values.slice(1).map(function (row) {
     var obj = {};
     headers.forEach(function (h, i) {

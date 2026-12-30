@@ -14,6 +14,7 @@
 //   db_("Payments").timeZone()                  the zone of dates typed by hand (Date values from rows()); a database returns TZ
 //   db_("Payments").backup()                    copies the table before a risky change
 //   db_("Payments").remove([7, 9])              deletes rows, whatever the order of the list
+//   dbReadOnce_(function () { ... })            for a page that only reads: inside it every table is read from Google once
 //   db_("Payments").exists() / .has("column") / .need(["phone", "scope"]) / .prepare()
 //
 // Rules:
@@ -85,7 +86,25 @@ var DB_TABLES = {
 function db_(name) {
   var def = DB_TABLES[name];
   if (!def) throw new Error('No table "' + name + '" in Tables.gs.');
-  return dbSheetTable_(name, def, db_book_(def.book));
+  if (!DB_KEPT_) return dbSheetTable_(name, def, db_book_(def.book));
+  return DB_KEPT_[name] || (DB_KEPT_[name] = dbSheetTable_(name, def, db_book_(def.book), !DB_LARGE_CELLS[name]));
+}
+
+// Runs `read` with every table remembered after its first read, and returns what it returns. Each question to Google Sheets
+// (how many rows, which columns, the cells) is a slow trip, and a page that shows everything asks about twenty tables.
+// Only for code that shows data. Never around "read, then change": that needs fresh rows, read inside _withLock.
+var DB_KEPT_ = null;
+var DB_LARGE_CELLS = { QuizResults: 1, Submissions: 1, QuizContent: 1, AuditLog: 1, WaInbox: 1 };   // never read whole just to count rows
+function dbReadOnce_(read) {
+  if (DB_KEPT_) return read();
+  DB_KEPT_ = {};
+  try { return read(); } finally { DB_KEPT_ = null; }
+}
+
+var DB_ZONES_ = {};
+function db_zone_(book) {
+  var id = book.getId();
+  return DB_ZONES_[id] || (DB_ZONES_[id] = book.getSpreadsheetTimeZone() || TZ);
 }
 
 function db_book_(book) {
@@ -93,20 +112,23 @@ function db_book_(book) {
   return _ss();
 }
 
-/** One tab as a table. `book` is an open spreadsheet. */
-function dbSheetTable_(name, def, book) {
+/** One tab as a table. `book` is an open spreadsheet. `keep`: read the whole tab once and answer from memory (dbReadOnce_). */
+function dbSheetTable_(name, def, book, keep) {
+  var kept = null;                              // all cells, titles first; forgotten when this table changes something
   var sheet;                                    // undefined = not looked up yet, null = there is no such tab
   var header;                                   // columns(), remembered until prepare() may have added one
   function tab() {
     if (sheet === undefined) sheet = name === "Students" ? _students() : book.getSheetByName(name);
     return sheet;
   }
-  function count() { var s = tab(); return s ? Math.max(0, s.getLastRow() - 1) : 0; }
+  function cells() { return kept || (kept = tab().getDataRange().getValues()); }
+  function count() { var s = tab(); return s ? Math.max(0, (keep ? cells().length : s.getLastRow()) - 1) : 0; }
+  function changed() { kept = null; }
   function columns() {                          // name -> column number; the first one wins when a name is there twice
     if (header) return header;
     var s = tab(), idx = {};
-    if (!s || !s.getLastColumn()) return idx;
-    s.getRange(1, 1, 1, s.getLastColumn()).getValues()[0].forEach(function (h, i) {
+    if (!s || (!keep && !s.getLastColumn())) return idx;
+    (keep ? cells()[0] : s.getRange(1, 1, 1, s.getLastColumn()).getValues()[0]).forEach(function (h, i) {
       h = String(h).trim();
       if (h !== "" && !idx.hasOwnProperty(h)) idx[h] = i + 1;
     });
@@ -130,7 +152,7 @@ function dbSheetTable_(name, def, book) {
 
     /** Creates the tab and any missing column. `extra`: names from the table's `later` list that this caller needs. */
     prepare: function (extra) {
-      header = null;
+      header = null; changed();
       if (name !== "Students") {
         try { sheet = _sheetByName(book, name, def.columns); }
         catch (e) { sheet = book.getSheetByName(name); if (!sheet) throw e; }      // another request created it at the same moment
@@ -145,7 +167,7 @@ function dbSheetTable_(name, def, book) {
       var n = count();
       if (!n) return [];
       var s = tab(), idx = columns(), first = opts.last && n > opts.last ? n - opts.last + 2 : 2, size = n + 2 - first, out = [], i;
-      if (opts.columns) {
+      if (opts.columns && !keep) {
         // Columns side by side are read in one go. Between two reads somebody may delete a row, and the rest would then
         // belong to other records: when the number of rows changed, everything is read again.
         for (i = 0; i < size; i++) { out.push({ _row: first + i }); opts.columns.forEach(function (col) { out[i][col] = ""; }); }
@@ -165,10 +187,10 @@ function dbSheetTable_(name, def, book) {
         }
         return out;
       }
-      var values = s.getRange(first, 1, size, s.getLastColumn()).getValues(), names = Object.keys(idx);
+      var values = keep ? cells().slice(first - 1) : s.getRange(first, 1, size, s.getLastColumn()).getValues(), names = opts.columns || Object.keys(idx);
       for (i = 0; i < size; i++) {
         var rec = { _row: first + i };
-        names.forEach(function (col) { rec[col] = values[i][idx[col] - 1]; });
+        names.forEach(function (col) { rec[col] = idx[col] ? values[i][idx[col] - 1] : ""; });
         out.push(rec);
       }
       return out;
@@ -176,7 +198,7 @@ function dbSheetTable_(name, def, book) {
 
     row: function (r) {
       if (!(r >= 2) || r > count() + 1) return null;
-      var s = tab(), idx = columns(), v = s.getRange(r, 1, 1, s.getLastColumn()).getValues()[0], rec = { _row: r };
+      var s = tab(), idx = columns(), v = keep ? cells()[r - 1] : s.getRange(r, 1, 1, s.getLastColumn()).getValues()[0], rec = { _row: r };
       Object.keys(idx).forEach(function (col) { rec[col] = v[idx[col] - 1]; });
       return rec;
     },
@@ -193,14 +215,14 @@ function dbSheetTable_(name, def, book) {
       for (var at = found._row, tries = 0; at && tries < 3; tries++) {
         var rec = table.row(at);
         if (rec && same(rec)) return rec;
-        sheet = undefined; header = null;
+        sheet = undefined; header = null; changed();
         var again = table.rows({ columns: known }).filter(same)[0];
         at = again && again._row;
       }
       return null;
     },
 
-    objects: function () { return count() ? _sheetValuesAsObjects(tab()) : []; },
+    objects: function () { return count() ? _valuesAsObjects(keep ? cells() : tab().getDataRange().getValues(), db_zone_(book)) : []; },
 
     add: function (rec) { return table.addAll([rec])[0]; },
 
@@ -218,12 +240,14 @@ function dbSheetTable_(name, def, book) {
       Object.keys(idx).forEach(function (col) { if (isText(col)) recs.forEach(function (_, i) { textCells.push(_colLetter(idx[col]) + (first + i)); }); });
       if (textCells.length) s.getRangeList(textCells).setNumberFormat("@");
       s.getRange(first, 1, recs.length, width).setValues(grid);
+      changed();
       return recs.map(function (_, i) { return first + i; });
     },
 
     /** Changes many rows. Every row and column is checked before the first write; untouched cells keep their value. */
     updateAll: function (recs) {
       if (!recs.length) return;
+      changed();
       var s = tab(), idx = columns(), last = count() + 1, byCol = {};
       recs.forEach(function (rec) {
         if (!(rec._row >= 2 && rec._row <= last)) throw new Error("The " + name + " sheet has no row " + rec._row + ".");
@@ -260,10 +284,11 @@ function dbSheetTable_(name, def, book) {
       });
     },
 
-    timeZone: function () { return book.getSpreadsheetTimeZone() || TZ; },
+    timeZone: function () { return db_zone_(book); },
 
     /** Changes some columns of one row. A column the sheet does not have is an error, never a silent loss. */
     update: function (r, changes) {
+      changed();
       var s = tab(), idx = columns();
       Object.keys(changes).forEach(function (col) {
         if (!idx[col]) throw new Error("The " + name + ' sheet is missing the "' + col + '" column (renamed or deleted?).');
@@ -294,6 +319,7 @@ function dbSheetTable_(name, def, book) {
     },
 
     remove: function (rows) {
+      changed();
       var s = tab(), runs = [];
       [].concat(rows).sort(function (a, b) { return b - a; }).forEach(function (r) {      // from the bottom up, neighbours together
         var run = runs[runs.length - 1];

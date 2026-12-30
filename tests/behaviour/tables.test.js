@@ -141,5 +141,36 @@ describe('the data layer', () => {
     ok(/Payments.*"status"/.test(says(() => table(be, 'Payments').update(2, { status: 'x' }))), 'update');
     ok(/No table "Nope"/.test(says(() => table(be, 'Nope'))), 'unknown table');
   });
+
+  it('a page that only reads gets the same values, asks Google for each tab once, and sees what it changed itself', () => {
+    const be = start(), t = table(be, 'Payments');
+    t.addAll([{ payment_id: 'P1', reference: '0045', status: 'pending', created_at: '2026-12-01 10:00:00' }, { payment_id: 'P2', reference: '0046', status: 'approved' }]);
+    const look = db => { const p = db('Payments'); return [p.count(), p.has('status'), p.has('nope'), p.need(['payment_id']).rows(), p.rows({ columns: ['status', 'nope'] }), p.rows({ last: 1 }), p.row(3), p.row(9), p.objects(), db('Videos').rows()]; };
+    const plain = look(n => table(be, n));
+
+    const range = Object.getPrototypeOf(be.world.books.STUDENTS.sheets[0].getRange(1, 1)), real = range.getValues; let reads = 0;
+    range.getValues = function () { reads++; return real.apply(this, arguments); };
+    try {
+      const inside = be.readOnce(db => {
+        const a = look(db), b = look(db), before = reads;
+        db('Payments').update(2, { status: 'approved' });
+        const updated = db('Payments').rows().map(r => r.status);
+        db('Payments').add({ payment_id: 'P3' }); const added = db('Payments').count();
+        db('Payments').remove([2]); const left = db('Payments').rows().map(r => r.payment_id);
+        return { a, b, before, updated, added, left };
+      }).result;
+      eq([inside.a, inside.b], [plain, plain]);
+      eq(inside.before, 1);
+      eq([inside.updated, inside.added, inside.left], [['approved', 'approved'], 3, ['P2', 'P3']]);
+    } finally { range.getValues = real; }
+  });
+
+  it('nothing is remembered after the page is done, not even when it fails', () => {
+    const be = start(); table(be, 'Payments').add({ payment_id: 'P1' });
+    const after = be.readOnce(db => { ok(db('Payments') === db('Payments'), 'remembered inside'); return db('Payments').count(); }).db;
+    ok(after('Payments') !== after('Payments'), 'a fresh table each time');
+    let db2; try { be.readOnce(db => { db2 = db; db('Payments').count(); throw new Error('stop'); }); } catch (e) { eq(e.message, 'stop'); }
+    ok(db2('Payments') !== db2('Payments'), 'also after a failure');
+  });
 });
 finish();

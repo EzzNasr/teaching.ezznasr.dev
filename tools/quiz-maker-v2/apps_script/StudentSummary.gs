@@ -200,7 +200,8 @@ function _p2fuHwDue(settings, today, hm, cfg) {
 
 // ---- Student summary ----------------------------------------------------------------------
 // Everything is loaded once into `X`, so a batch (monthly review of a group) costs one pass over the sheets.
-function _p2fuLoad() {
+function _p2fuLoad() { return dbReadOnce_(_p2fuReadAll); }
+function _p2fuReadAll() {
   var X = { today: _p2fuToday(), hm: _fmt(new Date(), TZ, true).slice(11, 16) };
   X.cfg = _followupSettings();
   X.students = {};
@@ -501,6 +502,9 @@ function _p2fuMonthlyMark(payload, r) {
 // Adds: flags, week (Sat..Fri), requirements (also merged into lessons[path].quiz_required / homework_required /
 // due_override, default true), parent_log (phoneKey -> [{kind, ref, sent_at, note}], newest first).
 function p2_admin_followup_overview(payload) {
+  return dbReadOnce_(function () { return _p2fuOverview(payload); });
+}
+function _p2fuOverview(payload) {
   var o = handleAdminFollowupOverview(payload);     // does its own admin check
   o.flags = { FF_PARENT_LOG: _p2fuFlag("FF_PARENT_LOG"), FF_MONTHLY: _p2fuFlag("FF_MONTHLY") };
   o.week = _p2fuWeek(o.today);
