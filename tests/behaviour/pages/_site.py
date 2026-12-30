@@ -24,7 +24,7 @@ from playwright.sync_api import sync_playwright, expect
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SIZES = {"desktop": {"width": 1280, "height": 800}, "phone": {"width": 390, "height": 844},
-         "small phone": {"width": 320, "height": 568}}
+         "common phone": {"width": 360, "height": 780}, "small phone": {"width": 320, "height": 568}}
 BACKEND = "https://script.google.com/"
 CORS = {"Access-Control-Allow-Origin": "*"}
 TIMEOUT = 7000

@@ -128,9 +128,9 @@ html body a.facebook-float{ display:none !important; }
 @keyframes logo-fill{ to{ fill-opacity:1; } }
 @media (prefers-reduced-motion: reduce){ .brand-svg.is-drawing *{ animation:none !important; } }
 
-/* The smallest phones (320px wide): the links and the theme button go under the name instead of off the screen,
+/* Small phones (320 to 374px wide): the links and the theme button go under the name instead of off the screen,
    and the line at the bottom wraps. */
-@media (max-width:350px){
+@media (max-width:374px){
   header .titlebar, header .topbar, header .titlebar nav, header .top-actions{ flex-wrap:wrap; row-gap:6px; }
   header .theme-label{ display:none; }
   .brand-foot{ white-space:normal; flex-wrap:wrap; }

@@ -53,4 +53,4 @@ def every(size):
     return test
 
 
-run(every("desktop"), every("phone"), every("small phone"))
+run(every("desktop"), every("phone"), every("common phone"), every("small phone"))
