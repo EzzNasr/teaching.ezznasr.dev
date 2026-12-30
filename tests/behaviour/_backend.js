@@ -115,6 +115,11 @@ function start(opts = {}) {
     const h = s.getDataRange().getValues()[0].map(String);
     list.forEach(rec => { const r = s.getLastRow() + 1; h.forEach((k, i) => { const v = rec[k]; if (v === undefined || v === '') return; const c = s.getRange(r, i + 1); if (typeof v === 'string') c.setNumberFormat('@'); c.setValue(v); }); });
   };
+  /** An older sheet, from before this column existed: its heading and its values are gone. */
+  be.loseColumn = (tab, name) => {
+    const s = sheet(tab), at = be.columns(tab).indexOf(name); if (at < 0) throw new Error(tab + ' has no column ' + name);
+    s.getRange(1, at + 1, s.getLastRow(), 1).setValues(Array.from({ length: s.getLastRow() }, () => ['']));
+  };
   /** Somebody deletes a row by hand at the worst moment: right after the first time some columns of the tab were read. */
   be.deleteRowAfterRead = (tab, where) => {
     const s = sheet(tab), getRange = s.getRange;
