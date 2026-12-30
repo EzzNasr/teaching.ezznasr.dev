@@ -40,9 +40,9 @@ function handleAdminAccessOverview(payload) {
     if (!groupsByKey[k]) groupsByKey[k] = { group: m.group, members: [] };
     groupsByKey[k].members.push({ phone: m.phone, name: m.name, known_student: m.known_student });
   });
-  var groupSpellings = _groupSpellings();
+  var groupSpellings = _groupSpellings(), groupRules = _groupGrantRows("");
   var groups = Object.keys(groupsByKey).map(function (k) {
-    var g = groupsByKey[k]; g.group = groupSpellings[k] || g.group; g.grants = _groupGrantsForApi(k); return g;
+    var g = groupsByKey[k]; g.group = groupSpellings[k] || g.group; g.grants = _groupGrantsForApi(k, groupRules); return g;
   }).sort(function (a, b) { return a.group.toLowerCase() < b.group.toLowerCase() ? -1 : 1; });
 
   var wallets = typeof pi_walletByPayment_ === "function" ? pi_walletByPayment_() : {};   // PaymentIntake.gs: SMS wallet per payment

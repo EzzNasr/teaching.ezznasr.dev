@@ -51,7 +51,7 @@
   "tools/quiz-maker-v2/apps_script/WatchProgress.gs",
   "tools/quiz-maker-v2/apps_script/WrittenAnswers.gs"
  ],
- "count": 1341,
+ "count": 1344,
  "items": {
   "ATTACH_LIST_MAX": {
    "kind": "var",
@@ -1078,6 +1078,16 @@
    "file": "tools/quiz-maker-v2/apps_script/Followup.gs",
    "hash": "550d6727a8486950"
   },
+  "ZONE_OFFSETS_": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/SheetTools.gs",
+   "hash": "224ed271544d4248"
+  },
+  "ZONE_STEP_MS_": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/SheetTools.gs",
+   "hash": "d50a2a69074f5185"
+  },
   "_G2": {
    "kind": "var",
    "file": "tools/quiz-maker-v2/apps_script/LessonKeys.gs",
@@ -1351,7 +1361,7 @@
   "_fmt": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/SheetTools.gs",
-   "hash": "29e9d40358b93856"
+   "hash": "2e130a2733f7ca14"
   },
   "_folder": {
    "kind": "function",
@@ -2577,6 +2587,11 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Access.gs",
    "hash": "2e58fc6416a3a2b5"
+  },
+  "_zoneOffset": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/SheetTools.gs",
+   "hash": "2cc0386d0916e9f1"
   },
   "admin_package_list": {
    "kind": "function",
@@ -4431,7 +4446,7 @@
   "handleAdminAccessOverview": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/AccessOverview.gs",
-   "hash": "cc6faa02d80cc305"
+   "hash": "b0d23252d79f6e23"
   },
   "handleAdminCentreExam": {
    "kind": "function",

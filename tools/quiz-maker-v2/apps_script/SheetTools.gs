@@ -44,8 +44,32 @@ var PLAIN_TEXT_HEADERS = {
 // Of those, the ones that hold phone numbers (a leading 0 is easily lost).
 var PHONE_HEADERS = { phone: 1, parent_phone: 1, student_id: 1 };
 
+// "yyyy-MM-dd" or "yyyy-MM-dd HH:mm:ss" in a time zone. Utilities.formatDate is a call to Google and takes milliseconds, and a
+// page may convert thousands of dates. So Google is asked only how far the zone is from UTC, twice per 8 days, and the rest is
+// arithmetic. In the 8 days when the clocks change, and for very old dates, Google converts the date itself.
+var ZONE_OFFSETS_ = {};
+var ZONE_STEP_MS_ = 8 * 86400000;
 function _fmt(d, tz, withTime) {
+  var ms = d instanceof Date ? d.getTime() : NaN, step = Math.floor(ms / ZONE_STEP_MS_);
+  if (ms >= 946684800000) {                                                          // from the year 2000 on
+    var offset = _zoneOffset(step, tz);
+    if (offset !== null && offset === _zoneOffset(step + 1, tz)) {
+      var s = new Date(ms + offset).toISOString();
+      return withTime ? s.slice(0, 10) + " " + s.slice(11, 19) : s.slice(0, 10);
+    }
+  }
   return Utilities.formatDate(d, tz, withTime ? "yyyy-MM-dd HH:mm:ss" : "yyyy-MM-dd");
+}
+
+// Milliseconds between the zone's clock and UTC at the start of an 8-day step, or null when Google's answer is not readable.
+function _zoneOffset(step, tz) {
+  var key = tz + "|" + step;
+  if (!ZONE_OFFSETS_.hasOwnProperty(key)) {
+    var at = step * ZONE_STEP_MS_, local = Utilities.formatDate(new Date(at), tz, "yyyy-MM-dd HH:mm:ss");
+    var utc = Date.parse(String(local).replace(" ", "T") + "Z");
+    ZONE_OFFSETS_[key] = isNaN(utc) ? null : utc - at;
+  }
+  return ZONE_OFFSETS_[key];
 }
 
 // Any timestamp (browser ISO string, Date cell, or already-formatted text)

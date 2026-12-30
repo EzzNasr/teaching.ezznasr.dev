@@ -236,7 +236,7 @@ function services(world) {
     ScriptApp: { WeekDay: { SUNDAY: 'SUNDAY' }, newTrigger, getProjectTriggers: () => world.triggers.slice(), deleteTrigger: t => { world.triggers = world.triggers.filter(x => x !== t); }, getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/TEST/exec' }) },
     Session: { getEffectiveUser: () => ({ getEmail: () => 'owner@example.test' }) },
     Utilities: {
-      DigestAlgorithm: digest, Charset: { UTF_8: 'utf8' }, formatDate, sleep: ms => { world.now += ms; }, getUuid: () => crypto.randomUUID(),
+      DigestAlgorithm: digest, Charset: { UTF_8: 'utf8' }, formatDate: (d, tz, p) => { world.formatDateCalls = (world.formatDateCalls || 0) + 1; return formatDate(d, tz, p); }, sleep: ms => { world.now += ms; }, getUuid: () => crypto.randomUUID(),
       computeDigest: (alg, s) => signed(crypto.createHash(alg).update(toBuf(s)).digest()),
       computeHmacSha256Signature: (v, k) => signed(crypto.createHmac('sha256', toBuf(k)).update(toBuf(v)).digest()),
       base64Encode: b => toBuf(b).toString('base64'), base64Decode: s => signed(Buffer.from(String(s), 'base64')),

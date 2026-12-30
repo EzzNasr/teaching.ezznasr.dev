@@ -43,8 +43,10 @@
 
   function load(quiet) {
     if (!quiet) Access.renderLoading();
-    return loadAliases().then(function () { return api({ action: "admin_access_overview" }); }).then(
-      function (data) {
+    // Both are asked for at the same time; the names are only needed once the answer is here.
+    return Promise.all([api({ action: "admin_access_overview" }), loadAliases()]).then(
+      function (got) {
+        var data = got[0];
         STATE.data = canonOverview(data);
         reapplyStaged();
         if (!STATE.tab) { var t0 = null; try { t0 = (/[?&]tab=(requests|access)/.exec(location.search) || [])[1] || sessionStorage.getItem("access-tab"); } catch (e) {} STATE.tab = t0 || (data.counts.pending > 0 && !isAsst() ? "requests" : "access"); }
