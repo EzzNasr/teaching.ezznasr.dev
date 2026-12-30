@@ -61,5 +61,20 @@ t('a wrong-password attempt does not sign out the real device', get(Object.assig
 const rs = post({ action: 'reset_password', phone: '01000000002', parent_phone: '01100000002', new_password_hash: H('c') });
 t('reset signs out the current device (and says so)', rs.ok && get(Object.assign({}, phone, { session_token: before.session_token })).session_replaced === true, JSON.stringify(rs));
 
+// a session is text, and an account that has none saved has no session
+{
+  const cell = who => { for (let r = 2; r <= sheet.getLastRow(); r++) if (String(sheet.get(r, colOf(sheet, 'phone'))).replace(/\D/g, '').endsWith(who)) return [r, colOf(sheet, 'session_token')]; };
+  ['1000000001', '1000000002'].forEach(who => sheet.set(...cell(who), ''));
+  const asks = [['01000000002', 'get_my_results', {}], ['01000000002', 'get_video', { lesson: LESSON, slot: 'lesson' }], ['01000000002', 'update_profile', { display_name: 'X' }],
+    ['01000000001', 'admin_get_all', {}], ['01000000001', 'admin_access_overview', {}], ['01000000001', 'admin_set_video', { lesson: LESSON, slot: 'lesson', video_url: '' }], ['01000000001', 'p4_admin_list_teachers', {}]];
+  [[], {}, [''], 0, false, true, '', ' ', null].forEach(tok => asks.forEach(([id, action, more]) => {
+    const r = post(Object.assign({ action, student_id: id, session_token: tok }, more));
+    t(`no saved session, sent ${JSON.stringify(tok)}: ${action} is not answered`, action === 'get_video' ? !JSON.stringify(r).includes(ID) && r.need !== 'payment' : r.ok === false, JSON.stringify(r).slice(0, 160));
+  }));
+  const back = login('01000000001', 'a');
+  t('signing in again gives a session that works', back.ok && post({ action: 'admin_get_all', student_id: back.student_id, session_token: back.session_token }).ok);
+  t('the right session inside a list is refused', post({ action: 'admin_get_all', student_id: back.student_id, session_token: [back.session_token] }).ok === false);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
