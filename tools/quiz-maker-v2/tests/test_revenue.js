@@ -101,8 +101,8 @@ t('...and request_access still works without it', ra.ok === true && ra.status ==
 // --- static: the page is owner-only and the router knows the three actions
 const SITE = path.join(__dirname, '..', '..', '..');
 t('static: staff-guard.js lists the revenue page as owner-only', /"revenue": \["admin"\]/.test(fs.readFileSync(path.join(SITE, 'assets', 'staff-guard.js'), 'utf8')));
-const code = fs.readFileSync(path.join(__dirname, '..', 'apps_script', 'Code.gs'), 'utf8');
-t('static: Code.gs routes the three revenue actions', ['admin_revenue_report', 'admin_revenue_set_price', 'admin_revenue_fill_old'].every(a => code.indexOf('case "' + a + '":') >= 0));
+const code = require('./harness').coreText();
+t('static: Code.gs routes the three revenue actions', ['admin_revenue_report', 'admin_revenue_set_price', 'admin_revenue_fill_old'].every(a => require('./harness').routes()[a]));
 t('static: Code.gs stamps the lesson price only through a typeof guard', /typeof rev_stampLessonPrice_ === "function"/.test(code));
 const page = fs.readFileSync(path.join(SITE, 'dashboard', 'revenue.html'), 'utf8');
 t('static: revenue.html never writes innerHTML', !/innerHTML\s*=/.test(page));

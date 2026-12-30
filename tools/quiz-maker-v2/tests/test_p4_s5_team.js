@@ -1,13 +1,13 @@
 // P4 / S5: teacher accounts and tokens, teacher-appointed assistants, student record edits (not the phone cascade).
 // Usage: node tests/test_p4_s5_team.js
-// Builds the usual Phase 2 env, loads chunks/Phase4_Team.gs into the same context and stubs S2 / S3 / S6 (contract section 9).
+// Builds the usual Phase 2 env, uses the live backend and stubs S2 / S3 / S6 (contract section 9).
 const fs = require('fs'), path = require('path'), vm = require('vm'), crypto = require('crypto');
 const { makeEnv } = require('./fixtures/phase2_env');
 let pass = 0, fail = 0;
 const t = (n, c, x) => { (c ? pass++ : fail++); console.log((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : '  -> ' + (x || ''))); };
 
 const APPS = path.join(__dirname, '..', 'apps_script');
-const CODE = fs.readFileSync(path.join(APPS, 'Code.gs'), 'utf8');
+const CODE = require('./harness').coreText();
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const NOT_AUTH = r => r && r.ok === false && r.error === 'Not authorized.';
 const GENERIC = r => r && r.ok === false && r.error === 'Could not apply that change.';
@@ -26,8 +26,6 @@ function build(opts = {}) {
   ctx.Utilities.DigestAlgorithm.SHA_256 = 'sha256';
   const md5 = ctx.Utilities.computeDigest;
   ctx.Utilities.computeDigest = (alg, s) => alg === 'sha256' ? [...crypto.createHash('sha256').update(String(s)).digest()].map(b => (b > 127 ? b - 256 : b)) : md5(alg, s);
-  const f = path.join(APPS, 'chunks', 'Phase4_Team.gs');
-  vm.runInContext(fs.readFileSync(f, 'utf8'), ctx, { filename: 'Phase4_Team.gs' });
   if (!opts.noStubs) vm.runInContext(STUBS, ctx);
   api.ctx = ctx;
   api.call = (fn, payload) => { try { return ctx[fn](payload || {}); } catch (e) { return { ok: false, error: 'THROWN: ' + e.message }; } };

@@ -37,12 +37,12 @@ const t = (n, ok, d) => { (ok ? pass++ : fail++); console.log((ok ? 'PASS ' : 'F
 
 // ---------------------------------------------------------------- A2. grading rule (written marks are teacher-graded)
 {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'apps_script', 'Code.gs'), 'utf8');
+  const src = require('./harness').coreText();
   const body = src.slice(src.indexOf('function _p2cGradeQuiz('), src.indexOf('function _p2cGradeQuiz(') + 900);
   t('_p2cGradeQuiz: written answers never count in the submit-time total', /if \(e\.type !== "written"\) \{/.test(body) && /if \(!e\.is_bonus\) total \+= e\.marks;/.test(body) && !/total \+= e\.max/.test(body), body.slice(0, 300));
   t('upload_submission recomputes score/total from auto-graded answers (old cached pages)', /autoAns = meta\.answers\.filter/.test(src));
   t('Telegram: auto score shown as "MCQ x/y", written answers on their own line', /function _autoScoreLine\(/.test(src) && /function _writtenLine\(/.test(src));
-  t('router: check_session and report_photos are wired', /case "check_session":/.test(src) && /case "report_photos":/.test(src));
+  t('router: check_session and report_photos are wired', ['check_session', 'report_photos'].every(a => require('./harness').routes()[a]));
 }
 
 // ---------------------------------------------------------------- B. the student pages

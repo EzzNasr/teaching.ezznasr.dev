@@ -7,7 +7,8 @@ const fs = require('fs'), path = require('path');
 const { makeDom, wireScripts, settle, SITE } = require('./test_p4_s7_fakedom');
 let pass = 0, fail = 0;
 const t = (n, c, x) => { (c ? pass++ : fail++); console.log((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : '  -> ' + (x || ''))); };
-const read = rel => fs.readFileSync(path.join(SITE, rel), 'utf8');
+const { pageSource } = require('./page_source');
+const read = rel => (/^dashboard\/.*\.html$/.test(rel) ? pageSource(rel) : fs.readFileSync(path.join(SITE, rel), 'utf8'));   // a page comes with its own files
 
 const WHO = {
   owner: { kind: 'owner', role: 'admin', scope: ['*'] },

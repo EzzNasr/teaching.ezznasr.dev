@@ -8,7 +8,7 @@ desktop and above them on a phone, Arabic name marked lang=ar dir=rtl, the exist
 scroll. Changing the photo in assets/teachers.js alone changes it on the page (one-file swap)."""
 import os, re, sys, threading, time
 from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from site_server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))

@@ -1,4 +1,4 @@
-/* followup-month.css — the month's required lessons + the monthly mass send (assets/followup-app.js, Nov 2026).
+/* followup-month.css — the month's required lessons + the monthly mass send (assets/dash/followup-*.js, Nov 2026).
    Uses the follow-up page's own tokens (--fu-*), so light and dark follow followup.css. */
 .fu-mplan-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
 .fu-mplan-list li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;padding:6px 0;border-top:1px solid var(--fu-line);font-size:14px}

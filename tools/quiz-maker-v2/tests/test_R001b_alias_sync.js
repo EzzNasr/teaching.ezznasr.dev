@@ -16,8 +16,7 @@ const MUST = {   // old -> canonical (plan 3.1)
 };
 const gsDir = path.join(root, 'tools', 'quiz-maker-v2', 'apps_script');
 const jp = path.join(root, 'assets', 'lesson-aliases.json');
-// The alias code is in Phase2_Keys.gs, or in Code.gs once Phase2_Keys.gs was merged in and deleted.
-const gp = fs.existsSync(path.join(gsDir, 'Phase2_Keys.gs')) ? path.join(gsDir, 'Phase2_Keys.gs') : path.join(gsDir, 'Code.gs');
+const gp = path.join(gsDir, 'LessonKeys.gs');
 t('assets/lesson-aliases.json exists', fs.existsSync(jp));
 t('the file holding the alias map exists (' + path.basename(gp) + ')', fs.existsSync(gp));
 if (fs.existsSync(jp) && fs.existsSync(gp)) {

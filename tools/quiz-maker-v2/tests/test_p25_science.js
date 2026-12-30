@@ -12,7 +12,7 @@ const t = (n, ok, d) => { console.log((ok ? 'PASS ' : 'FAIL ') + n + (ok ? '' : 
 const J = o => JSON.stringify(o);
 const NA = r => !!r && r.ok === false && r.error === 'Not authorized.';
 const SITE = path.resolve(__dirname, '..', '..', '..');
-const CODE = fs.readFileSync(path.join(__dirname, '..', 'apps_script', 'Code.gs'), 'utf8');
+const CODE = require('./harness').coreText();
 
 // ---------------------------------------------------------------- backend
 const lists = ['P4_SUBJECTS', 'P4T_SUBJECTS', 'P4S_SUBJECTS'].map(n => (CODE.match(new RegExp('^var ' + n + ' = (\\[[^\\]]*\\]);', 'm')) || [])[1]);
@@ -56,7 +56,7 @@ r = post(Object.assign({ action: 'p4_admin_set_teacher', phone: SPHONE, scope: '
 t('an unknown subject is still refused, and the message lists science', !r.ok && /science/.test(r.error || ''), J(r));
 
 // ---------------------------------------------------------------- site
-const read = p => fs.readFileSync(path.join(SITE, p), 'utf8');
+const read = p => (/^dashboard\//.test(p) ? require('./page_source').pageSource(p) : fs.readFileSync(path.join(SITE, p), 'utf8'));
 const exists = p => fs.existsSync(path.join(SITE, p));
 const GRADES = ['science/preparatory/grade-3-preparatory', 'science/secondary/grade-1-secondary'];
 t('science/index.html exists', exists('science/index.html'));

@@ -10,7 +10,7 @@ const APPS = path.join(__dirname, '..', 'apps_script');
 const CODE = path.join(APPS, 'Code.gs');
 // Phase3_Roles.gs may sit next to Code.gs, in chunks/, or already be merged into Code.gs (assembled layout).
 const P3 = [path.join(APPS, 'Phase3_Roles.gs'), path.join(APPS, 'chunks', 'Phase3_Roles.gs')].find(f => fs.existsSync(f));
-const MERGED = /^function p3_assistantAllows\b/m.test(fs.readFileSync(CODE, 'utf8'));
+const MERGED = /^function p3_assistantAllows\b/m.test(require('./harness').coreText());
 const LISTED = ['admin_followup_overview', 'admin_followup_set_attendance', 'admin_followup_save_group', 'admin_followup_save_templates',
   'admin_student_summary', 'admin_monthly_review', 'admin_set_requirement', 'admin_log_parent_notification', 'admin_list_parent_notifications',
   'admin_grading_queue', 'admin_grade_written', 'admin_get_written_models', 'get_written_image'];
@@ -138,7 +138,7 @@ function build() {
 
 // ---- Code.gs wiring and hygiene
 {
-  const code = fs.readFileSync(CODE, 'utf8'), p3 = P3 ? fs.readFileSync(P3, 'utf8') : '';
+  const code = require('./harness').coreText(), p3 = P3 ? fs.readFileSync(P3, 'utf8') : '';
   t('Code.gs guard calls p3_assistantAllows behind a typeof check (Phase3 file optional)', /typeof p3_assistantAllows === "function"/.test(code));
   // without the Phase 3 file, nothing changes for anyone
   const env = load(CODE, { clock: true });
@@ -160,15 +160,14 @@ function build() {
     if (i < 0 || !/_requireAdminAny\(payload\)/.test(body)) missing.push(a);
   }
   t('every listed handler authenticates through _requireAdminAny (none checks is_admin itself)', missing.length === 0, missing.join(','));
-  // router wiring: only checked once the assembler has pasted the Phase 3 cases
-  if (/case "p3_admin_set_role"/.test(code)) {
+  {
     const api = build();
     t('router: p3_admin_set_role served', api.post(Object.assign({ action: 'p3_admin_set_role', phone: api.P('sara'), role: 'assistant' }, api.ADMIN)).ok === true);
     t('router: p3_admin_list_staff served', api.post(Object.assign({ action: 'p3_admin_list_staff' }, api.ADMIN)).ok === true);
     t('router: p3_session_role served', api.post(Object.assign({ action: 'p3_session_role' }, api.S('sara'))).role === 'assistant');
     t('router: assistant refused on p3_admin_set_role', NOT_AUTH(api.post(Object.assign({ action: 'p3_admin_set_role', phone: api.P('omar'), role: 'assistant' }, api.S('sara')))));
     t('router: login reply carries role', api.post({ action: 'login_student', phone: api.P('sara'), password_hash: api.H('sara') }).role === 'assistant');
-  } else console.log('SKIP router wiring tests (Phase 3 router cases not pasted yet - see HANDOFF-S3.md)');
+  }
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

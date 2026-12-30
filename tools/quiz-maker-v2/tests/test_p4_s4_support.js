@@ -6,16 +6,6 @@ const { makeEnv } = require('./fixtures/phase2_env');
 const APPS = path.join(__dirname, '..', 'apps_script');
 const sha256 = s => crypto.createHash('sha256').update(String(s)).digest('hex');
 
-function loadP4(api, names) {            // names e.g. ['Phase4_Scope.gs'] (contract section 9 pattern)
-  const CODE = fs.readFileSync(path.join(APPS, 'Code.gs'), 'utf8');
-  names.forEach(n => {
-    if (new RegExp('MERGED FROM ' + n.replace('.', '\\.')).test(CODE)) return;   // already merged into Code.gs
-    const f = [path.join(APPS, 'chunks', n), path.join(APPS, n)].find(fs.existsSync);
-    if (f) vm.runInContext(fs.readFileSync(f, 'utf8'), api.env.ctx, { filename: n });
-  });
-}
-const P4_FILES = ['Phase4_Scope.gs', 'Phase4_People.gs', 'Phase4_Team.gs', 'Phase4_Telegram.gs', 'Phase4_Stats.gs'];
-
 // Apps Script services the shared harness does not have (SHA-256, UrlFetchApp). Test-side only.
 function patchGas(api) {
   const ctx = api.env.ctx, fetches = [];
@@ -50,7 +40,6 @@ const TOKEN = 'teachtok';
 function makeWorld(opts = {}) {
   const api = patchGas(makeEnv(opts));
   Object.assign(api.env.props, { TELEGRAM_BOT_TOKEN: 'bot', TELEGRAM_ADMIN_CHAT_ID: '900', P4_TG_BOT_USERNAME: 'test_bot' });   // after the patch, so the stub catches every send
-  if (!opts.noP4) loadP4(api, P4_FILES);
   const reg = (ph, nm) => { const r = api.post({ action: 'register_student', phone: ph, password_hash: api.H('pw'), display_name: nm, year: 'Senior 2', parent_phone: '01234567890' }); if (!r.ok) throw new Error('register ' + ph + ': ' + JSON.stringify(r)); return { student_id: r.student_id, session_token: r.session_token }; };
   const W = { api, post: api.post, owner: Object.assign({}, api.ADMIN), ownerTok: { token: 'tok' }, phones: { T: TPHONE, A: APHONE, L: LPHONE, S1: S1PHONE, S2: S2PHONE }, lessons: LESSONS, token: TOKEN };
   W.T = reg(TPHONE, 'Mr Samy'); W.A = reg(APHONE, 'Assistant Of Samy'); W.L = reg(LPHONE, 'Legacy Assistant');
@@ -74,7 +63,7 @@ function makeWorld(opts = {}) {
   return W;
 }
 
-module.exports = { sha256, loadP4, patchGas, colEnsure, rowOf, setStudent, makeWorld, P4_FILES, LESSONS, TPHONE, APHONE, LPHONE, S1PHONE, S2PHONE, TOKEN };
+module.exports = { sha256, patchGas, colEnsure, rowOf, setStudent, makeWorld, LESSONS, TPHONE, APHONE, LPHONE, S1PHONE, S2PHONE, TOKEN };
 
 if (require.main === module) {   // self-test (R-P4-S4-06): the world builds without any Phase 4 code
   let fails = 0;

@@ -10,7 +10,7 @@ for ever; with prefers-reduced-motion a hovered card does not move; with JavaScr
 all there (the extras just stay hidden)."""
 import json, os, re, sys, threading
 from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from site_server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))

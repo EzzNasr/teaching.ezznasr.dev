@@ -5,7 +5,7 @@ host only; app.html opens on the right phone's steps, offers Chrome's install bu
 installed; the home page links to it, except when opened from the icon."""
 import os, re, sys, threading
 from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from site_server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))

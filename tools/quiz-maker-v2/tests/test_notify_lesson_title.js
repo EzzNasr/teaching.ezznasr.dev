@@ -1,7 +1,7 @@
 // Telegram "Quiz completed": the lesson name must appear once (owner bug report 2026-11-03: the path name, then
 // an em dash, then the quiz title repeating the same lesson). node tests/test_notify_lesson_title.js
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const src = fs.readFileSync(path.join(__dirname, '..', 'apps_script', 'Code.gs'), 'utf8');
+const src = require('./harness').coreText();
 const pick = n => { const i = src.indexOf('function ' + n + '('); let d = 0, j = src.indexOf('{', i);
   for (; j < src.length; j++) { if (src[j] === '{') d++; else if (src[j] === '}' && --d === 0) break; } return src.slice(i, j + 1); };
 const sent = [];

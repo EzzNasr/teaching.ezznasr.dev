@@ -3,7 +3,7 @@
 // Covers: routing by payment subject, fallback to the main bot, the callback answered by the SAME bot that sent it,
 // the webhook URL (always /exec, carries tg secret + bot=<subject>), and that the main bot's behaviour is unchanged.
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const src = fs.readFileSync(path.join(__dirname, '..', 'apps_script', 'Code.gs'), 'utf8');
+const src = require('./harness').coreText();
 const pick = n => { const i = src.indexOf('function ' + n + '('); if (i < 0) throw new Error('missing ' + n); let d = 0, j = src.indexOf('{', i);
   for (; j < src.length; j++) { if (src[j] === '{') d++; else if (src[j] === '}' && --d === 0) break; } return src.slice(i, j + 1); };
 const line = n => { const m = new RegExp('^var ' + n + ' = .*$', 'm').exec(src); if (!m) throw new Error('missing var ' + n); return m[0]; };

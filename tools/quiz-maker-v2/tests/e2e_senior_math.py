@@ -6,7 +6,7 @@ e2e_senior_math.py - a signed-in Senior student never sees that the Math teacher
 """
 import json, os, re, sys, threading
 from functools import partial
-from http.server import ThreadingHTTPServer
+from site_server import ThreadingHTTPServer
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import e2e_support_reset as S
