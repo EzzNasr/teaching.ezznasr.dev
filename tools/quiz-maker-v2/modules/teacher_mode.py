@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-teacher_mode.py - subject-limited "teacher mode" for the desktop Quiz Maker (Phase 4, session S4).
+teacher_mode.py - subject-limited "teacher mode" for the desktop Quiz Maker.
 
 A teacher pastes HIS OWN token into `drive_admin_token`. The server's `ping` answers
-{ok, kind, subjects, name} (Phase 4 contract section 6). This module:
+{ok, kind, subjects, name}. This module:
 
   * turns that answer into an `identity`,
   * filters `common.SUBJECTS` IN PLACE so every tab only offers the teacher's subjects
@@ -27,7 +27,7 @@ class TeacherModeError(Exception):
 
 def identity_from_ping(resp):
     """Normalise a `ping` response. -> {"kind","subjects","name","known"}.
-    known=False means the backend does not report who the caller is (pre-Phase 4): treated as the owner."""
+    known=False means the backend does not report who the caller is (an older backend): treated as the owner."""
     resp = resp if isinstance(resp, dict) else {}
     kind = str(resp.get("kind") or "").lower()
     subjects = resp.get("subjects")
@@ -80,7 +80,7 @@ def reset():
 
 
 def locks_lessons():
-    """True for a restricted teacher (Phase 2.5 step G): the owner makes every lesson (folder, name, pages, place on
+    """True for a restricted teacher: the owner makes every lesson (folder, name, pages, place on
     the grade page); the teacher only fills it in: the three videos (backend only, never the page), the files
     (attachments.json) and the quiz questions (backend only). So the app hides everything that writes or renames
     lesson pages, and its teacher pull requests pass scripts/check_teacher_pr.js."""

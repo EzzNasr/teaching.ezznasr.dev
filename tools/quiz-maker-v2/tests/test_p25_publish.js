@@ -57,7 +57,7 @@ t('rules self-test: every example behaves (' + lines.length + ' rules)', selfRun
   const ts = Object.entries(cfg.teachers || {});
   t('teachers.json: at least one teacher, valid handles and subjects', ts.length >= 1 && ts.every(([h, v]) => /^[a-z0-9][a-z0-9-]*$/.test(h) && Array.isArray(v.subjects) && v.subjects.length));
   t('teachers.json: every teacher starts with auto-merge off', ts.every(([, v]) => v.auto_merge === false));
-  const sub = fs.readFileSync(path.join(SITE, 'tools', 'quiz-maker-v2', 'apps_script', 'Code.gs'), 'utf8').match(/^var P4_SUBJECTS = (\[[^\]]*\]);/m);
+  const sub = require('./harness').coreText().match(/^var P4_SUBJECTS = (\[[^\]]*\]);/m);
   t('teachers.json: every subject is a backend subject', !!sub && ts.every(([, v]) => v.subjects.every(s => JSON.parse(sub[1]).includes(s))));
 }
 

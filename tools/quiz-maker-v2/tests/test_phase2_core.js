@@ -8,8 +8,7 @@ const t = (n, c, x) => { (c ? pass++ : fail++); console.log((c ? 'PASS ' : 'FAIL
 const ACTIONS = ['admin_student_summary', 'admin_monthly_review', 'admin_set_requirement', 'admin_log_parent_notification', 'admin_list_parent_notifications', 'upload_written_image', 'get_quiz_review', 'admin_grading_queue', 'admin_grade_written', 'admin_migrate_lesson_keys'];
 const CODE = path.join(dir, 'Code.gs'), CORE = path.join(dir, 'Phase2_Core.gs');
 // Layout: Code.gs may have the Phase2_*.gs files MERGED into it (deploy = Code.gs alone). Detected by the handlers living in Code.gs.
-const MERGED = /^function p2_admin_set_requirement\b/m.test(fs.readFileSync(CODE, 'utf8'));
-const norm = x => x.replace(/\r\n/g, '\n').split('\n').map(l => l.replace(/\s+$/, '')).filter(Boolean).join('\n');   // blank lines / trailing spaces don't count as drift
+const MERGED = /^function p2_admin_set_requirement\b/m.test(require('./harness').coreText());
 
 // --- router hook: only Code.gs + Core loaded, so no handler exists yet
 {
@@ -63,39 +62,18 @@ const norm = x => x.replace(/\r\n/g, '\n').split('\n').map(l => l.replace(/\s+$/
   t('clock: setNow without {clock:true} fails loudly', /clock: true/.test(msg), msg);
 }
 
-// --- hygiene of every Phase2_*.gs (contract section 1)
+// --- every deployed file: no name twice, and nothing that depends on the order Google loads the files in
 {
-  const gs = fs.readdirSync(dir).filter(f => /^Phase2_.*\.gs$/.test(f));
-  if (!MERGED) t('Phase2_Core.gs exists', gs.includes('Phase2_Core.gs'));
-  const names = f => [...fs.readFileSync(path.join(dir, f), 'utf8').matchAll(/^(?:function\s+([A-Za-z_$][\w$]*)|var\s+([A-Za-z_$][\w$]*))/gm)].map(m => m[1] || m[2]);
-  // Contract v1.3: S1 and S4 shipped these names before integration. Waived by name (no collisions, tested above);
-  // any NEW unprefixed global in a Phase2 file still fails. S2 and S3 must use p2f_ / p2c_.
-  const LEGACY_UNPREFIXED = new Set(['MIGRATE_TARGETS', 'handleAdminMigrateLessonKeys', 'WM_HEADERS', 'WA_HEADERS', 'WA_EXTRA_HEADERS', 'GRADING_QUEUE_LIMIT', 'GRADING_MAX_MODEL_CHARS',
-    '_gCanon', '_gKind', '_gModelsSheet', '_gAnswersSheet', '_gNum', '_gModelMap', '_gRecomputeAttempt', '_gAudit',
-    'handleAdminSetWrittenModels', 'handleAdminGetWrittenModels', 'handleAdminGradingQueue', 'handleAdminGradeWritten', 'handleGetWrittenImage']);
-  const owner = {}, dups = [], badPrefix = [], codeNames = new Set(names('Code.gs'));
-  for (const f of ['Code.gs', ...gs]) for (const n of names(f)) {
-    if (owner[n] && owner[n] !== f) dups.push(n + ' (' + owner[n] + ' & ' + f + ')'); else owner[n] = f;
-    if (f !== 'Code.gs' && !/^(_p2|p2|P2_)/.test(n) && !LEGACY_UNPREFIXED.has(n)) badPrefix.push(f + ': ' + n);
-  }
-  if (MERGED) {
-    // Merged layout: a Phase2_*.gs file is a source copy of a section of Code.gs. Same names in both is fine ONLY while the
-    // copies are identical, so a fix made in one place and not the other fails here instead of silently winning in Apps Script.
-    const codeSrc = norm(fs.readFileSync(path.join(dir, 'Code.gs'), 'utf8'));
-    const drift = gs.filter(f => !codeSrc.includes(norm(fs.readFileSync(path.join(dir, f), 'utf8'))));
-    t('merged Code.gs contains every Phase2_*.gs verbatim (no drift between the copies)', !drift.length, 'differs from Code.gs: ' + drift.join(', ') + '  -> run: python scripts/sync_phase2.py');
-    const realDups = dups.filter(d => { const m = /\(([^&]+) & ([^)]+)\)/.exec(d); return m && !m.slice(1).some(f => gs.includes(f.trim())); });
-    t('no global name is defined twice outside the merged copies', !realDups.length, realDups.join(', '));
-  } else t('no global name is defined in two .gs files', !dups.length, dups.join(', '));
-  t('every global in Phase2_*.gs starts with p2 / _p2 / P2_', !badPrefix.length, badPrefix.join(', '));
-  for (const f of gs) {   // load alone in an EMPTY context: only declarations may run at load time
+  const files = JSON.parse(fs.readFileSync(path.join(dir, 'deploy.json'), 'utf8')).files.filter(f => f.repo).map(f => f.repo);
+  const owner = {}, dups = [];
+  files.forEach(f => {
+    const src = fs.readFileSync(path.join(dir, f), 'utf8');
+    [...src.matchAll(/^(?:function|var)\s+([A-Za-z_$][\w$]*)/gm)].forEach(m => { if (owner[m[1]]) dups.push(m[1] + ' (' + owner[m[1]] + ' & ' + f + ')'); else owner[m[1]] = f; });
     let err = '';
-    try { vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), vm.createContext({})); } catch (e) { err = e.message; }
-    t(f + ' has no load-time dependencies (loads alone in an empty context)', !err, err);
-  }
-  const syntax = [];
-  for (const f of ['Code.gs', ...gs]) { try { new vm.Script(fs.readFileSync(path.join(dir, f), 'utf8')); } catch (e) { syntax.push(f + ': ' + e.message); } }
-  t('every .gs file parses', !syntax.length, syntax.join('; '));
+    try { vm.runInContext(src, vm.createContext({})); } catch (e) { err = e.message; }
+    t(f + ' loads on its own (only declarations run at load time)', !err, err);
+  });
+  t('no name is defined twice', !dups.length, dups.join(', '));
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -44,7 +44,7 @@ follow-up page (your browser)            Apps Script (/exec)                    
 |---|---|
 | Server outbox, modes, limits, alerts | `tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs` (routed by `FollowupRouter.gs`; no change to `Code.gs`) |
 | Phone sender | `tools/wa-sender/` (`sender.js`, `pair.js`, `lib/loop.js`, `lib/journal.js`, `lib/api.js`, `lib/wa.js`, `termux/start-wa-sender.sh`) |
-| Page button | `assets/followup-walk.js` (`phone` option), `assets/followup-app.js` (asks the server whether the phone is on) |
+| Page button | `assets/followup-walk.js` (`phone` option), `assets/dash/followup-*.js` (asks the server whether the phone is on) |
 | Tests | R-WA-1 `tests/test_fu2_whatsapp.js` (server, 44), R-WA-2 `tests/wa/sender.test.js` (phone loop + end to end with the real server code, 30), R-WA-3 `tests/e2e_followup_wa_phone.py` (the button in Chromium, 18) |
 
 **Not tested yet:** `lib/wa.js`, the thin adapter over Baileys, against real WhatsApp (it cannot run in CI). Test mode is how it gets
@@ -240,7 +240,7 @@ there: until then the old form (parent's number) stays.
 
 1. Generate the message composer for the server from `assets/followup-templates.js` (the way `scripts/build_server_logic.py`
    already generates `FollowupLogic.gs`), plus the per-student "which issues are due and not yet logged" rule that
-   `followup-app.js` uses (`walkAction` / `logItems`).
+   `dash/followup-*.js` uses (`walkAction` / `logItems`).
 2. A parity test: server text = page text for the golden scenarios.
 3. In the hourly tick (`FollowupNotify.gs`), when `parents_watch` / `parents_hw` is due and the group has auto-send on, queue
    the messages through the same `fu2_wa_enqueue_` (the same checks, caps and dedupe).

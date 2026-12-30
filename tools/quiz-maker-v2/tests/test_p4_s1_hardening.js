@@ -10,7 +10,7 @@ let pass = 0, fail = 0;
 // change, the diff is not needed, and nothing is intercepted.
 (function useLoadedPatch() {
   const CODE = path.join(__dirname, '..', 'apps_script', 'Code.gs');
-  const src = fs.readFileSync(CODE, 'utf8');
+  const src = require('./harness').coreText();
   if (src.indexOf('P4-S1 (plan 0.2)') !== -1) return;
   const diff = [path.join(__dirname, '..', '..', '..', '..', 'patches', 'S1-hardening.diff'),
                 path.join(__dirname, '..', '..', '..', 'patches', 'S1-hardening.diff'),

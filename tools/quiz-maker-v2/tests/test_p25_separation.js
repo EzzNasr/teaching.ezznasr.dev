@@ -27,7 +27,8 @@ const ctx = api.env.ctx;
 // The other deployed files (follow-up v2, requirements, revenue, attendance) join the same global scope, as in Apps Script.
 {
   const vm = require('vm'), fs = require('fs'), APPS = path.join(__dirname, '..', 'apps_script');
-  fs.readdirSync(APPS).filter(f => /.gs$/.test(f) && f !== 'Code.gs').sort().forEach(f => vm.runInContext(fs.readFileSync(path.join(APPS, f), 'utf8'), ctx, { filename: f }));
+  const core = require('./harness').coreFiles().map(f => path.basename(f));   // already loaded
+  fs.readdirSync(APPS).filter(f => /.gs$/.test(f) && f !== 'Code.gs' && !core.includes(f)).sort().forEach(f => vm.runInContext(fs.readFileSync(path.join(APPS, f), 'utf8'), ctx, { filename: f }));
 }
 
 // ---------------------------------------------------------------- world: add teacher B (programming)

@@ -4,15 +4,8 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const { makeEnv } = require('./fixtures/phase2_env');
 const APPS = path.join(__dirname, '..', 'apps_script');
-const CODE = fs.readFileSync(path.join(APPS, 'Code.gs'), 'utf8');
+const CODE = require('./harness').coreText();
 const PATCHED = /p4_tplView_/.test(CODE);
-function loadP4(api, names) {
-  names.forEach(n => {
-    if (new RegExp('MERGED FROM ' + n.replace('.', '\\.')).test(CODE)) return;
-    const f = [path.join(APPS, 'chunks', n), path.join(APPS, n)].find(fs.existsSync);
-    if (f) vm.runInContext(fs.readFileSync(f, 'utf8'), api.env.ctx, { filename: n });
-  });
-}
 const WANT = process.argv[2] || 'all';
 let pass = 0, fail = 0;
 const t = (n, c, x) => { (c ? pass++ : fail++); console.log((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : '  -> ' + (x || ''))); };
@@ -44,7 +37,6 @@ function build() {
   const api = makeEnv();
   const c = api.env.ctx;
   vm.runInContext(STUBS, c);
-  loadP4(api, ['Phase4_People.gs']);
   const reg = (phone, name) => api.post({ action: 'register_student', phone, password_hash: api.H(name), display_name: name, year: 'Senior 2', parent_phone: '01100000009' });
   const ids = {};
   [['nour', '01000000006'], ['ziad', '01000000007'], ['dina', '01000000008'], ['mo', TPH]].forEach(([n, p]) => { reg(p, n); ids[n] = p; });
@@ -241,11 +233,11 @@ function filters() {
   t('parent notifications: linked student + subject ref only; monthly note blanked', pnt.notifications.length === 2 && pnt.notifications[1].note === '' && !pnt.notifications.some(n => n.student === I.nour));
   t('parent notifications: not_notified only linked students', JSON.stringify(pnt.not_notified) === JSON.stringify([I.sara, I.lamis]));
   // ---- grading queue (crafted items, counts from the real written-answers sheet)
-  const wa = c._gAnswersSheet();
-  rowBy(wa, { submission_id: 's1', student_id: I.hana, lesson: M1, question_id: 'q1', awarded: '', max: 5 });
-  rowBy(wa, { submission_id: 's2', student_id: I.hana, lesson: M1, question_id: 'q2', awarded: 4, max: 5 });
-  rowBy(wa, { submission_id: 's3', student_id: I.ziad, lesson: P1, question_id: 'q1', awarded: '', max: 5 });
-  rowBy(wa, { submission_id: 's4', student_id: I.sara, lesson: P1, question_id: 'q1', awarded: '', max: 5 });
+  const wa = c.db_('WrittenAnswers');
+  wa.add({ submission_id: 's1', student_id: I.hana, lesson: M1, question_id: 'q1', awarded: '', max: 5 });
+  wa.add({ submission_id: 's2', student_id: I.hana, lesson: M1, question_id: 'q2', awarded: 4, max: 5 });
+  wa.add({ submission_id: 's3', student_id: I.ziad, lesson: P1, question_id: 'q1', awarded: '', max: 5 });
+  wa.add({ submission_id: 's4', student_id: I.sara, lesson: P1, question_id: 'q1', awarded: '', max: 5 });
   const gq = { ok: true, truncated: false, counts: { pending: 3, graded: 1 }, items: [{ student_id: I.hana, student: I.hana, lesson: M1 }, { student_id: I.ziad, student: I.ziad, lesson: P1 }, { student_id: I.sara, student: I.sara, lesson: P1 }, { student_id: I.hana, student: I.hana, lesson: P1 }] };
   const gqt = c.p4f_admin_grading_queue(J(gq), T(), {});
   t('grading_queue: items only linked student AND math lesson', gqt.items.length === 1 && gqt.items[0].lesson === M1);

@@ -35,7 +35,6 @@ function build(opts = {}) {
   const api = makeEnv();
   const ctx = api.env.ctx;
   ctx.Utilities.DigestAlgorithm.SHA_256 = 'sha256';
-  vm.runInContext(fs.readFileSync(path.join(APPS, 'chunks', 'Phase4_Team.gs'), 'utf8'), ctx, { filename: 'Phase4_Team.gs' });
   vm.runInContext(STUBS, ctx);
   api.ctx = ctx;
   api.call = (fn, p) => { try { return ctx[fn](p || {}); } catch (e) { return { ok: false, error: 'THROWN: ' + e.message }; } };
@@ -112,7 +111,7 @@ const phonesIn = (api, [book, tab, headers, col]) => (grid(api, book, tab) || []
 // ---------------------------------------------------------------- failure leaves everything unchanged
 function sabotage(api, book, tab, how) {
   const sh = api.getSS(book).getSheetByName(tab), orig = sh.getRange.bind(sh);
-  sh.getRange = (...a) => { const rg = orig(...a); if (how === 'values') { rg.setValues = () => { throw new Error('boom: ' + tab); }; } else { rg.setValue = () => { throw new Error('boom: ' + tab); }; } return rg; };
+  sh.getRange = (...a) => { const rg = orig(...a); if (how === 'values') { rg.setValues = () => { throw new Error('boom: ' + tab); }; } else { rg.setValue = rg.setValues = () => { throw new Error('boom: ' + tab); }; } return rg; };
 }
 {
   const api = build(); api.on(); seed(api);
@@ -194,7 +193,7 @@ function sabotage(api, book, tab, how) {
   // DATA_SHEET_ID unset: QuizResults / Submissions live in the Students spreadsheet and are still found
   const api = makeEnv({ props: { DATA_SHEET_ID: '' } });
   const ctx = api.env.ctx; ctx.Utilities.DigestAlgorithm.SHA_256 = 'sha256';
-  vm.runInContext(fs.readFileSync(path.join(APPS, 'chunks', 'Phase4_Team.gs'), 'utf8'), ctx); vm.runInContext(STUBS, ctx);
+  vm.runInContext(STUBS, ctx);
   ctx.p4_setup(); api.env.props.P4_TEACHER_PHONE_EDIT = '1';
   const s = api.tab('Students'); const hs = ['student_id', 'name', 'lesson'];
   const q = api.tab('QuizResults') || api.getSS('STU').insertSheet('QuizResults'); if (!q.getLastRow()) q.appendRow(hs); q.appendRow([OLD, 'x', 'l']);

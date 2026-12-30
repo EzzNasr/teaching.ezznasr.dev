@@ -4,7 +4,7 @@
 //  Built by:  python scripts/build_server_logic.py        (CI / pre-deploy:  --check)
 //  Sources (sha256, line endings normalised):
 //    assets/followup-logic.js    43565edc38ea34c93b3b065055c892015404710f555b950ea99928094d2fbbbb
-//    assets/followup-events.js   98db77ff8dcabf44016c9aaaa1cd2e99c56853f2ea0188bf0337711475547b42
+//    assets/followup-events.js   88986a76d0ee46b164a0a14c8f8d35cc213b60ad6c79022a3a0c4416a41faf69
 //
 //  What it is: the browser modules FollowupLogic and FollowupEvents, copied unchanged and wrapped so
 //  that the Telegram tick and the follow-up page decide "what is due" with the SAME code.
@@ -18,7 +18,7 @@
 //  reads says "Alex".
 // =============================================================================================
 
-var FU2_LOGIC_VERSION = "1.0.0+a080412b8b59";
+var FU2_LOGIC_VERSION = "1.0.0+a20706d45b50";
 
 // Intl stand-in (only DateTimeFormat#formatToParts is used by the two modules).
 var FU2_LOGIC_INTL_ = {
@@ -648,7 +648,7 @@ var FU2_LOGIC_EVENTS_ = (function () {
  *   D5  events[] is sorted by the written priority order (the golden example listing is not).
  *   D6  a count-0 event that has not reached its fire time stays "upcoming" but never sets next_event_at_iso.
  *   D7  student logging marks use the page's mapping: homework -> {homework, lesson}, quiz -> {quiz, lesson},
- *       watch -> {custom, "watch:<lesson>"} (followup-app.js logKind). If the page changes that, change KIND_* here.
+ *       watch -> {custom, "watch:<lesson>"} (logKind in the follow-up page). If the page changes that, change KIND_* here.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./followup-logic.js'));
@@ -665,7 +665,6 @@ var FU2_LOGIC_EVENTS_ = (function () {
   var MAX_KEYS = 200;
   // Priority, top first (also the order of events[]).
   var EVENT_KEYS = ['attendance', 'parents_watch', 'parents_hw', 'remind_watch', 'remind_hw', 'advance_lessons', 'setup_missing'];
-  var MANUAL_DONE = { remind_watch: 'watch', remind_hw: 'hw', advance_lessons: 'advance' };
   var KIND_HW = 'homework', KIND_QUIZ = 'quiz', KIND_WATCH = 'custom', REF_WATCH = 'watch:';
 
   /* ------------------------------------------------------------ calendar helpers

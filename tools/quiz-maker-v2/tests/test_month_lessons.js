@@ -216,7 +216,7 @@ function waEnv(mode) {
     items: [{ student_key: '1000000002', student_phone: E.P.sara, name: 'Sara', to: '201100000009', text: 'تقرير نوفمبر', log_items: [{ kind: 'monthly', ref: '2026-11' }] }] }, o || {}));
   E.claim = () => E.post({ action: 'admin_fu2_wa_claim', wa_token: E.WT });
   E.report = (id) => E.post({ action: 'admin_fu2_wa_report', wa_token: E.WT, results: [{ id, ok: true, wa_id: 'w1' }] });
-  E.monthRow = () => E.ctx._p2fuRows(E.getSS('STU').getSheetByName('MonthlyReviews')).filter(m => String(m.month) === '2026-11')[0] || null;
+  E.monthRow = () => E.ctx.db_('MonthlyReviews').rows().filter(m => String(m.month) === '2026-11')[0] || null;
   E.notifs = () => E.ctx._p2fuNotifications(E.getSS('STU')).filter(n => n.kind === 'monthly');
   return E;
 }

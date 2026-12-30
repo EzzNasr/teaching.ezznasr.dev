@@ -7,7 +7,7 @@
       (normalizeMonthLessons / resolveMonthLessons); this file only edits a draft.
    2. The mass send (one group or all groups): which students get a message, which are held back and why, with the
       counts the preview shows before anything is queued.
-   Used by assets/followup-app.js. Tests: tools/quiz-maker-v2/tests/test_month_lessons.js
+   Used by assets/dash/followup-*.js. Tests: tools/quiz-maker-v2/tests/test_month_lessons.js
    ========================================================================== */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();

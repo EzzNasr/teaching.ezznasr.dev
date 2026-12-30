@@ -27,6 +27,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 
 from modules import common, drive_bridge, background
+from modules import lesson_paths, widgets
 
 SUBJECT = "programming"
 GRADES = [
@@ -46,7 +47,7 @@ def find_grade_lessons(site_root):
     the two grade folders, sorted by grade then slug."""
     out = []
     for group_relpath, label in GRADES:
-        gdir = common.group_dir(site_root, SUBJECT, group_relpath)
+        gdir = lesson_paths.group_dir(site_root, SUBJECT, group_relpath)
         if not os.path.isdir(gdir):
             continue
         try:
@@ -69,7 +70,7 @@ class TagsTab(ttk.Frame):
         self.lessons = []         # [(path, grade label, slug)]
         self._loaded_once = False
         self._busy = False
-        common.enable_clipboard_shortcuts(self)
+        widgets.enable_clipboard_shortcuts(self)
         self._build()
         self._refresh_lessons()
 

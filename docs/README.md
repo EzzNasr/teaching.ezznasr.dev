@@ -8,6 +8,7 @@ new feature follows.
 | Folder / file | What is in it |
 |---|---|
 | [handoff/](handoff/README.md) | **For a developer taking over:** reading order, system diagrams, every feature, every backend action / tab / property, the security model |
+| [CHANGING-BY-HAND.md](CHANGING-BY-HAND.md) | **Recipes for one maintainer:** where each thing is, how to change it, how it goes live, how to undo it |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | System map, data flow, design principles, the checklist for a new feature |
 | [TESTING.md](TESTING.md) | The test gate (`scripts/test_all.sh`) and what GitHub Actions runs |
 | [REGRESSION.md](REGRESSION.md) | Every registered test (generated from `tools/quiz-maker-v2/tests/registry.json`: do not edit by hand) |
@@ -17,6 +18,7 @@ new feature follows.
 | [whatsapp/](whatsapp/README.md) | The WhatsApp sender on the spare phone: decisions, setup on the Y7 Prime, safety, phase 2 |
 | [runbooks/](runbooks/) | How to operate and deploy the other features: follow-up v2, notifications, Phase 3 (roles, flags), upload guard |
 | [specs/](specs/) | Design specs of current features: dashboards data contract, grade subscriptions, follow-up dashboard |
+| [migration/](migration/README.md) | The plan for moving from Google Sheets to Node.js and PostgreSQL (nothing has moved yet) |
 | [history/](history/) | Integration log and early hand-offs, kept for context |
 
 ## Where a doc goes

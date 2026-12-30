@@ -25,7 +25,7 @@ Stdlib only (`tkinter`, `urllib`) — no `pip install` needed.
    `teaching.ezznasr.dev` repo, same as before.
 2. Build a lesson in **1. Quiz Maker**, same as the old tool.
 3. For URL/file assignment submission or attachments, deploy the Drive
-   bridge once — see `apps_script/DEPLOY.md` — then click **Configure...**
+   bridge once — see `docs/runbooks/backend-setup.md` — then click **Configure...**
    next to "Drive bridge" and paste in the Web App URL + admin token.
 4. Click **Sync site assets** to write the endpoint into
    `assets/quiz.js` / `assign.js` / `attachments.js` on the live site.
@@ -75,7 +75,7 @@ JSON file in Drive (the durable copy) and mirrored as a row in the
 QuizResults / Submissions sheet tabs, which feed `dashboard/student.html`
 and `dashboard/master.html` (the admin view needs `is_admin = TRUE` on your
 row of the Students tab). Login is phone + password with a parent-number
-password reset — see `apps_script/DEPLOY.md`. There's no server or database;
+password reset — see `docs/runbooks/backend-setup.md`. There's no server or database;
 everything runs on Apps Script + Google Sheets/Drive, so it is sized for a
 class, not for thousands of students.
 
@@ -84,11 +84,16 @@ class, not for thousands of students.
 ```
 app_main.py                  entry point — run this
 modules/
-  common.py                  site-root resolution, config, template loading
-  drive_bridge.py            urllib client for the Apps Script Web App
-  quiz_tab.py                Tab 1
-  assignment_tab.py          Tab 2
-  attachment_tab.py          Tab 3
+  app_*.py                   the window: menu, pages, site tools
+  quiz_*.py                  Quiz tab: form, drafts, loading, publishing, videos
+  assignment_*.py            Assignment tab, in the same parts
+  attachment_tab.py, tags_tab.py, wa_phone_tab.py     the smaller tabs
+  question_*.py, bulk_*.py, written_dialog.py         writing and pasting questions
+  grade_page.py, listing_pages.py, page_patterns.py   editing the site's grade and lesson lists
+  site_assets.py             copying shared scripts into the site
+  drive_bridge.py            calls to the backend
+  deploy_*.py, test_runner.py                         the Deploy backend and Run tests buttons
+  common.py, lesson_paths.py, theme.py, widgets.py    used by all of them
 templates/                   HTML templates (unchanged files + updated
                               assignment.html / lesson_index.html)
 assets_templates/             auth.js / quiz.js / assign.js / attachments.js / video.js +
@@ -97,8 +102,8 @@ assets_templates/             auth.js / quiz.js / assign.js / attachments.js / v
 check_asset_drift.py         compares assets_templates/ with the live assets/
                               (read-only; exit code 1 if they differ)
 apps_script/
-  Code.gs                    the Drive bridge — deploy this once
-  DEPLOY.md                  step-by-step deployment
+  *.gs                       the backend, one file per topic (docs/ARCHITECTURE.md)
+  deploy.json                which files go live, in which order
 migrate_video_slots.py       one-off: migrates any lesson still using a raw baked-in video
                               <iframe> into the Videos sheet (locked) and retrofits the
                               /assets/video.js script tag onto already-generated lesson

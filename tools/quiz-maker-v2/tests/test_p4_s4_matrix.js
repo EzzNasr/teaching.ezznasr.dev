@@ -7,11 +7,11 @@
 const fs = require('fs'), path = require('path');
 const { makeWorld, LESSONS, S1PHONE, S2PHONE } = require('./test_p4_s4_support');
 const fx = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'p4_matrix.json'), 'utf8'));
-const CODE = fs.readFileSync(path.join(__dirname, '..', 'apps_script', 'Code.gs'), 'utf8').replace(/\r\n/g, '\n');
+const CODE = require('./harness').coreText().replace(/\r\n/g, '\n');
 let fails = 0;
 const t = (n, ok, d) => { console.log((ok ? 'PASS ' : 'FAIL ') + n + (ok ? '' : '  ' + String(d === undefined ? '' : d).slice(0, 600))); if (!ok) fails++; };
 
-if (!/function p4_gate\(/.test(CODE) || !/var __g = \(typeof p4_gate/.test(CODE)) {
+if (!/function p4_gate\(/.test(CODE) || !/var gate = p4_gate\(payload\);/.test(CODE)) {
   t('Phase 4 is merged and wired into Code.gs (run scripts/p4_wire.py --merge --wire first)', false, 'p4_gate or hook H3 not found in Code.gs');
   process.exit(1);
 }
@@ -99,8 +99,7 @@ fx.actions.forEach(a => {
 t(`grid size sanity: ${cells} cells evaluated`, cells > 1000, cells);
 
 // router coverage: every case is in P4_ACTIONS or passes as PUB (not admin-ish)
-const dpA = CODE.indexOf('function doPost('), dp = CODE.slice(dpA, CODE.indexOf('\n}\n', dpA));
-const cases = [...new Set([...dp.matchAll(/^[ \t]*case "([^"]+)":/gm)].map(m => m[1]))];
+const cases = Object.keys(require('./harness').routes());
 const names = Object.keys(ctx.P4_ACTIONS || {});
 const loose = cases.filter(c => /^(admin_|p3_admin_|p4_admin_)/.test(c) && !names.includes(c));
 t('every admin-ish router case is in P4_ACTIONS (otherwise a teacher is denied by default, which is fine, but it must be listed)', loose.length === 0, loose.join(', '));

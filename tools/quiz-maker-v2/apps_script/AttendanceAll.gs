@@ -63,10 +63,6 @@ function att_adminToken_() {
   var t = (typeof ADMIN_TOKEN !== "undefined") ? ADMIN_TOKEN : PropertiesService.getScriptProperties().getProperty("ADMIN_TOKEN");
   return t ? String(t) : "";
 }
-function att_requireAdmin_(p) {
-  var t = att_adminToken_();
-  return !!t && att_eq_(String(p.token || ""), t);
-}
 function att_iso_(d) { return (d || new Date()).toISOString(); }
 function att_num_(v) { return (v === "" || v == null || isNaN(Number(v))) ? null : Number(v); }
 function att_safeNotify_(event, data) { try { if (att_isDemoEvent_(data)) return; att_notify_(event, data); } catch (e) { console.error("notify " + event + ": " + e); } }   // demo lectures never notify (att_seedDemo)
@@ -168,8 +164,10 @@ function att_cdel_(k) { try { CacheService.getScriptCache().remove(k); } catch (
 function att_withLock_(fn) {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(ATT_C.LOCK_MS)) return att_err_("BUSY", "Server busy, try again");
-  try { return fn(); } finally { lock.releaseLock(); }
+  try { return fn(); } finally { att_unlockSaved_(lock); }
 }
+// Google may write changes to the sheet later. They must be in it before the next request gets the lock and reads.
+function att_unlockSaved_(lock) { try { SpreadsheetApp.flush(); } finally { lock.releaseLock(); } }
 /** A check-in the teacher rejected (Needs review / History) counts as ABSENT everywhere: totals, roster, CSV, live counter, Telegram
  *  summary (2026-11-16, decisions D20). The row is kept, so the decision can still be changed back to Accepted. */
 function att_isRejected_(r) { return !!r && String(r.review_status || "") === "rejected"; }
@@ -258,7 +256,7 @@ function att_logFlag_(sessionId, studentId, code, detail) {
     if (held) return att_writeRowText_(att_sheet_("AttFlagLog"), row);
     var ul = LockService.getUserLock();
     if (!ul.tryLock(5000)) { att_sheet_("AttFlagLog").appendRow(row.map(String)); return; }   // never lose the line
-    try { att_writeRowText_(att_sheet_("AttFlagLog"), row); } finally { ul.releaseLock(); }
+    try { att_writeRowText_(att_sheet_("AttFlagLog"), row); } finally { att_unlockSaved_(ul); }
   } catch (e) { console.error("flaglog: " + e); }
 }
 

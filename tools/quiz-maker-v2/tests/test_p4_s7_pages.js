@@ -9,7 +9,8 @@ const WANT = process.argv[2] || 'all';
 let pass = 0, fail = 0;
 const t = (n, c, x) => { (c ? pass++ : fail++); console.log((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : '  -> ' + (x || ''))); };
 const SESSION_V = +fs.readFileSync(path.join(SITE, 'assets/auth.js'), 'utf8').match(/var SITE_VERSION = (\d+);/)[1];   // stored sessions carry the site version
-const read = rel => fs.readFileSync(path.join(SITE, rel), 'utf8');
+const { pageSource, pageScripts } = require('./page_source');
+const read = rel => (/^dashboard\/.*\.html$/.test(rel) ? pageSource(rel) : fs.readFileSync(path.join(SITE, rel), 'utf8'));   // a page comes with its own files
 const M1 = 'math/sat/chapter-1/lesson-1';
 // 2026-12 role flows: where the guard sends a role that may not open a page
 const HOME_OF = { owner: 'staff.html', teacher: 'staff.html', sassistant: 'staff.html', assistant: 'staff.html', student: 'student.html' };   // Dec 2026: every staff role starts on «شغل النهارده»
@@ -383,14 +384,14 @@ async function access() {
 function staticChecks() {
   const dash = f => read('dashboard/' + f), asset = f => read('assets/' + f);
   // every location.reload is the sign-out / re-login button
-  const files = { 'dashboard/access.html': dash('access.html'), 'dashboard/master.html': dash('master.html'), 'dashboard/grading.html': dash('grading.html'), 'dashboard/team.html': dash('team.html'), 'dashboard/my-team.html': dash('my-team.html'), 'dashboard/followup.html': dash('followup.html'), 'dashboard/student-summary.html': dash('student-summary.html'), 'assets/followup-app.js': asset('followup-app.js'), 'assets/student-summary.js': asset('student-summary.js') };
+  const files = { 'dashboard/access.html': dash('access.html'), 'dashboard/master.html': dash('master.html'), 'dashboard/grading.html': dash('grading.html'), 'dashboard/team.html': dash('team.html'), 'dashboard/my-team.html': dash('my-team.html'), 'dashboard/followup.html': dash('followup.html'), 'dashboard/student-summary.html': dash('student-summary.html'), 'followup page scripts': pageScripts('dashboard/followup.html'), 'assets/student-summary.js': asset('student-summary.js') };
   Object.keys(files).forEach(f => {
     const lines = files[f].split('\n'), bad = [];
     lines.forEach((l, i) => { if (/location\.reload\(/.test(l) && !/clearSession\(\)/.test(lines.slice(Math.max(0, i - 3), i + 1).join('\n'))) bad.push(i + 1); });
     t('static: ' + f + ' reloads the browser only right after a sign-out', bad.length === 0, 'lines ' + bad.join());
   });
   // the Save model: staged actions are never sent directly any more
-  const direct = [['assets/followup-app.js', /api\(\s*Object\.assign\(\{ action: "(admin_followup_save_group|admin_set_requirement)"/], ['assets/followup-app.js', /api\(\{ action: "admin_(followup_save_templates|group_add|followup_set_attendance)"/],
+  const direct = [['followup page scripts', /api\(\s*Object\.assign\(\{ action: "(admin_followup_save_group|admin_set_requirement)"/], ['followup page scripts', /api\(\{ action: "admin_(followup_save_templates|group_add|followup_set_attendance)"/],
     ['dashboard/grading.html', /api\(\{ action: "admin_grade_written"/], ['assets/student-summary.js', /api\(\{ action: "p4_teacher_update_student"/]];
   direct.forEach(([f, re]) => t('static: ' + f + ' no longer sends ' + re.source.slice(0, 50) + '… directly', !re.test(files[f])));
   const acc = files['dashboard/access.html'];

@@ -9,7 +9,7 @@ Runs the page in ?mock=1 mode (in-memory answers and a test photo), desktop and 
 """
 import os, sys, threading
 from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from site_server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__))

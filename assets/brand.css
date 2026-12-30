@@ -127,3 +127,11 @@ html body a.facebook-float{ display:none !important; }
 @keyframes logo-draw{ to{ stroke-dashoffset:0; } }
 @keyframes logo-fill{ to{ fill-opacity:1; } }
 @media (prefers-reduced-motion: reduce){ .brand-svg.is-drawing *{ animation:none !important; } }
+
+/* The smallest phones (320px wide): the links and the theme button go under the name instead of off the screen,
+   and the line at the bottom wraps. */
+@media (max-width:350px){
+  header .titlebar, header .topbar, header .titlebar nav, header .top-actions{ flex-wrap:wrap; row-gap:6px; }
+  header .theme-label{ display:none; }
+  .brand-foot{ white-space:normal; flex-wrap:wrap; }
+}

@@ -34,7 +34,7 @@
   var ops = [];                 // { id, label, action, payload, onSaved, onFailed, restored }
   var listeners = [];
   var saving = null;            // the in-flight Save promise
-  var bar = null, msgNode = null, countNode = null, saveBtn = null, discardBtn = null, restoreBtn = null;
+  var bar = null, msgNode = null, saveBtn = null, discardBtn = null, restoreBtn = null;
   var unloadOn = false;
   var offered = null;           // ops read from sessionStorage and not restored yet
   var lastFailed = 0;

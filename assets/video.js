@@ -52,7 +52,6 @@
   // refuses anything else even if the server were ever wrong.
   var EMBED_OK = /^https:\/\/(?:(?:www\.)?youtube(?:-nocookie)?\.com\/embed\/[A-Za-z0-9_-]{11}|player\.vimeo\.com\/video\/\d+)(?:\?[A-Za-z0-9_=&%.-]*)?$/;
 
-  var LOCK = "\uD83D\uDD12";
 
   function el(tag, attrs, children) {
     var node = document.createElement(tag);
@@ -742,7 +741,7 @@
     });
     slot.addEventListener("click", function (e) { if (!speed.contains(e.target)) closeMenu(); });
     var bar = el("div", { class: "vp-bar" }, [btn, range, time, speed, fs]);
-    var startedAt = Date.now(), unmuted = false, gaveUp = false;
+    var unmuted = false, gaveUp = false;
     function toggle() { cmd("unMute"); cmd(playing ? "pauseVideo" : "playVideo"); }
     // If the phone blocked autoplay, YouTube shows its own red play button under our shield.
     // Let the next tap go straight through to it (a tap inside the iframe always counts as a gesture).

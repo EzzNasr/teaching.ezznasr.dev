@@ -31,12 +31,12 @@ All screenshots use **sample data** (`?mock=1` mode or test fixtures). No real s
 | System | What | Where it runs | How a change goes live |
 |---|---|---|---|
 | **Site** | Static HTML / CSS / JS, no framework | GitHub Pages from `main` (`tools/` is not published) | `git push` |
-| **Backend** | Google Apps Script web app with Google Sheets as the database, Drive for files, Telegram for notifications | script.google.com, one deployment, one `/exec` URL | paste the changed `.gs` files, then **Deploy > Manage deployments > Edit > New version** |
+| **Backend** | Google Apps Script web app with Google Sheets as the database, Drive for files, Telegram for notifications | script.google.com, one deployment, one `/exec` URL | `npm run deploy:backend -- --yes`, or *Deploy backend* in the Quiz Maker |
 | **Quiz Maker** | Desktop app that builds lesson pages, quizzes and answer keys | the owner's computer (`tools/quiz-maker-v2/`) | run it, then push what it made |
 
-The Apps Script project has eight files, all in `tools/quiz-maker-v2/apps_script/`:
-`Code.gs`, `AttendanceAll.gs`, `FollowupRouter.gs`, `FollowupNotify.gs`, `Requirements.gs`, `FollowupLogic.gs`,
-`FollowupWhatsApp.gs` and `Revenue.gs`. (`chunks/*.gs` are already merged into `Code.gs`.)
+The backend is about 50 small files, one per topic, in `tools/quiz-maker-v2/apps_script/`
+([the map](docs/ARCHITECTURE.md#6-the-backend-file-by-file)). **Changing something yourself? Start with
+[docs/CHANGING-BY-HAND.md](docs/CHANGING-BY-HAND.md).**
 
 Principles that every feature follows (details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)): the server decides who may
 do what; every write is safe to repeat; plain words in the user's language on screen (staff pages are Egyptian Arabic,

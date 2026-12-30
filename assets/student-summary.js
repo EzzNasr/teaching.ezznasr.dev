@@ -30,7 +30,6 @@
   function pkOf(p) { return L().phoneKey ? L().phoneKey(p) : String(p || "").replace(/\D/g, "").slice(-10); }
   function dm(v) { var m = /(\d{4})-(\d{2})-(\d{2})/.exec(String(v || "")); return m ? (+m[3]) + "/" + (+m[2]) : ""; }
   function lessonName(p) { p = String(p || ""); try { return T().prettyLesson ? T().prettyLesson(p) : p.split("/").pop(); } catch (e) { return p.split("/").pop(); } }
-  function ymdAdd(ymd, n) { var p = ymd.split("-").map(Number), t = new Date(Date.UTC(p[0], p[1] - 1, p[2] + n)); return t.getUTCFullYear() + "-" + String(t.getUTCMonth() + 1).padStart(2, "0") + "-" + String(t.getUTCDate()).padStart(2, "0"); }
   function monthEnd(m) { var y = +m.slice(0, 4), mo = +m.slice(5, 7); return m + "-" + String(new Date(Date.UTC(y, mo, 0)).getUTCDate()).padStart(2, "0"); }
   function monthLabel(m) { return T().monthLabel ? T().monthLabel(m) : m; }
   function qs(name) { var m = new RegExp("[?&]" + name + "=([^&]*)").exec(location.search); return m ? decodeURIComponent(m[1]) : ""; }
@@ -137,7 +136,7 @@
   }
 
   function renderPicker() {
-    var root = clear($("fu-root")), r = ST.roster, inGroup = {};
+    var root = clear($("fu-root")), r = ST.roster;
     root.appendChild(el("p", { class: "fu-dim" }, ["اختار الطالب:"]));
     var q = el("input", { type: "search", id: "ss-q", class: "fu-field", placeholder: "🔍 ابحث بالاسم أو الرقم…", "aria-label": "بحث", autocomplete: "off" });
     var list = el("div", { id: "ss-list" });

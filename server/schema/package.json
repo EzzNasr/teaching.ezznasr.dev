@@ -1,0 +1,12 @@
+{
+  "name": "teaching-site-schema",
+  "private": true,
+  "description": "The PostgreSQL schema, the import from Google Sheets, and their tests. Nothing here is used by the live site.",
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\""
+  },
+  "engines": { "node": ">=22" },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.4"
+  }
+}

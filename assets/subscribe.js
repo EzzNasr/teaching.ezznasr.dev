@@ -50,7 +50,6 @@
 
   var DRIVE_ENDPOINT = "https://script.google.com/macros/s/AKfycbzpyJWSI9aRseig5JBmydzo34ogfNYv9qQH1HrzIUGcgETF1rk4pE8qO8j7Hp3FrVjCvw/exec";
   var SESSION_KEY = "teaching_session";
-  var LOCK = "\uD83D\uDD12";
 
   // What a subscription includes, shown on the front of each card (RTL list).
   var CHAPTER_DETAILS = [

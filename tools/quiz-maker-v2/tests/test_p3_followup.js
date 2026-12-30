@@ -101,11 +101,13 @@ t('notices: each one has an Arabic feature name', L.flagNotices({ FF_PARENT_LOG:
 
 /* ---------------------------------------------------------- source guards */
 {
-  const app = fs.readFileSync(path.join(root, 'assets', 'followup-app.js'), 'utf8');
+  const app = require('./page_source').pageScripts('dashboard/followup.html');
   const hits = app.split(/\r?\n/).filter(l => /FF_PARENT_LOG:\s*true/.test(l));
   t('the only hard-coded "flag: true" in the page is the MOCK overview (live path never assumes)', hits.length === 1 && /MOCK ONLY/.test(hits[0]) && /d\.flags = d\.flags \|\|/.test(hits[0]), hits);
   t('errText turns "Feature disabled: FF_X" into an instruction', /Feature disabled: \(FF_\[A-Z_\]\+\)/.test(app) && /Script Properties/.test(app));
-  t('followup-app.js and followup-logic.js use consistent line endings (all CRLF or all LF, never mixed)', !(/\r\n/.test(app) && /[^\r]\n/.test(app)));
+  const files = fs.readdirSync(path.join(root, 'assets', 'dash')).filter(f => /^followup-.*\.js$/.test(f)).map(f => [f, fs.readFileSync(path.join(root, 'assets', 'dash', f), 'utf8')]);
+  const mixed = files.filter(([, s]) => /\r\n/.test(s) && /[^\r]\n/.test(s)).map(([f]) => f);
+  t('every file of the follow-up page uses one kind of line ending', files.length > 0 && !mixed.length, mixed);
 }
 
 /* ---------------------------------------------------------- Phase3_Flags.gs against the real Code.gs */
@@ -150,7 +152,7 @@ t('notices: each one has an Arabic feature name', L.flagNotices({ FF_PARENT_LOG:
   let threw = ''; try { env.ctx.p3_admin_flag_status({}); } catch (e) { threw = e.message; }
   t('p3_admin_flag_status refuses a caller without admin rights (existing guard, any refusal message)', threw !== '', threw);
   t('p3_admin_flag_status with the admin token returns the status', env.ctx.p3_admin_flag_status({ token: 'tok' }).ok === true);
-  t('Phase3_Flags.gs uses only p3_/_p3 names plus the P3_ constant (prefix rule)', Array.from(fs.readFileSync(P3 || path.join(dir, 'Code.gs'), 'utf8').matchAll(/^function (\w+)/gm)).filter(m => !!P3 || /p3/i.test(m[1])).every(m => /^_?p3_/i.test(m[1]) || /^_p3/.test(m[1])));
+  t('Phase3_Flags.gs uses only p3_/_p3 names plus the P3_ constant (prefix rule)', Array.from(require('./harness').coreText().matchAll(/^function (\w+)/gm)).filter(m => !!P3 || /p3/i.test(m[1])).every(m => /^_?p3_/i.test(m[1]) || /^_p3/.test(m[1])));
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

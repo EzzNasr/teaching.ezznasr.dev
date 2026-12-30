@@ -31,8 +31,6 @@
    calls it through typeof guards, so a missing file means "no packages", never an error.
    ========================================================================== */
 
-var PKG_HEADERS = ["id", "package", "name", "grade", "price", "lessons", "pay_info", "state", "created_at", "updated_at", "section", "by"];
-var PKG_CARD_HEADERS = ["grade", "key", "name", "price", "pay_info", "state", "updated_at", "by"];
 var PKG_CARD_KEY_RE = /^(ch\*|ch[1-9][0-9]{0,2}|t[1-9]|y1)$/;
 var PKG_MAX_PRICE = 100000;
 var PKG_MAX_LESSONS = 200;
@@ -55,27 +53,24 @@ function pkg_by_(who) { return who.kind === "owner" ? "owner" : "teacher " + who
 /* ---------------------------------------------------------------- the built-in cards */
 
 // {grade: {key: row}} of the SubCards tab. Cached for one request.
-function pkg_cardRows_(ss) {
+function pkg_cardRows_() {
   if (_subCardsCache) return _subCardsCache;
   var out = {};
   try {
-    var sheet = (ss || _ss()).getSheetByName("SubCards");
-    if (sheet && sheet.getLastRow() >= 2) {
-      _sheetValuesAsObjects(sheet).forEach(function (r) {
-        var grade = String(r.grade || "").trim(), key = String(r.key || "").trim();
-        if (!GRADE_SCOPE_FOLDERS.hasOwnProperty(grade) || !PKG_CARD_KEY_RE.test(key)) return;
-        (out[grade] = out[grade] || {})[key] = { name: String(r.name || ""), price: Number(r.price) || 0, pay_info: String(r.pay_info || ""),
-                                                 state: String(r.state || "").trim().toLowerCase(), by: String(r.by || "") };
-      });
-    }
+    db_("SubCards").objects().forEach(function (r) {
+      var grade = String(r.grade || "").trim(), key = String(r.key || "").trim();
+      if (!GRADE_SCOPE_FOLDERS.hasOwnProperty(grade) || !PKG_CARD_KEY_RE.test(key)) return;
+      (out[grade] = out[grade] || {})[key] = { name: String(r.name || ""), price: Number(r.price) || 0, pay_info: String(r.pay_info || ""),
+                                               state: String(r.state || "").trim().toLowerCase(), by: String(r.by || "") };
+    });
   } catch (e) { out = {}; }
   _subCardsCache = out;
   return out;
 }
 
 // A built-in card as it is sold now: its own row, then (for a chapter) the "every chapter" row, then the default.
-function pkg_builtin_(ss, grade, key, defaultPrice) {
-  var rows = pkg_cardRows_(ss)[grade] || {}, one = rows[key] || {}, all = /^ch/.test(key) ? rows["ch*"] || {} : {};
+function pkg_builtin_(grade, key, defaultPrice) {
+  var rows = pkg_cardRows_()[grade] || {}, one = rows[key] || {}, all = /^ch/.test(key) ? rows["ch*"] || {} : {};
   return { name: one.name || all.name || "", price: one.price || all.price || defaultPrice,
            pay_info: one.pay_info || all.pay_info || "", state: one.state || all.state || "on" };
 }
@@ -87,31 +82,26 @@ function pkg_defaultPrice_(grade, key) {
 }
 
 // The keys of the built-in cards a grade page has now (plus "ch*").
-function pkg_builtinKeys_(ss, grade) {
+function pkg_builtinKeys_(grade) {
   if (SCIENCE_PACKAGES.hasOwnProperty(grade)) {
-    var packs = _sciencePackages(ss, grade, "");
+    var packs = _sciencePackages(grade, "");
     return ["ch*"].concat(Object.keys(packs));
   }
   if (/^math\//.test(grade)) return [];      // Math has no built-in chapter or term card, only packages
-  return ["ch*"].concat(_gradeChapters(ss, grade).map(function (c) { return "ch" + c.chapter; }),
+  return ["ch*"].concat(_gradeChapters(grade).map(function (c) { return "ch" + c.chapter; }),
     ["t" + _gradeCurrentTerm(GRADE_SCOPE_FOLDERS[grade])]);
 }
 
 // Writes the given fields of one built-in card (call inside a lock).
-function pkg_cardWrite_(ss, grade, key, fields) {
-  var sheet = _sheetByName(ss, "SubCards", PKG_CARD_HEADERS);
-  _ensureColumns(sheet, PKG_CARD_HEADERS);
-  var c = _needCols(sheet, "SubCards", PKG_CARD_HEADERS), n = sheet.getLastRow() - 1;
-  var rows = n > 0 ? sheet.getRange(2, 1, n, sheet.getLastColumn()).getValues() : [];
-  for (var i = 0; i < rows.length; i++) {
-    if (String(rows[i][c.grade - 1]).trim() !== grade || String(rows[i][c.key - 1]).trim() !== key) continue;
-    Object.keys(fields).forEach(function (k) { sheet.getRange(i + 2, c[k]).setNumberFormat("@").setValue(String(fields[k])); });
-    _subCardsCache = null;
-    return;
+function pkg_cardWrite_(grade, key, fields) {
+  var table = db_("SubCards").prepare();
+  var saved = table.rows().filter(function (r) { return String(r.grade).trim() === grade && String(r.key).trim() === key; })[0];
+  if (saved) table.update(saved._row, fields);
+  else {
+    var rec = { grade: grade, key: key, name: "", price: "", pay_info: "", state: "" };
+    Object.keys(fields).forEach(function (k) { rec[k] = fields[k]; });
+    table.add(rec);
   }
-  var rec = { grade: grade, key: key, name: "", price: "", pay_info: "", state: "" };
-  Object.keys(fields).forEach(function (k) { rec[k] = fields[k]; });
-  _appendByHeader(sheet, rec);
   _subCardsCache = null;
 }
 
@@ -148,7 +138,7 @@ function admin_subcard_save(payload) {
     _subCardsCache = null;
     fields.updated_at = _fmt(new Date(), TZ, true);
     fields.by = pkg_by_(who);
-    pkg_cardWrite_(_ss(), grade, key, fields);
+    pkg_cardWrite_(grade, key, fields);
     return { ok: true, grade: grade, key: key };
   });
 }
@@ -165,69 +155,66 @@ function pkg_item_(grade, raw) {
 }
 
 // Every row of the tab (replaced and removed ones too: their buyers still hold them). Cached for one request.
-function pkg_rows_(ss) {
+function pkg_rows_() {
   if (_packagesCache) return _packagesCache;
   var out = [];
   try {
-    var sheet = (ss || _ss()).getSheetByName("Packages");
-    if (sheet && sheet.getLastRow() >= 2) {
-      _sheetValuesAsObjects(sheet).forEach(function (r) {
-        var id = Number(r.id), grade = String(r.grade || "").trim(), items = [];
-        if (!(id > 0) || !GRADE_SCOPE_FOLDERS.hasOwnProperty(grade)) return;
-        try { items = JSON.parse(String(r.lessons || "[]")); } catch (e) { items = []; }
-        out.push({ id: id, package: Number(r["package"]) || id, name: String(r.name || ""), grade: grade, price: Number(r.price) || 0,
-                   lessons: (Array.isArray(items) ? items : []).map(function (x) { return pkg_item_(grade, x); }).filter(Boolean),
-                   pay_info: String(r.pay_info || ""), state: String(r.state || "").trim().toLowerCase(),
-                   section: String(r.section || "") === "chapters" ? "chapters" : "featured", by: String(r.by || ""),
-                   updated_at: String(r.updated_at || "") });
-      });
-    }
+    db_("Packages").objects().forEach(function (r) {
+      var id = Number(r.id), grade = String(r.grade || "").trim(), items = [];
+      if (!(id > 0) || !GRADE_SCOPE_FOLDERS.hasOwnProperty(grade)) return;
+      try { items = JSON.parse(String(r.lessons || "[]")); } catch (e) { items = []; }
+      out.push({ id: id, package: Number(r["package"]) || id, name: String(r.name || ""), grade: grade, price: Number(r.price) || 0,
+                 lessons: (Array.isArray(items) ? items : []).map(function (x) { return pkg_item_(grade, x); }).filter(Boolean),
+                 pay_info: String(r.pay_info || ""), state: String(r.state || "").trim().toLowerCase(),
+                 section: String(r.section || "") === "chapters" ? "chapters" : "featured", by: String(r.by || ""),
+                 updated_at: String(r.updated_at || "") });
+    });
   } catch (e) { out = []; }              // a damaged tab opens nothing
   _packagesCache = out;
   return out;
 }
 
-function pkg_find_(ss, id) { return pkg_rows_(ss).filter(function (p) { return p.id === Number(id); })[0] || null; }
+function pkg_find_(id) { return pkg_rows_().filter(function (p) { return p.id === Number(id); })[0] || null; }
 
-// Called by _scopeCovers (Code.gs) for a "#p<id>" scope.
-function pkg_covers_(ss, id, lesson) {
-  var p = pkg_find_(ss, id);
-  return !!p && p.lessons.some(function (item) { return _scopeCovers(item, lesson, ss); });
+// Called by _scopeCovers (Access.gs) for a "#p<id>" scope.
+function pkg_covers_(id, lesson) {
+  var p = pkg_find_(id);
+  return !!p && p.lessons.some(function (item) { return _scopeCovers(item, lesson); });
 }
 
-function pkg_name_(id) { var p = pkg_find_(null, id); return p ? p.name : ""; }
+function pkg_name_(id) { var p = pkg_find_(id); return p ? p.name : ""; }
 
 function pkg_defaultPayInfo_(grade) {
   return _payInfoProp(/^science\//.test(grade) ? "PAY_INSTRUCTIONS_SCIENCE" : "PAY_INSTRUCTIONS_CHAPTER");
 }
 
 // Do the "#" scopes this student holds already open this item?
-function pkg_itemHeld_(ss, grade, item, held) {
+function pkg_itemHeld_(grade, item, held) {
   if (held[item] || held[grade + "#y1"]) return true;
   var ch = /#ch([0-9]+)$/.exec(item);
   return Object.keys(held).some(function (scope) {
     if (scope.indexOf(grade + "#") !== 0) return false;
     var p = /#p([0-9]+)$/.exec(scope);
     if (p) {
-      var has = (pkg_find_(ss, p[1]) || { lessons: [] }).lessons;
+      var has = (pkg_find_(p[1]) || { lessons: [] }).lessons;
       if (has.indexOf(item) !== -1 || has.indexOf(grade + "/*") !== -1) return true;
     }
     if (ch) {                            // a Programming term covers its chapters; the Science revision is a fixed list, so it does not
-      return !/^science\//.test(grade) && _gradeChapters(ss, grade).some(function (c) { return c.chapter === Number(ch[1]) && held[grade + "#t" + c.term]; });
+      return !/^science\//.test(grade) && _gradeChapters(grade).some(function (c) { return c.chapter === Number(ch[1]) && held[grade + "#t" + c.term]; });
     }
-    return item.slice(-2) !== "/*" && _scopeCovers(scope, item, ss);
+    return item.slice(-2) !== "/*" && _scopeCovers(scope, item);
   });
 }
 
 // The packages on sale for this grade page, with this student's state. `phone` "" = a preview (nothing held).
-function pkg_cards_(ss, grade, phone) {
-  var rows = pkg_rows_(ss), onSale = rows.filter(function (p) { return p.grade === grade && p.state === "on"; });
+function pkg_cards_(grade, phone) {
+  var rows = pkg_rows_(), onSale = rows.filter(function (p) { return p.grade === grade && p.state === "on"; });
   if (!onSale.length) return [];
-  var held = phone ? _heldSubscriptionScopes(ss, phone) : {}, pending = phone ? _pendingSubscriptionScopes(ss, phone) : {};
+  var held = phone ? _heldSubscriptionScopes(phone) : {}, pending = phone ? _pendingSubscriptionScopes(phone) : {};
   return onSale.map(function (p) {
     var versions = rows.filter(function (x) { return x.package === p.package; });
     var has = function (map) { return versions.some(function (x) { return map[grade + "#p" + x.id]; }); };
-    var all = p.lessons.length > 0 && p.lessons.every(function (item) { return pkg_itemHeld_(ss, grade, item, held); });
+    var all = p.lessons.length > 0 && p.lessons.every(function (item) { return pkg_itemHeld_(grade, item, held); });
     var pay = p.pay_info || pkg_defaultPayInfo_(grade);
     return { id: p.id, name: p.name, price: p.price, lessons: p.lessons, pay_info: pay, section: p.section,
              state: all ? (has(held) ? "owned" : "covered") : has(pending) ? "pending" : pay ? "available" : "soon" };
@@ -236,8 +223,8 @@ function pkg_cards_(ss, grade, phone) {
 
 // For handleRequestSubscription, inside its lock: the package as it is sold NOW, or an error.
 // `seenPrice` (the price on the student's card) is only compared, never used.
-function pkg_forSale_(ss, grade, id, phone, seenPrice) {
-  var card = pkg_cards_(ss, grade, phone).filter(function (p) { return p.id === id; })[0];
+function pkg_forSale_(grade, id, phone, seenPrice) {
+  var card = pkg_cards_(grade, phone).filter(function (p) { return p.id === id; })[0];
   if (!card) throw new Error("الباقة دي اتغيّرت أو اتقفلت. حدّث الصفحة، ولو حوّلت بالفعل كلّم المعلم.");
   if (card.state === "owned" || card.state === "covered") throw new Error("اشتراكك الحالي بيفتح دروس الباقة دي بالفعل.");
   if (card.state === "soon") throw new Error("الباقة دي مش متاحة للشراء لسه.");
@@ -256,11 +243,10 @@ function pkg_out_(p) {
 function admin_package_list(payload) {
   var who = pkg_who_(payload);
   if (!who) return { ok: false, error: "Not authorized." };
-  var ss = _ss(), rows = pkg_rows_(ss), sold = {}, waiting = {};
-  var pay = ss.getSheetByName("Payments");
-  if (pay && pay.getLastRow() >= 2) _sheetValuesAsObjects(pay).forEach(function (r) {
+  var rows = pkg_rows_(), sold = {}, waiting = {};
+  db_("Payments").objects().forEach(function (r) {
     var m = /#p([0-9]+)$/.exec(String(r.scope || "").trim()), st = String(r.status || "").trim().toLowerCase();
-    var p = m && pkg_find_(ss, m[1]);
+    var p = m && pkg_find_(m[1]);
     if (!p) return;
     if (st === "approved") sold[p.package] = (sold[p.package] || 0) + 1;
     if (st === "pending") waiting[p.package] = (waiting[p.package] || 0) + 1;
@@ -268,8 +254,8 @@ function admin_package_list(payload) {
   var grades = Object.keys(GRADE_SCOPE_FOLDERS).filter(function (g) { return pkg_may_(who, g); });
   var builtin = [];
   grades.forEach(function (g) {
-    pkg_builtinKeys_(ss, g).forEach(function (key) {
-      var now = pkg_builtin_(ss, g, key, pkg_defaultPrice_(g, key === "ch*" ? "ch1" : key)), own = (pkg_cardRows_(ss)[g] || {})[key] || {};
+    pkg_builtinKeys_(g).forEach(function (key) {
+      var now = pkg_builtin_(g, key, pkg_defaultPrice_(g, key === "ch*" ? "ch1" : key)), own = (pkg_cardRows_()[g] || {})[key] || {};
       builtin.push({ grade: g, key: key, name: now.name, price: now.price, state: now.state, pay_info: now.pay_info,
                      changed: !!(own.name || own.price || own.pay_info || own.state), by: own.by || "" });
     });
@@ -283,21 +269,16 @@ function admin_package_list(payload) {
     }),
     grades: grades.map(function (g) {
       return { grade: g, name: GRADE_COURSES[g], pay_info: pkg_defaultPayInfo_(g),
-               chapters: SCIENCE_PACKAGES.hasOwnProperty(g) ? null : _gradeChapters(ss, g).map(function (c) { return c.chapter; }) };
+               chapters: SCIENCE_PACKAGES.hasOwnProperty(g) ? null : _gradeChapters(g).map(function (c) { return c.chapter; }) };
     })
   };
 }
 
-function pkg_write_(sheet, id, fields) {
-  _ensureColumns(sheet, PKG_HEADERS);
-  var c = _needCols(sheet, "Packages", PKG_HEADERS), n = sheet.getLastRow() - 1;
-  var ids = n > 0 ? sheet.getRange(2, c.id, n, 1).getValues() : [];
-  for (var i = 0; i < ids.length; i++) {
-    if (Number(ids[i][0]) !== id) continue;
-    Object.keys(fields).forEach(function (k) { sheet.getRange(i + 2, c[k]).setNumberFormat("@").setValue(String(fields[k])); });
-    return;
-  }
-  throw new Error("No such package.");
+function pkg_write_(id, fields) {
+  var table = db_("Packages").prepare();
+  var saved = table.rows({ columns: ["id"] }).filter(function (r) { return Number(r.id) === id; })[0];
+  if (!saved) throw new Error("No such package.");
+  table.update(saved._row, fields);
 }
 
 function admin_package_save(payload) {
@@ -330,16 +311,14 @@ function admin_package_save(payload) {
   return _withLock(function () {
     _packagesCache = null;
     _subCardsCache = null;
-    var ss = _ss(), sheet = _sheetByName(ss, "Packages", PKG_HEADERS);
+    var table = db_("Packages").prepare();
     if (who.kind !== "owner") {              // a teacher never sets where students pay
-      var kept = payload.id ? pkg_find_(ss, payload.id) : null;
-      payInfo = kept ? kept.pay_info : replaces ? pkg_builtin_(ss, grade, replaces, 0).pay_info : "";
-    } else if (!payInfo && replaces) payInfo = pkg_builtin_(ss, grade, replaces, 0).pay_info;
-    _ensureColumns(sheet, PKG_HEADERS);
-    var rows = pkg_rows_(ss), now = _fmt(new Date(), TZ, true);
+      var kept = payload.id ? pkg_find_(payload.id) : null;
+      payInfo = kept ? kept.pay_info : replaces ? pkg_builtin_(grade, replaces, 0).pay_info : "";
+    } else if (!payInfo && replaces) payInfo = pkg_builtin_(grade, replaces, 0).pay_info;
+    var rows = pkg_rows_(), now = _fmt(new Date(), TZ, true), id = 1;
     // The next id comes from the column itself, so a row that cannot be read never gets its id used again.
-    var idCol = _needCols(sheet, "Packages", PKG_HEADERS).id, last = sheet.getLastRow(), id = 1;
-    if (last >= 2) sheet.getRange(2, idCol, last - 1, 1).getValues().forEach(function (r) { if (Number(r[0]) >= id) id = Number(r[0]) + 1; });
+    table.rows({ columns: ["id"] }).forEach(function (r) { if (Number(r.id) >= id) id = Number(r.id) + 1; });
     var fields = { name: name, price: price, lessons: JSON.stringify(items), pay_info: payInfo, state: state, updated_at: now, section: section, by: pkg_by_(who) };
     var pkg = id, inPlace = false;
     if (payload.id) {
@@ -352,20 +331,20 @@ function admin_package_save(payload) {
       if (added.length && payload.share_new !== false) {        // earlier buyers get the added lessons too
         rows.forEach(function (p) {
           if (p.package !== pkg || p.id === old.id && !removed.length) return;
-          pkg_write_(sheet, p.id, { lessons: JSON.stringify(p.lessons.concat(added.filter(function (x) { return p.lessons.indexOf(x) === -1; }))), updated_at: now });
+          pkg_write_(p.id, { lessons: JSON.stringify(p.lessons.concat(added.filter(function (x) { return p.lessons.indexOf(x) === -1; }))), updated_at: now });
         });
       }
       inPlace = !removed.length && (!added.length || payload.share_new !== false);
-      pkg_write_(sheet, old.id, inPlace ? fields : { state: "replaced", updated_at: now });
+      pkg_write_(old.id, inPlace ? fields : { state: "replaced", updated_at: now });
       if (inPlace) id = old.id;
     }
     if (!inPlace) {
-      _appendByHeader(sheet, { id: id, "package": pkg, name: name, grade: grade, price: price, lessons: fields.lessons, pay_info: payInfo,
-                               state: state, created_at: now, updated_at: now, section: section, by: fields.by });
+      table.add({ id: id, "package": pkg, name: name, grade: grade, price: price, lessons: fields.lessons, pay_info: payInfo,
+                  state: state, created_at: now, updated_at: now, section: section, by: fields.by });
     }
-    if (replaces) pkg_cardWrite_(ss, grade, replaces, { state: "off", updated_at: now, by: fields.by });
+    if (replaces) pkg_cardWrite_(grade, replaces, { state: "off", updated_at: now, by: fields.by });
     _packagesCache = null;
-    return { ok: true, "package": pkg_out_(pkg_find_(ss, id)) };
+    return { ok: true, "package": pkg_out_(pkg_find_(id)) };
   });
 }
 
@@ -374,9 +353,9 @@ function admin_package_remove(payload) {
   if (!who) return { ok: false, error: "Not authorized." };
   return _withLock(function () {
     _packagesCache = null;
-    var ss = _ss(), p = pkg_find_(ss, payload.id);
+    var p = pkg_find_(payload.id);
     if (!p || (p.state !== "on" && p.state !== "off") || !pkg_may_(who, p.grade)) throw new Error("This package was changed somewhere else. Refresh the page.");
-    pkg_write_(ss.getSheetByName("Packages"), p.id, { state: "removed", updated_at: _fmt(new Date(), TZ, true), by: pkg_by_(who) });
+    pkg_write_(p.id, { state: "removed", updated_at: _fmt(new Date(), TZ, true), by: pkg_by_(who) });
     _packagesCache = null;
     return { ok: true, id: p.id };
   });
