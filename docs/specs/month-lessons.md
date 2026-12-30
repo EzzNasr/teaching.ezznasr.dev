@@ -49,7 +49,7 @@ On the follow-up page, open a group, then **📅 المراجعة الشهرية
 | The monthly review counts the ticked lessons; the two actions on the owner-assistant allow-list | `tools/quiz-maker-v2/apps_script/Code.gs` (`_p2fuMonthPlan`, `_p2fuSummaryFor`, `p2_admin_monthly_review`, `P3_STAFF_ALLOW`) |
 | `send_to` per batch, test rows while live, a live monthly success marks the month sent | `tools/quiz-maker-v2/apps_script/FollowupWhatsApp.gs` |
 | Same rules in the browser | `assets/requirements-logic.js` (`normalizeMonthLessons`, `resolveMonthLessons`) |
-| Menu and send screens | `assets/followup-app.js`, `assets/followup-month.js`, `assets/followup-month.css`, `dashboard/followup.html` |
+| Menu and send screens | `assets/dash/followup-*.js`, `assets/followup-month.js`, `assets/followup-month.css`, `dashboard/followup.html` |
 | Tests | R-MONTH-1 `tests/test_month_lessons.js` (98), R-MONTH-2 `tests/e2e_month_lessons.py` (38, Chromium) |
 
 Who may use it: the owner and the owner's assistants can choose the lessons (like the other requirement settings).

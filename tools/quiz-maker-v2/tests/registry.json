@@ -2080,6 +2080,17 @@
       ]
     },
     {
+      "id": "R-DEP-3",
+      "title": "Quiz Maker's Deploy backend button sends the whole backend in one press, however many files it has",
+      "status": "active",
+      "needs": "python",
+      "owner": "refactor-2026-12",
+      "cmd": [
+        "node",
+        "tests/test_one_button_deploy.js"
+      ]
+    },
+    {
       "id": "R-DEP-2",
       "title": "Quiz Maker 'Deploy backend' menu (modules/deploy_runner.py): check = dry run, deploy = --yes; a missing script or clasp explains itself; nothing deploys unless DEPLOY is typed in the window; the app asks first",
       "status": "active",
@@ -2457,6 +2468,149 @@
         "node",
         "../../tests/behaviour/run.js",
         "tables.test.js"
+      ]
+    },
+    {
+      "id": "R-BEH-02",
+      "title": "Quiz Maker behaviour: published pages, editing, bulk paste, publishing and teacher mode (tests/behaviour/quizmaker/)",
+      "status": "active",
+      "needs": "python",
+      "owner": "behaviour",
+      "cmd": [
+        "python",
+        "../../tests/behaviour/quizmaker/run.py"
+      ]
+    },
+    {
+      "id": "R-BEH-P01",
+      "title": "Site in a real browser: signing up, signing in and the student's own page",
+      "status": "active",
+      "needs": "playwright",
+      "owner": "behaviour",
+      "cmd": [
+        "python",
+        "../../tests/behaviour/pages/e2e_account.py"
+      ]
+    },
+    {
+      "id": "R-BEH-P02",
+      "title": "Site in a real browser: taking a quiz and sending homework",
+      "status": "active",
+      "needs": "playwright",
+      "owner": "behaviour",
+      "cmd": [
+        "python",
+        "../../tests/behaviour/pages/e2e_quiz_homework.py"
+      ]
+    },
+    {
+      "id": "R-BEH-P03",
+      "title": "Site in a real browser: lesson videos, locks and parts",
+      "status": "active",
+      "needs": "playwright",
+      "owner": "behaviour",
+      "cmd": [
+        "python",
+        "../../tests/behaviour/pages/e2e_lesson_video.py"
+      ]
+    },
+    {
+      "id": "R-BEH-P04",
+      "title": "Site in a real browser: buying a package or a lesson",
+      "status": "active",
+      "needs": "playwright",
+      "owner": "behaviour",
+      "cmd": [
+        "python",
+        "../../tests/behaviour/pages/e2e_subscribe.py"
+      ]
+    },
+    {
+      "id": "R-BEH-P05",
+      "title": "Site in a real browser: the owner's Lesson access page",
+      "status": "active",
+      "needs": "playwright",
+      "owner": "behaviour",
+      "cmd": [
+        "python",
+        "../../tests/behaviour/pages/e2e_access.py"
+      ]
+    },
+    {
+      "id": "R-BEH-P06",
+      "title": "Site in a real browser: grading written answers and the results page",
+      "status": "active",
+      "needs": "playwright",
+      "owner": "behaviour",
+      "cmd": [
+        "python",
+        "../../tests/behaviour/pages/e2e_grading_results.py"
+      ]
+    },
+    {
+      "id": "R-BEH-P07",
+      "title": "Site in a real browser: the follow-up page",
+      "status": "active",
+      "needs": "playwright",
+      "owner": "behaviour",
+      "cmd": [
+        "python",
+        "../../tests/behaviour/pages/e2e_followup.py"
+      ]
+    },
+    {
+      "id": "R-BEH-P08",
+      "title": "Site in a real browser: the owner's other pages",
+      "status": "active",
+      "needs": "playwright",
+      "owner": "behaviour",
+      "cmd": [
+        "python",
+        "../../tests/behaviour/pages/e2e_owner_pages.py"
+      ]
+    },
+    {
+      "id": "R-BEH-P09",
+      "title": "Site in a real browser: a teacher's own pages",
+      "status": "active",
+      "needs": "playwright",
+      "owner": "behaviour",
+      "cmd": [
+        "python",
+        "../../tests/behaviour/pages/e2e_teacher.py"
+      ]
+    },
+    {
+      "id": "R-BEH-P10",
+      "title": "Site in a real browser: every dashboard page opens on a computer and a phone",
+      "status": "active",
+      "needs": "playwright",
+      "owner": "behaviour",
+      "cmd": [
+        "python",
+        "../../tests/behaviour/pages/e2e_pages_staff.py"
+      ]
+    },
+    {
+      "id": "R-BEH-P11",
+      "title": "Site in a real browser: every public page opens on a computer and a phone",
+      "status": "active",
+      "needs": "playwright",
+      "owner": "behaviour",
+      "cmd": [
+        "python",
+        "../../tests/behaviour/pages/e2e_pages_public.py"
+      ]
+    },
+    {
+      "id": "R-BEH-P12",
+      "title": "Site in a real browser: the language and theme switches",
+      "status": "active",
+      "needs": "playwright",
+      "owner": "behaviour",
+      "cmd": [
+        "python",
+        "../../tests/behaviour/pages/e2e_language_theme.py"
       ]
     },
     {

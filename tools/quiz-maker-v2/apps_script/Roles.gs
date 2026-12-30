@@ -1,17 +1,14 @@
 // Roles: the assistant role, and the list of actions an assistant may use. Everything not on the list is refused.
 
-// Phase 3 / S3 - Assistant role. Paste into Apps Script as its own file (any order).
-// Contract: docs/followup-v3 plan, section 2.3.  Only declarations here - nothing runs at load time.
-//
 // An ASSISTANT is a normal student account whose Students-sheet `role` cell says "assistant".
 //   - is_admin is NEVER touched: it stays blank, so every admin-only check keeps refusing them.
-//   - The ONLY way in is Code.gs's _requireAdminSession (reached by _requireAdminAny), which calls
+//   - The ONLY way in is _requireAdminSession (reached by _requireAdminAny), which calls
 //     p3_assistantAllows() below. It lets a valid, non-stale assistant session through ONLY when
 //     payload.action is in P3_STAFF_ALLOW. Everything else stays admin-only (deny by default).
 //   - The ADMIN_TOKEN (desktop app) path is untouched: _requireAdmin is never consulted for roles.
 //   - The role is re-read from the sheet on every call, so removing it takes effect on the next call.
 
-// The actions an assistant may call. S3 owns this list; nobody else edits it.
+// The actions an assistant may call.
 var P3_STAFF_ALLOW = [
   "admin_centre_exams",
   "admin_centre_exam",
@@ -62,19 +59,19 @@ function p3_assistantAllows(row, c, payload) {
   return _p3RoleOfRow(row, c) === "assistant" && _p3IsStaffAction(payload && payload.action);
 }
 
+// The same for an account found with _findStudentRow, or a row of db_("Students").
+function _p3RoleOf(account) {
+  if (_isTruthyFlag(account.is_admin)) return "admin";
+  return String(account.role == null ? "" : account.role).trim().toLowerCase() === P3_ROLE_ASSISTANT ? "assistant" : "student";
+}
+
 // "admin" | "assistant" | "student" | "none" | "stale". Never throws for a bad session.
 function p3_session_role(payload) {
   if (!payload || !payload.student_id || !payload.session_token) return "none";
-  var values = _students().getDataRange().getValues();
-  var c = _studentCols(values[0]);
-  var target = _normalizePhone(payload.student_id);
-  for (var i = 1; i < values.length; i++) {
-    if (_phonesMatch(values[i][c.phone - 1], target)) {
-      if (String(values[i][c.session_token - 1]) !== String(payload.session_token)) return "stale";
-      return _p3RoleOfRow(values[i], c);
-    }
-  }
-  return "none";
+  var found = _findStudentRow(_students(), payload.student_id);
+  if (!found) return "none";
+  if (String(found.session_token === null ? "" : found.session_token) !== String(payload.session_token)) return "stale";
+  return _p3RoleOf(found);
 }
 
 // Router action `p3_session_role`: the page asks "what am I?" so a cached session can't go stale.
@@ -87,30 +84,12 @@ function p3_action_session_role(payload) {
 function p3_withRole(resp, payload) {
   try {
     if (!resp || resp.ok === false || !resp.student_id) return resp;
-    var values = _students().getDataRange().getValues();
-    var c = _studentCols(values[0]);
-    var target = _normalizePhone(resp.student_id);
-    for (var i = 1; i < values.length; i++) {
-      if (_phonesMatch(values[i][c.phone - 1], target)) { resp.role = _p3RoleOfRow(values[i], c); return resp; }
-    }
-    resp.role = resp.is_admin ? "admin" : "student";
+    var found = _findStudentRow(_students(), resp.student_id);
+    resp.role = found ? _p3RoleOf(found) : resp.is_admin ? "admin" : "student";
   } catch (err) {
     if (resp && typeof resp === "object") resp.role = resp.is_admin ? "admin" : "student";
   }
   return resp;
-}
-
-// Adds the `role` header if missing (same additive, self-healing pattern as session_token / is_admin).
-// Returns the 1-based column number. Never touches existing rows.
-function _p3EnsureRoleColumn(sheet) {
-  var last = sheet.getLastColumn();
-  var headers = sheet.getRange(1, 1, 1, last).getValues()[0];
-  for (var i = 0; i < headers.length; i++) {
-    if (String(headers[i]).trim() === "role") return i + 1;
-  }
-  if (typeof sheet.getMaxColumns === "function" && last >= sheet.getMaxColumns()) sheet.insertColumnAfter(last);
-  sheet.getRange(1, last + 1).setValue("role");
-  return last + 1;
 }
 
 function _p3Who(payload) {
@@ -130,15 +109,12 @@ function p3_admin_set_role(payload) {
   if (role === "admin") throw new Error("Admin can only be set by hand in the Students sheet.");
   if (role !== "" && role !== P3_ROLE_ASSISTANT) throw new Error("Unknown role.");
   var res = _withLock(function () {
-    var sheet = _students();
-    var roleCol = _p3EnsureRoleColumn(sheet);
-    var found = _findStudentRow(sheet, phone);
+    var students = db_("Students").prepare(["role"]);
+    var found = _findStudentRow(_students(), phone);
     if (!found) throw new Error("No student account with that phone number.");
     if (found.is_admin) throw new Error("This account is an admin; its role can't be changed here.");
-    var cur = sheet.getRange(found.row, roleCol, 1, 1).getValues()[0][0];
-    var before = String(cur == null ? "" : cur).trim().toLowerCase();
-    if (before !== P3_ROLE_ASSISTANT) before = "";
-    sheet.getRange(found.row, roleCol).setValue(role);
+    var before = found.role === P3_ROLE_ASSISTANT ? found.role : "";
+    students.update(found.row, { role: role });
     return {
       ok: true, phone: _restoreLeadingZero(String(found.phone)), name: String(found.display_name == null ? "" : found.display_name),
       role: role === "" ? "student" : role, changed: before !== role
@@ -151,18 +127,12 @@ function p3_admin_set_role(payload) {
 // admin_only. Lists staff (admins read-only + assistants) and the allow-list the role grants.
 function p3_admin_list_staff(payload) {
   _requireAdminAny(payload);
-  var values = _students().getDataRange().getValues();
-  var c = _studentCols(values[0]);
   var staff = [];
-  for (var i = 1; i < values.length; i++) {
-    var role = _p3RoleOfRow(values[i], c);
-    if (role === "student") continue;
-    staff.push({
-      phone: _restoreLeadingZero(String(values[i][c.phone - 1])),
-      name: String(values[i][c.display_name - 1] == null ? "" : values[i][c.display_name - 1]),
-      role: role,
-      year: c.year ? String(values[i][c.year - 1] || "") : ""
-    });
-  }
+  _studentRows().forEach(function (s) {
+    var role = _p3RoleOf(s);
+    if (role === "student") return;
+    staff.push({ phone: _restoreLeadingZero(String(s.phone)), name: String(s.display_name == null ? "" : s.display_name),
+                 role: role, year: String(s.year || "") });
+  });
   return { ok: true, staff: staff, allow: P3_STAFF_ALLOW.slice() };
 }

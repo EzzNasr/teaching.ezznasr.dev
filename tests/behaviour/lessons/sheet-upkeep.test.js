@@ -27,6 +27,15 @@ describe('removing results that were saved twice', () => {
     eq(copies(be, /^Backup/), ['Backup before dedupe 2026-12-01 12:00:00']); const after = be.snapshot(); be.runJob('removeDuplicates'); eq(be.snapshot(), after);
   });
 
+  it('several doubles and empty rows spread over the sheet: exactly those go, and every real result stays', () => {
+    const be = start(), who = n => '0100000001' + n, one = (make, n, o) => make(Object.assign({ student_id: who(n), name: 'Student ' + n }, o));
+    const order = [1, 2, 1, 3, 2, 2, 4, 9, 5, 3, 6, 1, 7];                       // 9 is emptied below; the second time a number comes it is a double
+    seedQ(be, order.map((n, i) => one(q, n, { score: i }))); seedS(be, order.map((n, i) => one(s, n, { note: 'row ' + i }))); wipe(be, 'QuizResults', { student_id: who(9) }); wipe(be, 'Submissions', { student_id: who(9) });
+    be.runJob('removeDuplicates'); eq(be.rows('QuizResults').map(r => [r.name, r.score]), [['Student 1', 0], ['Student 2', 1], ['Student 3', 3], ['Student 4', 6], ['Student 5', 8], ['Student 6', 10], ['Student 7', 12]]);
+    eq(be.rows('Submissions').map(r => [r.name, r.note]), [['Student 1', 'row 0'], ['Student 2', 'row 1'], ['Student 3', 'row 3'], ['Student 4', 'row 6'], ['Student 5', 'row 8'], ['Student 6', 'row 10'], ['Student 7', 'row 12']]);
+    be.world.logs.length = 0; be.runJob('previewDuplicates'); eq((log(be).match(/7 data rows \| 0 duplicates \| 0 blank/g) || []).length, 2, log(be));
+  });
+
   it('clears away empty rows', () => { const be = start(); seedQ(be, [q(), q({ student_id: '01000000003' }), q({ student_id: '01000000004' })]); wipe(be, 'QuizResults', { student_id: '01000000003' }); be.runJob('removeDuplicates'); ok(/3 data rows \| 0 duplicates \| 1 blank/.test(log(be)), log(be)); be.world.logs.length = 0; be.runJob('previewDuplicates'); ok(/2 data rows \| 0 duplicates \| 0 blank/.test(log(be)), log(be)); });
 });
 
@@ -43,6 +52,16 @@ describe('a sheet with the same column twice', () => {
   const twice = () => { const be = start(); seedQ(be, [q({ questions_json: '[1]' }), q({ student_id: '01000000003', questions_json: '[2]' })], Q.slice(0, 11).concat('questions_json', 'dedupe_key', 'lesson_path')); return be; };
 
   it('is folded into one column without losing a value', () => { const be = twice(); be.edit('QuizResults', { student_id: '01000000003' }, { questions_json: '' }); be.runJob('repairLayout'); eq(be.columns('QuizResults'), Q); eq(be.rows('QuizResults').map(r => r.questions_json), ['[1]', '[2]']); });
+
+  it('several repeated columns are all folded, and every other column keeps its own values', () => {
+    const be = start(), heads = Q.slice(0, 2).concat('name', Q.slice(2, 5), 'lesson', Q.slice(5, 11), 'questions_json', 'score', Q.slice(11)), list = [q({ dedupe_key: 'c:1', lesson_path: L.prog }), q({ student_id: '01000000003', name: 'Mona', score: 4, questions_json: '[2]', dedupe_key: 'c:2', lesson_path: L.prog })];
+    seedQ(be, list, heads); be.edit('QuizResults', { student_id: '01000000003' }, { name: '', questions_json: '' }); be.runJob('repairLayout'); eq(be.columns('QuizResults'), Q); eq(be.rows('QuizResults'), list);
+  });
+
+  it('until it is folded, a value that is only in the second copy is still shown', () => {
+    const be = start(), sara = be.student('Sara', { phone: '01000000002' }); seedQ(be, [q()], Q.slice(0, 11).concat('quiz_title', 'score', Q.slice(11))); be.edit('QuizResults', { student_id: sara.phone }, { quiz_title: '', score: '' });
+    [be.send('get_my_results', {}, sara), be.send('admin_get_all', {}, be.owner)].forEach(r => { eq(r.quiz_results.length, 1); has(r.quiz_results[0], { quiz_title: 'Quiz', score: 3, total: 5 }); });
+  });
 
   it('is left alone when the two columns disagree', () => { const be = twice(); be.edit('QuizResults', { student_id: '01000000003' }, { questions_json: '[3]' }); quietly(be, () => be.runJob('repairLayout')); ok(/NOT changed/.test(log(be))); });
 });

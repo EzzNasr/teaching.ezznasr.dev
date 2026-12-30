@@ -8,7 +8,7 @@ Uses tests/walk-harness.html (its own page; the Follow-up page is wired by S1). 
 import os
 import threading
 from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from site_server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 from playwright.sync_api import sync_playwright
 

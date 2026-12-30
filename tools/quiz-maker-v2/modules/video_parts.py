@@ -7,6 +7,7 @@ import tkinter as tk
 from tkinter import messagebox
 
 from modules import background, common, drive_bridge, theme
+from modules import video_slots, window_size
 
 MAX_PARTS = 20
 
@@ -19,7 +20,7 @@ class PartsDialog(tk.Toplevel):
         self._parent, self._lesson_key, self._lesson_title = parent, lesson_key, title
         self._index_path, self._on_saved = index_path, on_saved
         self.rows = []       # [(title StringVar, url StringVar)]
-        common.fit_geometry(self, 820, 460, min_w=620, min_h=320)
+        window_size.fit_geometry(self, 820, 460, min_w=620, min_h=320)
 
         tk.Label(self, text="Students see these parts as a list above the player, in this order. One lock, one payment, "
                             "one quiz and one assignment cover all of them. A title is optional (\u201cPart 2\u201d is "
@@ -104,7 +105,7 @@ class PartsDialog(tk.Toplevel):
             return
         self.status_var.set("Saving\u2026")
         if background.run_in_background(
-                self._parent, lambda job: common.set_lesson_video_parts(
+                self._parent, lambda job: video_slots.set_lesson_video_parts(
                     *self._cfg, self._lesson_key, parts, self._lesson_title, self._index_path),
                 self._saved, self._save_failed, name="Saving the video parts", disable=[self.save_btn, self.add_btn]) is None:
             self.status_var.set("Another task is still running. Try again when it is done.")

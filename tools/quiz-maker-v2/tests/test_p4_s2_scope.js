@@ -188,11 +188,9 @@ const A = ctx => ctx.P4_ACTIONS;
 // ---------------------------------------------------------------- router coverage
 {
   const api = build(), c = api.env.ctx;
-  const body = require('./harness').coreText().slice(require('./harness').coreText().indexOf('function doPost(e)'));
-  const sw = body.slice(0, body.indexOf('\nfunction ', 10));
-  const cases = [...new Set([...sw.matchAll(/case "([A-Za-z0-9_]+)"/g)].map(m => m[1]))];
+  const cases = Object.keys(require('./harness').routes());
   const missing = cases.filter(a => !Object.prototype.hasOwnProperty.call(c.P4_ACTIONS, a));
-  t('every doPost case has a P4_ACTIONS row (' + cases.length + ' cases)', cases.length > 60 && missing.length === 0, missing.join(','));
+  t('every route has a P4_ACTIONS row (' + cases.length + ' cases)', cases.length > 60 && missing.length === 0, missing.join(','));
   const contract = ['upload_attachment', 'delete_attachment', 'admin_set_video', 'admin_list_videos', 'admin_set_quiz_content', 'admin_get_quiz_content', 'admin_set_written_models', 'admin_get_written_models', 'admin_set_lesson_lock', 'admin_set_quiz_lock', 'admin_set_lesson_tags', 'admin_list_lesson_tags', 'admin_list_lessons', 'admin_set_requirement', 'admin_grant_access', 'admin_grant_quiz_access', 'admin_revoke_access', 'admin_revoke_quiz_access', 'admin_group_add', 'admin_group_remove', 'admin_group_grant_access', 'admin_group_grant_quiz_access', 'admin_group_revoke_access', 'admin_group_revoke_quiz_access', 'admin_list_groups', 'admin_get_all', 'admin_access_overview', 'admin_list_payments', 'admin_decide_payment', 'admin_followup_overview', 'admin_followup_set_attendance', 'admin_followup_save_group', 'admin_followup_save_templates', 'admin_student_summary', 'admin_monthly_review', 'admin_log_parent_notification', 'admin_list_parent_notifications', 'admin_grading_queue', 'admin_grade_written', 'get_written_image', 'admin_migrate_lesson_keys', 'p3_admin_set_role', 'p3_admin_backfill_submission', 'p3_admin_bulk_preview', 'p3_admin_bulk_grant', 'p3_admin_bulk_revoke', 'ping', 'p4_session_scope', 'p4_admin_set_teacher', 'p4_admin_list_teachers', 'p4_admin_set_group_owner', 'p4_admin_tg_unlink', 'p4_admin_list_edit_log', 'p4_admin_teacher_stats', 'p4_teacher_update_student', 'p4_teacher_set_assistant', 'p4_teacher_list_assistants', 'p4_teacher_revoke_assistant', 'p4_tg_link_start', 'p4_tg_status', 'p4_tg_unlink',
     'admin_fu2_mark_done',   // integration: follow-up v2 "reminder sent / advance done" (routed by FollowupRouter.gs, not a doPost case)
     'admin_fu2_tq_quizzes', 'admin_fu2_tq_marks', 'admin_fu2_tq_queue', 'admin_fu2_tq_template'];   // WhatsApp B2 (FollowupTeacher.gs, routed by FollowupRouter.gs)
@@ -438,7 +436,7 @@ const A = ctx => ctx.P4_ACTIONS;
   vm.runInContext('function p4f_admin_get_all() { throw new Error("x"); }', c);
   r = run('admin_get_all', { ok: true }, S);
   t('p4_filter: a throwing filter fails closed', NOT_AUTH(r));
-  t('p4_filter works through _p2Post (name, resp, payload)', (() => { const out = c._p2Post('p4_filter', JSON.parse(J(videos)), Object.assign({ action: 'admin_list_videos' }, S)); return out.videos.length === 2; })());
+  t('p4_filter keeps only the videos of this teacher', (() => { const out = c.p4_filter(JSON.parse(J(videos)), Object.assign({ action: 'admin_list_videos' }, S)); return out.videos.length === 2; })());
 }
 
 // ---------------------------------------------------------------- session scope and ping

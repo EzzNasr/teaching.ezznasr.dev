@@ -97,7 +97,7 @@ def apply(root):
     st.layout("Pages.TNotebook.Tab", [])
     st.configure("Pages.TNotebook.Tab", padding=0)
 
-    # Dialogs built anywhere (common.py's question dialogs, confirm boxes...) get the same look.
+    # Dialogs built anywhere (question dialogs, confirm boxes...) get the same look.
     root.bind_class("Toplevel", "<Map>", _skin_new_toplevel, add="+")
 
 

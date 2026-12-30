@@ -1,12 +1,11 @@
 // Videos: lesson videos, one or several parts per lesson. A locked video's link is only sent to a student with access.
 
 // -- Videos: locked / unlocked lesson videos ---------------------------------
-// One row per (lesson, slot). See the "Video lock" note at the top of this file.
+// One row per (lesson, slot).
 // Reads (get_video) never create or edit anything; the tab and its columns are
 // only ever created inside admin_set_video's lock.
 
 var VIDEO_SLOTS = { lesson: 1, quiz: 1, assignment: 1 };
-var VIDEO_HEADERS = ["lesson", "slot", "embed_url", "locked", "updated_at", "title"];
 var VIDEO_CACHE_SECONDS = 60;
 
 // ---- a lesson in several parts ----------------------------------------------------------------
@@ -22,8 +21,8 @@ function _videoPartNo(slot) {          // "lesson" -> 1, "lesson-3" -> 3, anythi
 }
 
 // The Videos rows as the API shows them: part rows are folded into their lesson's "lesson" row.
-function _videoRowsForApi(sheet) {
-  var rows = sheet && sheet.getLastRow() >= 2 ? _sheetValuesAsObjects(sheet) : [];
+function _videoRowsForApi() {
+  var rows = db_("Videos").objects();
   var out = [], byLesson = {};
   rows.forEach(function (r) {
     var v = { lesson: String(r.lesson || ""), slot: String(r.slot || ""), embed_url: String(r.embed_url || ""),
@@ -90,47 +89,28 @@ function _videoCacheKey(lesson, slot) {
   return "vid:" + _md5(lesson + "|" + slot);
 }
 
-// Header name -> column, or a readable error if a needed header is gone. Never
-// guesses a column: a damaged tab means "no access", not a write/read in the wrong place.
-function _needCols(sheet, tab, names) {
-  var idx = _headerIndex(sheet);
-  names.forEach(function (n) {
-    if (!idx[n]) throw new Error('The ' + tab + ' sheet is missing the "' + n + '" column (renamed or deleted?).');
-  });
-  return idx;
+// Every Videos row. A renamed or deleted column stops the request: a damaged tab means "no access", never a wrong cell.
+function _videoRows(table) {
+  return table.count() ? table.need(["lesson", "slot", "embed_url", "locked"]).rows() : [];
 }
 
-function _videoCols(sheet) {
-  return _needCols(sheet, "Videos", ["lesson", "slot", "embed_url", "locked"]);
-}
-
-function _findVideoRow(sheet, lesson, slot) {
-  var last = sheet.getLastRow();
-  if (last < 2) return null;
-  var c = _videoCols(sheet);
-  var values = sheet.getRange(2, 1, last - 1, sheet.getLastColumn()).getValues();
-  for (var i = 0; i < values.length; i++) {
-    if (_canonKey(String(values[i][c.lesson - 1]).trim().toLowerCase()) === lesson &&
-        String(values[i][c.slot - 1]).trim().toLowerCase() === slot) {
-      return { row: i + 2, cols: c, embed_url: String(values[i][c.embed_url - 1]).trim(),
-               locked: _isLockedCell(values[i][c.locked - 1]) };
-    }
-  }
-  return null;
+function _findVideoRow(rows, lesson, slot) {
+  return rows.filter(function (r) {
+    return _canonKey(String(r.lesson).trim().toLowerCase()) === lesson && String(r.slot).trim().toLowerCase() === slot;
+  }).map(function (r) {
+    return { row: r._row, embed_url: String(r.embed_url).trim(), locked: _isLockedCell(r.locked), dated: r.hasOwnProperty("updated_at") };
+  })[0] || null;
 }
 
 // A lesson's part rows (the "lesson" row included), in part order. The first row wins if a slot is there twice.
-function _videoPartRows(sheet, lesson) {
-  var last = sheet.getLastRow();
-  if (last < 2) return [];
-  var c = _videoCols(sheet), out = [], seen = {};
-  sheet.getRange(2, 1, last - 1, sheet.getLastColumn()).getValues().forEach(function (r, i) {
-    if (_canonKey(String(r[c.lesson - 1]).trim().toLowerCase()) !== lesson) return;
-    var n = _videoPartNo(r[c.slot - 1]);
+function _videoPartRows(rows, lesson) {
+  var out = [], seen = {};
+  rows.forEach(function (r) {
+    if (_canonKey(String(r.lesson).trim().toLowerCase()) !== lesson) return;
+    var n = _videoPartNo(r.slot);
     if (!n || seen[n]) return;
     seen[n] = true;
-    out.push({ n: n, row: i + 2, embed_url: String(r[c.embed_url - 1]).trim(), locked: _isLockedCell(r[c.locked - 1]),
-               title: c.title ? String(r[c.title - 1] == null ? "" : r[c.title - 1]) : "" });
+    out.push({ n: n, row: r._row, embed_url: String(r.embed_url).trim(), locked: _isLockedCell(r.locked), title: String(r.title == null ? "" : r.title) });
   });
   return out.sort(function (a, b) { return a.n - b.n; });
 }
@@ -142,16 +122,15 @@ function _lookupVideo(lesson, slot) {
   var ck = _videoCacheKey(lesson, slot);
   var hit = cache.get(ck);
   if (hit) { try { return JSON.parse(hit); } catch (e) { /* fall through and re-read */ } }
-  var sheet = _ss().getSheetByName("Videos");
-  var rec = null;
-  if (sheet && slot === "lesson") {
-    var parts = _videoPartRows(sheet, lesson).filter(function (p) { return p.embed_url; });
+  var rows = _videoRows(db_("Videos")), rec = null;
+  if (slot === "lesson") {
+    var parts = _videoPartRows(rows, lesson).filter(function (p) { return p.embed_url; });
     if (parts.length) {
       rec = { embed_url: parts[0].embed_url, locked: parts.some(function (p) { return p.locked; }) };
       if (parts.length > 1) rec.parts = parts.map(function (p) { return { title: p.title, embed_url: p.embed_url }; });
     }
   } else {
-    var found = sheet ? _findVideoRow(sheet, lesson, slot) : null;
+    var found = _findVideoRow(rows, lesson, slot);
     rec = found && found.embed_url ? { embed_url: found.embed_url, locked: found.locked } : null;
   }
   cache.put(ck, JSON.stringify(rec), VIDEO_CACHE_SECONDS);
@@ -164,16 +143,10 @@ function _lookupVideo(lesson, slot) {
 // just means "not signed in". Every caller treats "stale" like "none".
 function _sessionState(payload) {
   if (!payload.student_id || !payload.session_token) return "none";
-  var values = _students().getDataRange().getValues();
-  var c = _studentCols(values[0]);
-  var target = _normalizePhone(payload.student_id);
-  for (var i = 1; i < values.length; i++) {
-    if (_phonesMatch(values[i][c.phone - 1], target)) {
-      if (String(values[i][c.session_token - 1]) !== String(payload.session_token)) return "stale";
-      return (c.is_admin && _isTruthyFlag(values[i][c.is_admin - 1])) ? "admin" : "student";
-    }
-  }
-  return "none";
+  var student = _findStudentRow(_students(), payload.student_id);
+  if (!student) return "none";
+  if (String(student.session_token || "") !== String(payload.session_token)) return "stale";
+  return student.is_admin ? "admin" : "student";
 }
 
 // The desktop app authenticates with ADMIN_TOKEN ("token"); the web dashboards
@@ -211,15 +184,14 @@ function handleGetVideo(payload) {
   }
   var info = _payInfo();
   if (who === "student") {
-    var ss = _ss();
-    var acc = _accessState(ss, payload.student_id, key.lesson);
+    var acc = _accessState(payload.student_id, key.lesson);
     if (acc.active) {
       if (rec) return withParts({ ok: true, found: true, locked: true, embed_url: rec.embed_url }, true);
       return { ok: true, found: true, locked: true, no_video: true };
     }
     var out = { ok: true, found: true, locked: true, need: "payment" };
     if (!rec) out.no_video = true;
-    var req = _latestRequest(ss, payload.student_id, key.lesson);
+    var req = _latestRequest(payload.student_id, key.lesson);
     if (req) out.request = req;                    // "pending" (waiting for you) or "rejected"
     if (acc.expired) out.expired = acc.expired;    // their access ended on this date
     if (info) out.pay_info = info;
@@ -255,31 +227,28 @@ function handleAdminSetVideo(payload) {
   var wantLocked = hasLocked ? _isLockedCell(payload.locked) : null;
 
   var result = _withLock(function () {
-    var ss = _ss();
-    var sheet = ss.getSheetByName("Videos");
-    var found = sheet ? _findVideoRow(sheet, key.lesson, key.slot) : null;
+    var table = db_("Videos"), rows = _videoRows(table), found = _findVideoRow(rows, key.lesson, key.slot);
     var now = _fmt(new Date(), TZ, true);
-    var more = sheet && key.slot === "lesson" ? _videoPartRows(sheet, key.lesson).filter(function (p) { return p.n > 1; }) : [];
+    var more = key.slot === "lesson" ? _videoPartRows(rows, key.lesson).filter(function (p) { return p.n > 1; }) : [];
 
     if (embed === "") {                                   // clear the slot
       if (more.length) throw new Error("This lesson's video has several parts. Edit its list of parts instead of clearing it.");
-      if (found) sheet.deleteRows(found.row, 1);
+      if (found) table.remove(found.row);
       return { ok: true, lesson: key.lesson, slot: key.slot, cleared: !!found };
     }
     if (found) {                                          // update in place
-      var c = found.cols;
-      if (hasUrl) sheet.getRange(found.row, c.embed_url).setNumberFormat("@").setValue(embed);
-      if (hasLocked) sheet.getRange(found.row, c.locked).setValue(wantLocked);
-      if (hasLocked) more.forEach(function (p) { sheet.getRange(p.row, c.locked).setValue(wantLocked); });   // one lock for all parts
-      if (c.updated_at) sheet.getRange(found.row, c.updated_at).setNumberFormat("@").setValue(now);
+      var change = {};
+      if (hasUrl) change.embed_url = embed;
+      if (hasLocked) change.locked = wantLocked;
+      if (found.dated) change.updated_at = now;
+      table.update(found.row, change);
+      if (hasLocked) table.updateAll(more.map(function (p) { return { _row: p.row, locked: wantLocked }; }));   // one lock for all parts
       return { ok: true, lesson: key.lesson, slot: key.slot,
                embed_url: hasUrl ? embed : found.embed_url, locked: hasLocked ? wantLocked : found.locked };
     }
     if (!hasUrl) throw new Error("No video is set for this slot yet — send video_url first.");
-    sheet = _sheetByName(ss, "Videos", VIDEO_HEADERS);    // created only here, inside the lock
-    _ensureColumns(sheet, VIDEO_HEADERS);
     var locked = hasLocked ? wantLocked : true;           // new videos start locked
-    _appendByHeader(sheet, { lesson: key.lesson, slot: key.slot, embed_url: embed, locked: locked, updated_at: now });
+    table.add({ lesson: key.lesson, slot: key.slot, embed_url: embed, locked: locked, updated_at: now });
     return { ok: true, lesson: key.lesson, slot: key.slot, embed_url: embed, locked: locked };
   });
   CacheService.getScriptCache().remove(_videoCacheKey(key.lesson, key.slot));
@@ -306,28 +275,18 @@ function handleAdminSetVideoParts(payload) {
   });
 
   var result = _withLock(function () {
-    var ss = _ss();
-    var sheet = _sheetByName(ss, "Videos", VIDEO_HEADERS);
-    _ensureColumns(sheet, VIDEO_HEADERS);
-    var c = _needCols(sheet, "Videos", VIDEO_HEADERS);
-    var have = _videoPartRows(sheet, lesson), rowOf = {};
+    var table = db_("Videos").prepare(), have = _videoPartRows(_videoRows(table), lesson), rowOf = {};
     have.forEach(function (p) { rowOf[p.n] = p.row; });
     var locked = have.length ? have.some(function (p) { return p.locked; }) : true;
-    var now = _fmt(new Date(), TZ, true);
+    var now = _fmt(new Date(), TZ, true), changed = [], added = [];
     parts.forEach(function (p, i) {
-      var n = i + 1, slot = n === 1 ? "lesson" : "lesson-" + n;
-      if (!rowOf[n]) {
-        _appendByHeader(sheet, { lesson: lesson, slot: slot, embed_url: p.embed_url, locked: locked, updated_at: now });
-        rowOf[n] = sheet.getLastRow();
-      } else {
-        sheet.getRange(rowOf[n], c.embed_url).setNumberFormat("@").setValue(p.embed_url);
-        sheet.getRange(rowOf[n], c.locked).setValue(locked);
-        sheet.getRange(rowOf[n], c.updated_at).setNumberFormat("@").setValue(now);
-      }
-      sheet.getRange(rowOf[n], c.title).setNumberFormat("@").setValue(p.title);   // text, so a title starting with "=" is never a formula
+      var n = i + 1, rec = { embed_url: p.embed_url, locked: locked, updated_at: now, title: p.title };
+      if (rowOf[n]) { rec._row = rowOf[n]; changed.push(rec); }
+      else { rec.lesson = lesson; rec.slot = n === 1 ? "lesson" : "lesson-" + n; added.push(rec); }
     });
-    have.filter(function (p) { return p.n > parts.length; }).map(function (p) { return p.row; })
-      .sort(function (a, b) { return b - a; }).forEach(function (r) { sheet.deleteRows(r, 1); });
+    table.updateAll(changed);
+    table.addAll(added);
+    table.remove(have.filter(function (p) { return p.n > parts.length; }).map(function (p) { return p.row; }));
     return { ok: true, lesson: lesson, locked: locked, parts: parts };
   });
   CacheService.getScriptCache().remove(_videoCacheKey(lesson, "lesson"));
@@ -342,5 +301,5 @@ function _videoIdOf(embed) {
 
 function handleAdminListVideos(payload) {
   _requireAdminAny(payload);
-  return { ok: true, videos: _videoRowsForApi(_ss().getSheetByName("Videos")) };
+  return { ok: true, videos: _videoRowsForApi() };
 }

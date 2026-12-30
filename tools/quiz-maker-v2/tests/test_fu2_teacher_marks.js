@@ -153,8 +153,8 @@ t('live send queued for the parent, counted as a parent message', r.ok && r.queu
 r = as(W.T, { action: 'admin_fu2_tq_marks', quiz: QM });
 const s1 = (r.rows.filter(x => x.student_key === C._phoneKey(S1PHONE))[0] || {}).sent || {};
 t('marks: a live message waiting in the queue shows as queued', s1.parents && s1.parents.status === 'queued' && !s1.students, J(s1));
-const wsh = C._dataSs().getSheetByName(C.FU2_WA_SHEET);
-C.fu2_wa_rows_(wsh).filter(x => x.mode === 'live').forEach(x => { x.status = 'sent'; x.sent_at = '2026-12-20 10:00:00'; C.fu2_wa_write_(wsh, x._row, x); });
+const waTable = C.db_('WaOutbox');
+waTable.rows().filter(x => x.mode === 'live').forEach(x => waTable.update(x._row, { status: 'sent', sent_at: '2026-12-20 10:00:00' }));
 r = as(W.T, { action: 'admin_fu2_tq_marks', quiz: QM });
 const s2 = (r.rows.filter(x => x.student_key === C._phoneKey(S1PHONE))[0] || {}).sent || {};
 t('marks: once the phone sent it, it shows as sent with the time', s2.parents && s2.parents.status === 'sent' && s2.parents.at === '2026-12-20 10:00:00', J(s2));

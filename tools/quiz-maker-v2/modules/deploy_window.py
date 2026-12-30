@@ -13,7 +13,8 @@ import time
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from modules import background, common, deploy_flow, theme
+from modules import background, deploy_flow, theme
+from modules import window_size
 
 
 
@@ -26,7 +27,7 @@ class DeployConfirmDialog(tk.Toplevel):
         self.site_root, self.dry_run = site_root, dry_run
         self.result = None                     # {"allow_branch": bool} when confirmed
         self.title("Check the backend deploy" if dry_run else "Deploy the backend to live")
-        common.fit_geometry(self, 760, 700, min_w=560, min_h=480)
+        window_size.fit_geometry(self, 760, 700, min_w=560, min_h=480)
         P = theme.P
 
         files = deploy_flow.files_to_sync(site_root)
@@ -88,7 +89,7 @@ class DeployConfirmDialog(tk.Toplevel):
         tk.Button(foot, text="Cancel", command=self.destroy).pack(side="right", padx=(0, 6))
         self._refresh()
         self.transient(parent)
-        common.safe_grab(self)
+        window_size.safe_grab(self)
         self.bind("<Escape>", lambda _e: self.destroy())
 
     def _refresh(self):
@@ -110,7 +111,7 @@ class DeployProgressWindow(tk.Toplevel):
         super().__init__(app)
         self.app, self.site_root, self.dry_run = app, site_root, dry_run
         self.title("Backend check" if dry_run else "Backend deploy")
-        common.fit_geometry(self, 760, 680, min_w=560, min_h=460)
+        window_size.fit_geometry(self, 760, 680, min_w=560, min_h=460)
         self.transient(app)
         self.lines = queue.Queue()
         self.proc = None

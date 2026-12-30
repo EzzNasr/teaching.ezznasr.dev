@@ -3,12 +3,12 @@
 // Everything the access dashboard shows, in one round trip. Read-only.
 function handleAdminAccessOverview(payload) {
   _requireAdminAny(payload);
-  var ss = _ss();
   var today = _todayCairo();
   var tz = TZ;
 
+  var students = db_("Students").objects();
   var nameByKey = {};
-  _sheetValuesAsObjects(_students()).forEach(function (r) {
+  students.forEach(function (r) {
     var k = _phoneKey(r.phone);
     if (k && !nameByKey.hasOwnProperty(k)) nameByKey[k] = String(r.display_name == null ? "" : r.display_name);
   });
@@ -18,40 +18,35 @@ function handleAdminAccessOverview(payload) {
   }
 
   // Roster for the group picker: every registered student (admin-only endpoint).
-  var roster = _sheetValuesAsObjects(_students()).map(function (r) {
+  var roster = students.map(function (r) {
     return { phone: String(r.phone == null ? "" : r.phone), name: String(r.display_name == null ? "" : r.display_name),
              year: String(r.year == null ? "" : r.year) };
   }).filter(function (r) { return _phoneKey(r.phone); })
     .sort(function (a, b) { return (a.name || a.phone).toLowerCase() < (b.name || b.phone).toLowerCase() ? -1 : 1; });
 
-  var vSheet = ss.getSheetByName("Videos");
-  var videos = _videoRowsForApi(vSheet);
+  var videos = _videoRowsForApi();
 
-  var qSheet = ss.getSheetByName("Quizzes");
-  var quizzes = (qSheet && qSheet.getLastRow() >= 2 ? _sheetValuesAsObjects(qSheet) : []).map(function (r) {
+  var quizzes = db_("Quizzes").objects().map(function (r) {
     return { lesson: String(r.lesson || ""), locked: _isLockedCell(r.locked), updated_at: String(r.updated_at || "") };
   });
 
-  var lSheet = ss.getSheetByName("Lessons");
-  var lessonLocks = (lSheet && lSheet.getLastRow() >= 2 ? _sheetValuesAsObjects(lSheet) : []).map(function (r) {
+  var lessonLocks = db_("Lessons").objects().map(function (r) {
     return { lesson: String(r.lesson || ""), locked: _isLockedCell(r.locked), updated_at: String(r.updated_at || "") };
   });
 
-  var gSheet = ss.getSheetByName("Groups");
   var groupsByKey = {};
-  _groupMembers(gSheet, "", who).forEach(function (m) {
+  _groupMembers("", who).forEach(function (m) {
     var k = _groupKey(m.group);
     if (!groupsByKey[k]) groupsByKey[k] = { group: m.group, members: [] };
     groupsByKey[k].members.push({ phone: m.phone, name: m.name, known_student: m.known_student });
   });
-  var groupSpellings = _groupSpellings(gSheet);
+  var groupSpellings = _groupSpellings();
   var groups = Object.keys(groupsByKey).map(function (k) {
-    var g = groupsByKey[k]; g.group = groupSpellings[k] || g.group; g.grants = _groupGrantsForApi(ss, k); return g;
+    var g = groupsByKey[k]; g.group = groupSpellings[k] || g.group; g.grants = _groupGrantsForApi(k); return g;
   }).sort(function (a, b) { return a.group.toLowerCase() < b.group.toLowerCase() ? -1 : 1; });
 
-  var pSheet = ss.getSheetByName("Payments");
-  var wallets = typeof pi_walletByPayment_ === "function" ? pi_walletByPayment_(ss) : {};   // PaymentIntake.gs: SMS wallet per payment
-  var payRows = (pSheet && pSheet.getLastRow() >= 2 ? _sheetValuesAsObjects(pSheet) : []).map(function (r) {
+  var wallets = typeof pi_walletByPayment_ === "function" ? pi_walletByPayment_() : {};   // PaymentIntake.gs: SMS wallet per payment
+  var payRows = db_("Payments").objects().map(function (r) {
     return { payment_id: String(r.payment_id || "").trim(), phone: String(r.phone || ""), name: String(r.name || ""),
              scope: String(r.scope || "").trim().toLowerCase(), reference: String(r.reference || ""), note: String(r.note || ""),
              status: String(r.status || "").trim().toLowerCase(), created_at: String(r.created_at || ""),
@@ -61,8 +56,7 @@ function handleAdminAccessOverview(payload) {
   var statusById = {};
   payRows.forEach(function (p) { if (p.payment_id) statusById[p.payment_id] = p.status; });
 
-  var eSheet = ss.getSheetByName("Entitlements");
-  var access = (eSheet && eSheet.getLastRow() >= 2 ? _sheetValuesAsObjects(eSheet) : []).map(function (r) {
+  var access = db_("Entitlements").objects().map(function (r) {
     var scope = String(r.scope || "").trim().toLowerCase();
     var ymd = _ymdOf(r.expires_at, tz);
     var pid = _sourcePayment(r.source);
@@ -114,8 +108,7 @@ function handleAdminAccessOverview(payload) {
   lessonLocks = _withTeacherDefaultLocks_(lessonLocks, allLessons);
   lessonLocks.forEach(function (l) { if (l.locked) counts.lessons_locked++; });
 
-  var qaSheet = ss.getSheetByName("QuizAccess");
-  var quizAccess = (qaSheet && qaSheet.getLastRow() >= 2 ? _sheetValuesAsObjects(qaSheet) : []).map(function (r) {
+  var quizAccess = db_("QuizAccess").objects().map(function (r) {
     var ymd = _ymdOf(r.expires_at, tz);
     var state;
     if (ymd === null) state = "invalid";

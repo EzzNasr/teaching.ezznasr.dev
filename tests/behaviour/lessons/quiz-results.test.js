@@ -37,6 +37,14 @@ describe('handing in a quiz', () => {
     has(hand(be, sara, marked({ client_id: 'attempt-0002' })), { ok: true }); eq(be.rows('QuizResults').length, 2, 'a real second try is kept');
   });
 
+  it('sent twice at the same moment, it is still saved once, with one file and one message', () => {
+    const be = start({ props: tg }), sara = be.student('Sara'), mona = be.student('Mona'); hand(be, mona, marked({ client_id: 'attempt-0009' })); const before = news(be, /Quiz completed/).length;
+    const drive = be.world.folders.QUIZ, save = drive.createFile; let second;        // the second copy arrives while the first is still saving its file
+    drive.createFile = function (blob) { drive.createFile = save; second = hand(be, sara, marked()); return save.call(drive, blob); };
+    const first = hand(be, sara, marked()); drive.createFile = save; ok(second, 'the second copy was never sent'); eq([first.ok, second.ok], [true, true], 'both pages are told it is saved');
+    eq(be.rows('QuizResults').filter(r => r.student_id === sara.phone).length, 1); eq(be.files('QUIZ').length, 2); eq(news(be, /Quiz completed/).length - before, 1);
+  });
+
   it('an old page without an attempt number is recognised by student, lesson and start time', () => {
     const be = start(), sara = be.student('Sara'), mona = be.student('Mona'), old = o => marked(Object.assign({ client_id: undefined }, o));
     hand(be, sara, old()); has(quietly(be, () => hand(be, sara, old())), { duplicate: true });
@@ -137,6 +145,18 @@ describe('looking at the answers after a quiz', () => {
     eq(v.items.map(x => [x.i, x.type, x.status, x.is_correct]), [[0, 'mcq', 'correct', true], [1, 'mcq', 'wrong', false], [2, 'truefalse', 'wrong', false], [3, 'match', 'wrong', false], [4, 'mcq', 'wrong', false], [5, 'written', 'wrong', false]]);
     has(v.items[0], { question: 'What is 2 + 2?', your_answer: '4', correct_answer: '4', explain: 'SECRET-WHY', marks: 1 }); has(v.items[4], { bonus: true, marks: 3 }); has(v.items[5], { max: 5, correct_answer: '' });
   });
+
+  it('a row deleted from the sheet at that very moment never shows another student\'s answers', () => {
+    const be = ready(), [omar, sara, mona] = ['Omar', 'Sara', 'Mona'].map(n => be.student(n));
+    hand(be, omar, raw([], { client_id: 'attempt-omar' })); hand(be, sara, raw(RIGHT, { client_id: 'attempt-sara' })); hand(be, mona, raw([], { client_id: 'attempt-mona' }));
+    const before = review(be, sara).review; eq(before.client_id, 'attempt-sara');
+    be.deleteRowAfterRead('QuizResults', { student_id: omar.phone }); eq(review(be, sara).review, before); eq(be.rows('QuizResults').length, 2);
+  });
+
+  ['lesson_path', 'quiz_title', 'subject'].forEach(col => it('an older results sheet without the column ' + col + ' still shows the answers', () => {
+    const be = ready(), sara = be.student('Sara'); hand(be, sara, raw(RIGHT)); const score = review(be, sara).review.score;
+    be.loseColumn('QuizResults', col); eq((review(be, sara).review || {}).score, score);
+  }));
 
   it('shows the latest try, or the one that is asked for', () => {
     const be = ready(), sara = be.student('Sara'); hand(be, sara, raw([])); be.wait({ hours: 1 }); hand(be, sara, raw(RIGHT, { client_id: 'attempt-0002', start_time: '2026-12-01T10:50:00Z' }));

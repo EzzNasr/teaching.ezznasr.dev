@@ -11,7 +11,7 @@ deleted after a confirm. A lesson the owner made without a quiz or an
 assignment offers only the lesson video and files. A lesson outside his subjects says so. 390 px and 1280 px, light and dark, Arabic and English (nothing left untranslated), no sideways scroll."""
 import json, os, sys, tempfile, threading
 from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from site_server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))

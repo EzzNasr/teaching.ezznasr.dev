@@ -81,10 +81,17 @@ function _phoneKey(s) {
 // Submissions directly — Code.gs never needs to open individual Drive
 // JSON files to answer a dashboard query.
 
+// Opening a spreadsheet is slow, and one request asks for it many times: each one is opened once per request.
+var OPEN_BOOKS_ = {};
+function _openBook(id) {
+  if (!OPEN_BOOKS_[id]) OPEN_BOOKS_[id] = SpreadsheetApp.openById(id);
+  return OPEN_BOOKS_[id];
+}
+
 function _ss() {
   var id = _props().getProperty("STUDENTS_SHEET_ID");
   if (!id) throw new Error("STUDENTS_SHEET_ID isn't set in Script Properties.");
-  return SpreadsheetApp.openById(id);
+  return _openBook(id);
 }
 
 // QuizResults/Submissions grow every time a student takes a quiz or
@@ -102,7 +109,7 @@ function _ss() {
 // don't migrate. See DEPLOY.md for the one-time migration steps.
 function _dataSs() {
   var id = _props().getProperty("DATA_SHEET_ID");
-  return id ? SpreadsheetApp.openById(id) : _ss();
+  return id ? _openBook(id) : _ss();
 }
 
 // Creates the tab (with header row) on first use if it doesn't exist yet.
@@ -152,6 +159,16 @@ function _headerIndex(sheet) {
   return idx;
 }
 
+// Header name -> column, or a readable error if a needed header is gone. Never
+// guesses a column: a damaged tab means "no access", not a write/read in the wrong place.
+function _needCols(sheet, tab, names) {
+  var idx = _headerIndex(sheet);
+  names.forEach(function (n) {
+    if (!idx[n]) throw new Error('The ' + tab + ' sheet is missing the "' + n + '" column (renamed or deleted?).');
+  });
+  return idx;
+}
+
 // Writes one row by header NAME (so column order never matters), with every
 // PLAIN_TEXT_HEADERS cell forced to Plain Text first (one API call, whatever
 // the column count). Returns the 1-based row number it wrote.
@@ -193,18 +210,6 @@ function _colLetter(n) {
   return s;
 }
 
-// Keys already stored in the sheet's dedupe_key column, as a lookup set.
-function _existingKeys(sheet) {
-  var col = _headerIndex(sheet)["dedupe_key"];
-  var last = sheet.getLastRow();
-  var set = {};
-  if (!col || last < 2) return set;
-  sheet.getRange(2, col, last - 1, 1).getValues().forEach(function (r) {
-    if (r[0]) set[String(r[0])] = true;
-  });
-  return set;
-}
-
 // Candidate keys for "have we already stored this?". The FIRST one is what
 // gets stored. With a client_id it's exact. Without one (a page still
 // running the old cached JS) a quiz falls back to student+lesson+start time
@@ -226,10 +231,6 @@ function _submissionKeys(p) {
   if (isNaN(t)) return [base];
   var bucket = Math.floor(t / 120000);
   return [base + "|" + bucket, base + "|" + (bucket - 1)];
-}
-
-function _anySeen(seen, keys) {
-  return keys.some(function (k) { return seen[k]; });
 }
 
 // One cell coming OUT to the dashboards. Date cells (Sheets auto-converted

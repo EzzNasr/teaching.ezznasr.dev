@@ -111,7 +111,7 @@ const phonesIn = (api, [book, tab, headers, col]) => (grid(api, book, tab) || []
 // ---------------------------------------------------------------- failure leaves everything unchanged
 function sabotage(api, book, tab, how) {
   const sh = api.getSS(book).getSheetByName(tab), orig = sh.getRange.bind(sh);
-  sh.getRange = (...a) => { const rg = orig(...a); if (how === 'values') { rg.setValues = () => { throw new Error('boom: ' + tab); }; } else { rg.setValue = () => { throw new Error('boom: ' + tab); }; } return rg; };
+  sh.getRange = (...a) => { const rg = orig(...a); if (how === 'values') { rg.setValues = () => { throw new Error('boom: ' + tab); }; } else { rg.setValue = rg.setValues = () => { throw new Error('boom: ' + tab); }; } return rg; };
 }
 {
   const api = build(); api.on(); seed(api);

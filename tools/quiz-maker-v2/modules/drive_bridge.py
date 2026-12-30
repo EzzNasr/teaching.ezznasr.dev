@@ -104,7 +104,7 @@ def delete_attachment(web_app_url, admin_token, file_id):
 
 
 def test_connection(web_app_url, admin_token):
-    """Ping the bridge. Returns the full response: with the Phase 4 backend it also carries
+    """Ping the bridge. Returns the full response: it also carries
     {"kind", "subjects", "name"} (owner / teacher); see teacher_mode.identity_from_ping()."""
     payload = {"action": "ping", "token": admin_token}
     return _post_json(web_app_url, payload)

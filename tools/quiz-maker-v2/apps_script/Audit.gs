@@ -3,22 +3,6 @@
 // Phase 2 core helpers (owned by Session 5). Paste into Apps Script as its own file.
 // Contract: docs/contract.md. Only declarations here - nothing runs at load time.
 
-// Router hook: doPost's Phase 2 `case` lines call this with the handler's name.
-function _p2Call(handlerName, payload) {
-  var fn = (typeof globalThis !== "undefined" ? globalThis : this)[handlerName];
-  if (typeof fn !== "function") {
-    return { ok: false, error: "Not implemented yet: " + handlerName.replace(/^p2_/, ""), not_implemented: true };
-  }
-  return fn(payload);
-}
-
-// Like _p2Call, but when the Phase 2 handler is not pasted yet the OLD handler answers, so an
-// action that worked before Phase 2 (the two follow-up actions) never regresses to "not implemented".
-function _p2CallOr(handlerName, fallback, payload) {
-  var fn = (typeof globalThis !== "undefined" ? globalThis : this)[handlerName];
-  return typeof fn === "function" ? fn(payload) : fallback(payload);
-}
-
 // Feature flags are Script Properties (FF_CAMERA, FF_DEFERRED_ANSWERS, FF_GRADING,
 // FF_PARENT_LOG, FF_MONTHLY). "1" or "true" means on; anything else, or missing, is off.
 function p2_flag(name) {
@@ -47,14 +31,9 @@ function p2_audit(who, action, target, before, after) {
   }
 }
 
-// Optional S3 hooks around two existing actions: when Phase2_Capture.gs is not pasted they are no-ops.
-function _p2Pre(name, payload) { var f = (typeof globalThis !== "undefined" ? globalThis : this)[name]; return typeof f === "function" ? f(payload) : payload; }
-function _p2Post(name, resp, payload) { var f = (typeof globalThis !== "undefined" ? globalThis : this)[name]; return typeof f === "function" ? f(resp, payload) : resp; }
-
-
-// Audit coverage (R-022): every access-changing admin action leaves one AuditLog row (contract section 8).
-// Wraps the response only: never changes it, never throws. Failed actions (ok:false) are not logged.
-function _p2AuditWrap(action, payload, resp) {
+// One AuditLog row for a request that changed something (Routes.gs, audit: true). Gives the answer back unchanged and never
+// throws; a failed action (ok: false) is not logged.
+function auditAnswer_(action, payload, resp) {
   try {
     if (resp && resp.ok !== false) {
       var p = payload || {};

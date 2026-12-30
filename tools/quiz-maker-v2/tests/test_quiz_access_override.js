@@ -88,6 +88,28 @@ const submit = (creds, lesson, clientId) => post({ action: 'upload_quiz_result',
   t('omar locked out again after group revoke', !submit(SB, LESSON, 'c9').ok);
 }
 
+// 5b. the questions themselves: the grant opens them only for the signed-in student
+{
+  const getQuiz = (o) => post(Object.assign({ action: 'get_quiz', lesson: LESSON }, o));
+  const closed = r => r.ok && r.locked === true && !('quiz' in r) && !JSON.stringify(r).includes('SECRET-Q');
+  const QUIZ = { title: 'Q', questions: [{ type: 'mcq', prompt: 'SECRET-Q', options: ['a', 'b'], correct: [1] }] };
+  let r = post(Object.assign({ action: 'admin_set_quiz_content', lesson: LESSON, content_json: JSON.stringify(QUIZ) }, TOK));
+  t('quiz content saved', r.ok, JSON.stringify(r));
+  post(Object.assign({ action: 'admin_grant_quiz_access', phone: A.student_id, lesson: LESSON }, TOK));
+  r = getQuiz(SA);
+  t('granted and signed in: gets the questions', r.ok && r.locked === false && JSON.stringify(r).includes('SECRET-Q'), JSON.stringify(r));
+  t('granted phone, no sign-in: locked, no questions', closed(getQuiz({ student_id: A.student_id })));
+  t('granted phone, empty sign-in: locked', closed(getQuiz({ student_id: A.student_id, session_token: '' })));
+  r = getQuiz({ student_id: A.student_id, session_token: 'made-up' });
+  t('granted phone, wrong sign-in: locked, and says the sign-in was replaced', closed(r) && r.session_replaced === true, JSON.stringify(r));
+  t("granted phone with ANOTHER student's sign-in: locked", closed(getQuiz({ student_id: A.student_id, session_token: SB.session_token })));
+  t('signed in without a grant: locked', closed(getQuiz(SB)));
+  t('nobody: locked', closed(getQuiz({})));
+  setLock(LESSON, false);
+  t('opened for everyone: still loads as before', getQuiz({ student_id: SB.student_id }).locked === false && getQuiz(SA).locked === false);
+  setLock(LESSON, true);
+}
+
 // 6. overview includes the quiz_access rows and doesn't crash without GITHUB_REPO set
 {
   post(Object.assign({ action: 'admin_grant_quiz_access', phone: A.student_id, lesson: LESSON }, TOK));

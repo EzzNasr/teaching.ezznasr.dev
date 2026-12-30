@@ -160,15 +160,14 @@ function build() {
     if (i < 0 || !/_requireAdminAny\(payload\)/.test(body)) missing.push(a);
   }
   t('every listed handler authenticates through _requireAdminAny (none checks is_admin itself)', missing.length === 0, missing.join(','));
-  // router wiring: only checked once the assembler has pasted the Phase 3 cases
-  if (/case "p3_admin_set_role"/.test(code)) {
+  {
     const api = build();
     t('router: p3_admin_set_role served', api.post(Object.assign({ action: 'p3_admin_set_role', phone: api.P('sara'), role: 'assistant' }, api.ADMIN)).ok === true);
     t('router: p3_admin_list_staff served', api.post(Object.assign({ action: 'p3_admin_list_staff' }, api.ADMIN)).ok === true);
     t('router: p3_session_role served', api.post(Object.assign({ action: 'p3_session_role' }, api.S('sara'))).role === 'assistant');
     t('router: assistant refused on p3_admin_set_role', NOT_AUTH(api.post(Object.assign({ action: 'p3_admin_set_role', phone: api.P('omar'), role: 'assistant' }, api.S('sara')))));
     t('router: login reply carries role', api.post({ action: 'login_student', phone: api.P('sara'), password_hash: api.H('sara') }).role === 'assistant');
-  } else console.log('SKIP router wiring tests (Phase 3 router cases not pasted yet - see HANDOFF-S3.md)');
+  }
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

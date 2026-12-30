@@ -22,7 +22,7 @@ function handleUploadAttachment(payload) {
 function handleDeleteAttachment(payload) {
   _requireAdminAny(payload);
   if (!payload.file_id) throw new Error("Missing file_id.");
-  // P4-S1 (plan 0.2): the admin token alone no longer trashes ANY Drive file it is handed. The file
+  // P4-S1 (plan 0.2): the admin token alone must not be able to trash any Drive file it is handed. The file
   // must sit inside the attachments folder (ATTACHMENTS_FOLDER_ID, the folder handleUploadAttachment
   // writes to), checked up the parent chain. Anything else, or anything that cannot be resolved,
   // is refused and nothing is trashed (fails closed).
@@ -52,35 +52,27 @@ function handleDeleteAttachment(payload) {
   return { ok: true };
 }
 
-// ---- A lesson's file list on the server (Phase 2.5 step G) -------------------------------------------------------
+// ---- A lesson's file list on the server -------------------------------------------------------
 // One row per lesson in the "Attachments" tab: items_json = [{title, drive_file_id, type, section}], the shape of a
 // lesson's attachments.json plus section = the page that shows the file: "lesson" (default), "quiz" or "assignment". The teacher's browser page (dashboard/my-lessons.html) uploads a file
 // (upload_attachment) and saves the new list here; the lesson page (assets/attachments.js) shows the
 // attachments.json entries first, then these. get_attachments is public: titles and Drive ids are what the page shows
 // anyway (the files are "anyone with the link").
-var ATTACH_LIST_HEADERS = ["lesson", "items_json", "updated_at", "updated_by"];
 var ATTACH_LIST_MAX = 40;
 var ATTACH_SECTIONS = ["lesson", "quiz", "assignment"];
 function _attachListCacheKey(lesson) { return "atl:" + _md5(lesson); }
 
-function _findAttachListRow(sheet, lesson) {
-  var last = sheet.getLastRow();
-  if (last < 2) return null;
-  var c = _needCols(sheet, "Attachments", ["lesson", "items_json"]);
-  var values = sheet.getRange(2, 1, last - 1, sheet.getLastColumn()).getValues();
-  for (var i = 0; i < values.length; i++) {
-    if (_canonKey(String(values[i][c.lesson - 1]).trim().toLowerCase()) === lesson) {
-      return { row: i + 2, cols: c, items_json: String(values[i][c.items_json - 1] || "") };
-    }
-  }
-  return null;
+function _findAttachListRow(table, lesson) {
+  if (!table.count()) return null;
+  return table.need(["lesson", "items_json"]).rows().filter(function (r) {
+    return _canonKey(String(r.lesson).trim().toLowerCase()) === lesson;
+  })[0] || null;
 }
 
 function _attachListOf(lesson) {
-  var sheet = _ss().getSheetByName("Attachments");
-  var found = sheet ? _findAttachListRow(sheet, lesson) : null;
+  var found = _findAttachListRow(db_("Attachments"), lesson);
   if (!found || !found.items_json) return [];
-  try { var v = JSON.parse(found.items_json); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+  try { var v = JSON.parse(String(found.items_json)); return Array.isArray(v) ? v : []; } catch (e) { return []; }
 }
 
 // The Quiz Maker's attachments.json shape, checked item by item. Throws on anything else.
@@ -127,19 +119,9 @@ function handleAdminSetAttachments(payload) {
   var json = JSON.stringify(items);
   var by = String(payload.student_id || (payload.token ? "token" : "")).slice(0, 40);
   var result = _withLock(function () {
-    var ss = _ss();
-    var sheet = _sheetByName(ss, "Attachments", ATTACH_LIST_HEADERS);
-    _ensureColumns(sheet, ATTACH_LIST_HEADERS);
-    var found = _findAttachListRow(sheet, lesson);
-    var now = _fmt(new Date(), TZ, true);
-    if (found) {
-      sheet.getRange(found.row, found.cols.items_json).setValue(json);
-      var c = _needCols(sheet, "Attachments", ATTACH_LIST_HEADERS);
-      sheet.getRange(found.row, c.updated_at).setNumberFormat("@").setValue(now);
-      sheet.getRange(found.row, c.updated_by).setNumberFormat("@").setValue(by);
-    } else {
-      _appendByHeader(sheet, { lesson: lesson, items_json: json, updated_at: now, updated_by: by });
-    }
+    var table = db_("Attachments").prepare(), found = _findAttachListRow(table, lesson), now = _fmt(new Date(), TZ, true);
+    if (found) table.update(found._row, { items_json: json, updated_at: now, updated_by: by });
+    else table.add({ lesson: lesson, items_json: json, updated_at: now, updated_by: by });
     return { ok: true, lesson: lesson, items: items };
   });
   CacheService.getScriptCache().remove(_attachListCacheKey(lesson));

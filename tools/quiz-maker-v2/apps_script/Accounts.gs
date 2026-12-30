@@ -8,37 +8,33 @@
 // via login_student, which hands back a session_token. is_admin is a flag
 // only ever set by hand in the Sheet, never by any web-facing action.
 
+// Every account, values as stored. Stops when a column sign-in depends on was renamed or deleted.
+function _studentRows() {
+  var rows = db_("Students").rows();
+  if (rows.length) _studentCols(Object.keys(rows[0]));
+  return rows;
+}
+
 function _requireStudentSession(payload) {
   if (!payload.student_id || !payload.session_token) throw new Error("Missing session.");
-  var values = _students().getDataRange().getValues();
-  var c = _studentCols(values[0]);
-  var target = _normalizePhone(payload.student_id);
-  for (var i = 1; i < values.length; i++) {
-    if (_phonesMatch(values[i][c.phone - 1], target)) {
-      if (String(values[i][c.session_token - 1]) === String(payload.session_token)) return true;
-      throw new Error("Session expired or invalid — please log in again.");
-    }
-  }
-  throw new Error("No matching student.");
+  var found = _findStudentRow(_students(), payload.student_id);
+  if (!found) throw new Error("No matching student.");
+  // An account that never signed in has no token: compare with "", never with the word "null".
+  if (String(found.session_token === null ? "" : found.session_token) === String(payload.session_token)) return true;
+  throw new Error("Session expired or invalid — please log in again.");
 }
 
 function _requireAdminSession(payload) {
   if (!payload.student_id || !payload.session_token) throw new Error("Missing session.");
-  var values = _students().getDataRange().getValues();
-  var c = _studentCols(values[0]);
-  var target = _normalizePhone(payload.student_id);
-  for (var i = 1; i < values.length; i++) {
-    if (_phonesMatch(values[i][c.phone - 1], target)) {
-      var isAdmin = c.is_admin ? _isTruthyFlag(values[i][c.is_admin - 1]) : false;
-      var tokenOk = String(values[i][c.session_token - 1]) === String(payload.session_token);
-      if (tokenOk && isAdmin) return true;
-      // Phase 3 (Phase3_Roles.gs): a valid, non-stale ASSISTANT passes ONLY for an action on P3_STAFF_ALLOW.
-      // is_admin stays blank for them, so every other check (and every non-listed action) still refuses.
-      if (tokenOk && !isAdmin && typeof p3_assistantAllows === "function" && p3_assistantAllows(values[i], c, payload)) return true;
-      if (tokenOk && !isAdmin && typeof p4_teacherAllows === "function" && p4_teacherAllows(values[i], c, payload)) return true;
-      throw new Error("Not authorized.");
-    }
-  }
+  var S = p4_readStudents_(), i = p4_findRow_(S, payload.student_id);
+  if (i < 0) throw new Error("Not authorized.");
+  var isAdmin = _isTruthyFlag(p4_cell_(S, i, "is_admin"));
+  var tokenOk = String(p4_cell_(S, i, "session_token")) === String(payload.session_token);
+  if (tokenOk && isAdmin) return true;
+  // An assistant or a teacher passes ONLY for the actions their role may use. is_admin stays blank for them,
+  // so every other check still refuses.
+  if (tokenOk && !isAdmin && typeof p3_assistantAllows === "function" && p3_assistantAllows(S.values[i], S.c, payload)) return true;
+  if (tokenOk && !isAdmin && typeof p4_teacherAllows === "function" && p4_teacherAllows(S.values[i], S.c, payload)) return true;
   throw new Error("Not authorized.");
 }
 
@@ -47,8 +43,7 @@ function _requireAdminSession(payload) {
 // handing the full name of a stranger to anyone who types a number.
 function handleCheckStudent(payload) {
   if (!payload.phone) throw new Error("Missing phone number.");
-  var sheet = _students();
-  var found = _findStudentRow(sheet, payload.phone);
+  var found = _findStudentRow(_students(), payload.phone);
   return { ok: true, known: !!found, display_name: found ? _firstName(found.display_name) : null };
 }
 
@@ -58,8 +53,7 @@ function handleRegisterStudent(payload) {
   // registrations arriving together must not pick the same row (and a
   // double-tap must not create two accounts).
   var res = _withLock(function () {
-    var sheet = _students();
-    var existing = _findStudentRow(sheet, payload.phone);
+    var existing = _findStudentRow(_students(), payload.phone);
     if (existing) throw new Error("An account with that phone number already exists — log in instead.");
     var phone = _canonicalPhone(payload.phone) || String(payload.phone).trim();
     var displayName = String(payload.display_name || phone).trim();
@@ -72,12 +66,9 @@ function handleRegisterStudent(payload) {
     // these on file yet.
     var year = String(payload.year || "");
     var parentPhone = payload.parent_phone ? (_canonicalPhone(payload.parent_phone) || String(payload.parent_phone).trim()) : "";
-    // Written by header name with text formatting applied first, so a name
-    // like "123" or a phone with a leading 0 is stored exactly as typed.
     // is_admin is always blank on a fresh registration — the flag can only
-    // ever be set by hand, directly in the Sheet (see the setup comment at
-    // the top of this file), never through any web-facing action.
-    _appendByHeader(sheet, {
+    // ever be set by hand, directly in the Sheet, never through any web-facing action.
+    db_("Students").add({
       phone: phone, password_hash: payload.password_hash, display_name: displayName,
       created_at: createdAt, session_token: token, is_admin: "", year: year, parent_phone: parentPhone,
     });
@@ -175,17 +166,17 @@ function _pwMatches(stored, clientHash) {
 
 function handleLoginStudent(payload) {
   if (!payload.phone || !payload.password_hash) throw new Error("Missing phone or password.");
-  var sheet = _students();
-  var found = _findStudentRow(sheet, payload.phone);
+  var found = _findStudentRow(_students(), payload.phone);
   if (!found) throw new Error("No account found for that phone number — register first.");
   var attemptKey = _reserveLoginAttempt(found.phone);
   if (!_pwMatches(found.password_hash, payload.password_hash)) {
     throw new Error("Incorrect password.");
   }
   CacheService.getScriptCache().remove(attemptKey);
+  var changes = {};
   if (_isStaffRow(found) && !_pwIsStrong(found.password_hash)) {
     var strong = _pwMakeStrong(payload.password_hash);
-    if (strong) sheet.getRange(found.row, found.cols.password_hash).setNumberFormat("@").setValue(strong);
+    if (strong) changes.password_hash = strong;
   }
   // ONE ACTIVE SESSION PER ACCOUNT: every student login issues a fresh token, which
   // signs out whatever device held the old one (its next call fails the token check
@@ -196,8 +187,9 @@ function handleLoginStudent(payload) {
   var token = found.session_token;
   if (!token || !_isTruthyFlag(found.is_admin)) {
     token = Utilities.getUuid();
-    sheet.getRange(found.row, found.cols.session_token).setValue(token);
+    changes.session_token = token;
   }
+  if (Object.keys(changes).length) db_("Students").update(found.row, changes);
   // student_name is ALWAYS text — a name Sheets had turned into a number
   // ("123") used to reach the browser as a number and crash the widget.
   return { ok: true, student_id: _normalizePhone(found.phone), student_name: String(found.display_name == null ? "" : found.display_name), session_token: token, year: String(found.year || ""), parent_phone: _restoreLeadingZero(found.parent_phone || ""), is_admin: !!found.is_admin };
@@ -211,12 +203,10 @@ function handleLoginStudent(payload) {
 function handleUpdateProfile(payload) {
   _requireStudentSession(payload);
   if (!payload.year || !payload.parent_phone) throw new Error("Missing year or parent phone number.");
-  var sheet = _students();
-  var found = _findStudentRow(sheet, payload.student_id);
+  var found = _findStudentRow(_students(), payload.student_id);
   if (!found) throw new Error("No matching student.");
   var parentPhone = _canonicalPhone(payload.parent_phone) || String(payload.parent_phone).trim();
-  sheet.getRange(found.row, found.cols.year).setNumberFormat("@").setValue(String(payload.year));
-  sheet.getRange(found.row, found.cols.parent_phone).setNumberFormat("@").setValue(parentPhone);
+  db_("Students").update(found.row, { year: String(payload.year), parent_phone: parentPhone });
   return { ok: true, year: String(payload.year), parent_phone: parentPhone };
 }
 
@@ -250,8 +240,7 @@ function handleResetPassword(payload) {
       throw new Error("Too many attempts. Try again in an hour, or ask your teacher.");
     }
 
-    var sheet = _students();
-    var found = _findStudentRow(sheet, payload.phone);
+    var found = _findStudentRow(_students(), payload.phone);
 
     // Staff accounts (the owner, teachers, assistants: any row with is_admin or a role) are never
     // resettable this way: they see other students' data, so they need a stronger check than a
@@ -269,9 +258,8 @@ function handleResetPassword(payload) {
       throw new Error("Phone number and parent number don't match.");
     }
 
-    sheet.getRange(found.row, found.cols.password_hash).setNumberFormat("@").setValue(String(payload.new_password_hash));
     var token = Utilities.getUuid();                 // signs out any old sessions
-    sheet.getRange(found.row, found.cols.session_token).setValue(token);
+    db_("Students").update(found.row, { password_hash: String(payload.new_password_hash), session_token: token });
     cache.remove(cacheKey);
     cache.remove("lg:" + _phoneKey(found.phone));  // a successful reset also lifts a login pause
 

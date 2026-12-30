@@ -1,16 +1,8 @@
 // Permissions: who is calling, and what they may do. P4_ACTIONS lists every action with its rule; p4_gate checks it before the
 // router runs anything. An action that is not listed is refused to teachers and their assistants.
 
-// Phase4_Scope.gs  (P4 / S2: authorization core)
-//
-// Paste into the same Apps Script project as Code.gs (File > New > Script). Does NOT edit Code.gs;
-// scripts/p4_wire.py inserts the four hooks (H1 to H4) at assembly.
-//
-// What it does: works out WHO is calling (owner, teacher, scoped assistant, legacy assistant, student,
-// anon), decides per action from the P4_ACTIONS table, and filters lesson-based lists. Deny by default,
-// fail closed. Every refusal is exactly {ok:false, error:"Not authorized."}.
-// Identity comes ONLY from payload.token, or payload.student_id + payload.session_token. Nothing else.
-// Every function here starts with p4_ / p4f_ or is a P4_ global, so nothing can collide with Code.gs.
+// Every refusal is exactly {ok:false, error:"Not authorized."}. Who is calling comes ONLY from payload.token, or from
+// payload.student_id + payload.session_token. Every function here starts with p4_ or p4f_.
 //
 // Order of this file: 1 subjects, 2 token verification, 3 ctx, 4 ctxForPhone, 5 action table,
 // 6 gate, 7 covers/filter/hooks, 8 attachment resolution, 9 lesson filters, 10 session scope + ping,
@@ -58,7 +50,7 @@ function p4_parseScope_(s) {
 }
 
 // ============================================================================
-// 2. Teacher token verification (minting, revoking, listing: S5)
+// 2. Teacher token verification (minting, revoking, listing: Teachers.gs)
 // ============================================================================
 // SHA-256 hex of a string. Apps Script digest bytes are signed: (b + 256) % 256.
 function p4_hashToken_(raw) {
@@ -95,9 +87,12 @@ function p4_findTeacherToken_(raw) {
 // ============================================================================
 function p4_anon_() { return { kind: "anon", via: "none", id: "", subjects: [], principal: "" }; }
 
+// Every account as {values, c}: values[i][c.phone - 1] is one cell, row 0 is the column names (read cells with p4_cell_).
+// Stops with a readable error when a column sign-in depends on was renamed or deleted.
 function p4_readStudents_() {
-  var values = _students().getDataRange().getValues();
-  return { values: values, c: _studentCols(values[0]) };
+  var rows = _studentRows(), names = rows.length ? Object.keys(rows[0]) : [];
+  return { values: [names].concat(rows.map(function (r) { return names.map(function (n) { return r[n]; }); })),
+           c: rows.length ? _studentCols(names) : {} };
 }
 
 function p4_cell_(S, i, name) {
@@ -217,7 +212,7 @@ var P4_ACTIONS = (function () {
       t[n] = r;
     });
   }
-  // Attachments (desktop token, and since Phase 2.5 step G the dashboard session: the teacher's "My lessons" page)
+  // Attachments (desktop token, or the dashboard session: the teacher's "My lessons" page)
   add("upload_attachment", { rule: "LW", needs: ["LW"], L: ["subject"], Lsoft: ["lesson"], tok: true, ses: true });
   add("delete_attachment", { rule: "LW", needs: ["LW"], res: "attachment", tok: true, ses: true });
   add("admin_set_attachments", { rule: "LW", needs: ["LW"], L: ["lesson"], tok: true, ses: true });
@@ -234,7 +229,7 @@ var P4_ACTIONS = (function () {
   add("admin_list_lesson_tags", { rule: "LF", needs: [], ses: true, filter: "p4f_admin_list_lesson_tags" });
   add("admin_list_lessons", { rule: "LF", needs: [], ses: true, filter: "p4f_admin_list_lessons" });
   add("admin_set_requirement", { rule: "LW", needs: ["LW", "GP"], L: ["lesson"], G: ["group"], opt: ["GP"], ses: true });
-  // Access grants. The student being added need not be owned yet (LINK); the response is cut to {ok, registered} by S3.
+  // Access grants. The student being added need not be owned yet (LINK); the response is cut to {ok, registered} (TeacherScope.gs).
   add("admin_grant_access", { rule: "LW", needs: ["LW"], L: ["scope"], link: true, ses: true, filter: "p4f_admin_grant_access" });
   add("admin_grant_quiz_access", { rule: "LW", needs: ["LW"], L: ["lesson"], link: true, ses: true, filter: "p4f_admin_grant_quiz_access" });
   add("admin_revoke_access", { rule: "LW", needs: ["LW", "SP"], L: ["scope"], St: ["phone"], payIf: true, ses: true });
@@ -244,7 +239,7 @@ var P4_ACTIONS = (function () {
   add("admin_group_remove", { rule: "GP", needs: ["GP"], G: ["group"], ses: true });
   add("admin_group_grant_access admin_group_revoke_access", { rule: "LW", needs: ["LW", "GP"], L: ["scope"], G: ["group"], ses: true });
   add("admin_group_grant_quiz_access admin_group_revoke_quiz_access", { rule: "LW", needs: ["LW", "GP"], L: ["lesson"], G: ["group"], ses: true });
-  // Lists filtered by student ownership (S3)
+  // Lists filtered by student ownership (TeacherScope.gs)
   add("admin_list_groups", { rule: "SF", needs: [], ses: true, filter: "p4f_admin_list_groups" });
   add("admin_get_all", { rule: "SF", needs: [], ses: true, filter: "p4f_admin_get_all" });
   add("admin_access_overview", { rule: "SF", needs: [], ses: true, filter: "p4f_admin_access_overview" });
@@ -286,7 +281,7 @@ var P4_ACTIONS = (function () {
   // Subscription cards (Packages.gs, Dec 2026): the owner, or a teacher (never an assistant); the handlers keep a
   // teacher to the grades of their own subjects and never let one change a payment text
   add("admin_package_list admin_package_save admin_package_remove admin_subcard_save", { rule: "T", needs: [], ses: true });
-  // Phase 2.5 F: the teacher's own revenue page, read only; the handler keeps only his subjects (assistants: never)
+  // The teacher's own revenue page, read only; the handler keeps only his subjects (assistants: never)
   add("teacher_revenue_report", { rule: "T", needs: [], ses: true });
   // WhatsApp phase B2 (FollowupTeacher.gs): a teacher queues their own students' quiz marks. The one admin_fu2_* exception:
   // the handlers keep a teacher to their subjects and their linked students and build every number server side.
@@ -362,10 +357,8 @@ function p4_resolveWritten_(payload, matchStudent) {
   var sid = String(payload.submission_id == null ? "" : payload.submission_id).trim();
   var qid = String(payload.question_id == null ? "" : payload.question_id).trim();
   if (!sid || !qid) return null;
-  var sh = _dataSs().getSheetByName("WrittenAnswers");
-  if (!sh || sh.getLastRow() < 2) return null;
   var hit = null;
-  _sheetValuesAsObjects(sh).forEach(function (r) {
+  db_("WrittenAnswers").objects().forEach(function (r) {
     if (hit) return;
     if (String(r.submission_id).trim() !== sid || String(r.question_id).trim() !== qid) return;
     if (matchStudent && payload.student && !_phonesMatch(r.student_id, payload.student)) return;
@@ -638,11 +631,11 @@ function p4_selfTest() {
   t("unknown plain action passes", !denied(teacher(), { action: "something_new" }));
   t("student and legacy assistant fall through", !denied({ kind: "student", via: "session", id: "s", subjects: [], principal: "" }, { action: "admin_get_all" }) && !denied(legacy(), { action: "admin_get_all" }));
   t("token on a session-only row denied", denied(teacher("token"), { action: "admin_set_lesson_lock", lesson: "math/x" }));
-  // No real token-only row is left since Phase 2.5 G (quiz content and files are session rows too): a temporary test row.
+  // No real token-only row is left (quiz content and files are session rows too): a temporary test row.
   P4_ACTIONS.admin_selftest_token_only = { rule: "LW", needs: ["LW"], L: ["lesson"], tok: true };
   try { t("session on a token-only row denied", denied(teacher("session"), { action: "admin_selftest_token_only", lesson: "math/x" })); }
   finally { delete P4_ACTIONS.admin_selftest_token_only; }
-  t("session may upload a file in its subject (Phase 2.5 G)", !denied(teacher("session"), { action: "upload_attachment", subject: "math", lesson: "x" }));
+  t("session may upload a file in its subject", !denied(teacher("session"), { action: "upload_attachment", subject: "math", lesson: "x" }));
   t("covered lesson passes", !denied(teacher(), { action: "admin_set_lesson_lock", lesson: "math/sat/x" }));
   t("foreign lesson denied", denied(teacher(), { action: "admin_set_lesson_lock", lesson: "programming/x/y" }));
   t("missing lesson denied", denied(teacher(), { action: "admin_set_lesson_lock" }));

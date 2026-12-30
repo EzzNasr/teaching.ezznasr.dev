@@ -1,17 +1,6 @@
 // WrittenAnswers: photos of handwritten answers, marking a quiz on the server so the page never receives the answers, and a
 // student's review of a finished quiz.
 
-// Phase2_Capture.gs  (Session 3: student capture + deferred answers)
-//
-// Paste into the same Apps Script project as Code.gs (File > New > Script).
-// Does NOT edit Code.gs. Needs four lines in doPost's router (S5 owns that),
-// see handoff/S3-to-S5.md:
-//
-//   case "get_quiz":            return _json(p2c_decorate_quiz(handleGetQuiz(payload), payload));
-//   case "upload_quiz_result":  return _json(handleUploadQuizResult(p2c_prepare_quiz_payload(payload)));
-//   case "upload_written_image":return _json(p2_upload_written_image(payload));
-//   case "get_quiz_review":     return _json(p2_get_quiz_review(payload));
-//
 // Flags (Script Properties, default OFF; "1"/"true"/"on"):
 //   FF_DEFERRED_ANSWERS  quiz answers are NOT sent to the browser; the server grades.
 //   FF_CAMERA            "written" questions (photo of handwritten work). Quizzes
@@ -20,18 +9,12 @@
 // Optional property WRITTEN_FOLDER_ID (Drive folder for photos); falls back to
 // SUBMISSIONS_FOLDER_ID.
 //
-// WrittenAnswers tab (in _dataSs(), created on first upload). One row per
-// (submission_id, question_id). submission_id = the attempt's client_id.
-//   submission_id, student_id, lesson, question_id, drive_file_id (comma list),
-//   awarded, max, note, graded_at, image_ids (comma list), uploaded_at
-// S4 owns awarded/max/note/graded_at; this file never writes them. Layout: _gAnswersSheet().
-// ============================================================================
+// WrittenAnswers table: one row per (submission_id, question_id). submission_id = the attempt's client_id with "c:" in front;
+// drive_file_id and image_ids are comma lists. This file never writes awarded / max / note / graded_at: Grading.gs does.
 
 var P2_C_MAX_IMAGES = 3;
 var P2_C_MAX_IMAGE_BYTES = 2.5 * 1024 * 1024;   // client sends ~1600px JPEG, normally 200-600 KB
 var P2_C_UPLOADS_PER_HOUR = 60;                  // per student
-
-function _p2cWrittenSheet() { return _gAnswersSheet(); }   // S4 owns the tab layout (Phase2_Grading.gs)
 
 // Stable id for a question: its own "id" if it has one, else its position.
 function _p2cQid(q, i) {
@@ -159,18 +142,12 @@ function _p2cGradeQuiz(quiz, answers, imageCounts) {
   return { score: Math.round(score * 100) / 100, total: Math.round(total * 100) / 100, questions: entries };
 }
 
+// {question id: number of photos} of one attempt.
 function _p2cImageCounts(studentId, attemptId) {
-  var counts = {};
-  var sheet = _peekSheet("WrittenAnswers");
-  if (!sheet || sheet.getLastRow() < 2) return counts;
-  var c = _headerIndex(sheet);
-  if (!c.submission_id || !c.student_id || !c.question_id || !c.image_ids) return counts;
-  var values = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
-  values.forEach(function (row) {
-    if (String(row[c.submission_id - 1]) !== "c:" + attemptId) return;
-    if (!_phonesMatch(row[c.student_id - 1], studentId)) return;
-    var n = String(row[c.image_ids - 1]).split(",").filter(function (s) { return s; }).length;
-    counts[String(row[c.question_id - 1])] = n;
+  var counts = {}, table = _peekTable("WrittenAnswers");
+  (table ? table.rows() : []).forEach(function (r) {
+    if (String(r.submission_id) !== "c:" + attemptId || !_phonesMatch(r.student_id, studentId)) return;
+    counts[String(r.question_id)] = String(r.image_ids || "").split(",").filter(String).length;
   });
   return counts;
 }
@@ -212,22 +189,15 @@ function _p2cImageKind(bytes) {
   return null;
 }
 
-function _p2cFindWrittenRow(sheet, attemptId, studentId, qid) {
-  if (sheet.getLastRow() < 2) return null;
-  var c = _headerIndex(sheet);
-  var values = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
-  for (var i = 0; i < values.length; i++) {
-    if (String(values[i][c.submission_id - 1]) === "c:" + attemptId && String(values[i][c.question_id - 1]) === qid &&
-        _phonesMatch(values[i][c.student_id - 1], studentId)) {
-      return { row: i + 2, cols: c,
-               files: String(values[i][c.drive_file_id - 1]).split(",").filter(String),
-               ids: String(values[i][c.image_ids - 1]).split(",").filter(String) };
-    }
-  }
-  return null;
+function _p2cFindWrittenRow(table, attemptId, studentId, qid) {
+  return table.rows().filter(function (r) {
+    return String(r.submission_id) === "c:" + attemptId && String(r.question_id) === qid && _phonesMatch(r.student_id, studentId);
+  }).map(function (r) {
+    return { row: r._row, files: String(r.drive_file_id || "").split(",").filter(String), ids: String(r.image_ids || "").split(",").filter(String) };
+  })[0] || null;
 }
 
-// Phase 3 / S2: the student page posts the answers FIRST and the photos afterwards, so a written answer can
+// The student page posts the answers FIRST and the photos afterwards, so a written answer can
 // arrive with no photo at submit time (stored as a non-pending entry). When its photo lands later, flip it to
 // pending. The total is NOT touched: written marks are never in the submit-time total (see _p2cGradeQuiz).
 // Never touches a graded entry. Best effort: a failure here must not fail the upload (the review still shows
@@ -235,24 +205,21 @@ function _p2cFindWrittenRow(sheet, attemptId, studentId, qid) {
 function _p2cLatePhotoFlip(student, attempt, qid) {
   try {
     _withLock(function () {
-      var sheet = _quizResultsSheet();
-      if (!sheet || sheet.getLastRow() < 2) return;
-      var c = _headerIndex(sheet);
-      if (!c.dedupe_key || !c.student_id || !c.questions_json) return;
-      var values = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
-      for (var i = values.length - 1; i >= 0; i--) {
-        if (String(values[i][c.dedupe_key - 1]) !== "c:" + attempt || !_phonesMatch(values[i][c.student_id - 1], student)) continue;
-        var arr = _p2cParse(String(values[i][c.questions_json - 1])), hit = false;
-        if (!Array.isArray(arr)) return;
-        arr.forEach(function (q) {
-          if (q && q.type === "written" && String(q.qid) === String(qid) && !q.pending && q.awarded === undefined) {
-            q.pending = true; q.image_count = 1; q.your_answer = "[1 photo]"; hit = true;
-          }
-        });
-        if (!hit) return;
-        sheet.getRange(i + 2, c.questions_json).setValue(JSON.stringify(arr));
-        return;
-      }
+      var table = db_("QuizResults");
+      var mine = table.rows({ columns: ["dedupe_key", "student_id"] }).filter(function (r) {
+        return String(r.dedupe_key) === "c:" + attempt && _phonesMatch(r.student_id, student);
+      }).pop();
+      if (!mine) return;
+      mine = table.whole(mine);
+      if (!mine) return;
+      var arr = _p2cParse(String(mine.questions_json)), hit = false;
+      if (!Array.isArray(arr)) return;
+      arr.forEach(function (q) {
+        if (q && q.type === "written" && String(q.qid) === String(qid) && !q.pending && q.awarded === undefined) {
+          q.pending = true; q.image_count = 1; q.your_answer = "[1 photo]"; hit = true;
+        }
+      });
+      if (hit) table.update(mine._row, { questions_json: JSON.stringify(arr) });
     }, UPLOAD_LOCK_WAIT_MS);
   } catch (e) { /* best effort */ }
 }
@@ -294,9 +261,9 @@ function p2_upload_written_image(payload) {
   if (!ext) throw new Error("Only JPEG, PNG or WebP photos are accepted.");
 
   // Resend of an upload that already landed: no new file.
-  var peeked = _peekSheet("WrittenAnswers");
-  if (peeked) {
-    var hit = _p2cFindWrittenRow(peeked, attempt, student, qid);
+  var table = _peekTable("WrittenAnswers");
+  if (table) {
+    var hit = _p2cFindWrittenRow(table, attempt, student, qid);
     if (hit && hit.ids.indexOf(imageId) !== -1) return { ok: true, duplicate: true, image_id: imageId, count: hit.ids.length };
   }
 
@@ -308,19 +275,17 @@ function p2_upload_written_image(payload) {
   try {
     made.push(folder.createFile(Utilities.newBlob(bytes, mime, name)));
     var result = _withLock(function () {
-      var sheet = _p2cWrittenSheet();
-      var found = _p2cFindWrittenRow(sheet, attempt, student, qid);
+      var answers = (table || db_("WrittenAnswers")).prepare();
+      var found = _p2cFindWrittenRow(answers, attempt, student, qid);
       var now = _fmt(new Date(), TZ, true);
       if (found) {
         if (found.ids.indexOf(imageId) !== -1) return { ok: true, duplicate: true, image_id: imageId, count: found.ids.length };
         if (found.ids.length >= P2_C_MAX_IMAGES) throw new Error("You can attach up to " + P2_C_MAX_IMAGES + " photos to one answer.");
         found.ids.push(imageId); found.files.push(made[0].getId());
-        sheet.getRange(found.row, found.cols.image_ids).setNumberFormat("@").setValue(found.ids.join(","));
-        sheet.getRange(found.row, found.cols.drive_file_id).setNumberFormat("@").setValue(found.files.join(","));
-        sheet.getRange(found.row, found.cols.uploaded_at).setNumberFormat("@").setValue(now);
+        answers.update(found.row, { image_ids: found.ids.join(","), drive_file_id: found.files.join(","), uploaded_at: now });
         return { ok: true, image_id: imageId, count: found.ids.length };
       }
-      _appendByHeader(sheet, { submission_id: "c:" + attempt, kind: kind === "assignment" ? "homework" : "quiz", student_id: student, lesson: lesson, question_id: qid,
+      answers.add({ submission_id: "c:" + attempt, kind: kind === "assignment" ? "homework" : "quiz", student_id: student, lesson: lesson, question_id: qid,
         drive_file_id: made[0].getId(), image_ids: imageId, uploaded_at: now });
       return { ok: true, image_id: imageId, count: 1 };
     }, UPLOAD_LOCK_WAIT_MS);
@@ -338,7 +303,7 @@ function p2_upload_written_image(payload) {
 function _p2cParse(s) { try { return JSON.parse(s); } catch (e) { return null; } }
 
 // Bare-slug spellings a QuizResults row for this lesson may carry. If Session 1's
-// alias resolver is loaded (p2AliasSlugs), old spellings are included too.
+// alias resolver is loaded, old spellings are included too.
 function _p2cSlugCandidates(lessonPath) {
   var out = [lessonPath.split("/").pop()];
   if (typeof p2k_aliases === "function") {
@@ -357,18 +322,18 @@ function p2_get_quiz_review(payload) {
   var attempt = payload.client_id ? String(payload.client_id) : "";
   var slugs = _p2cSlugCandidates(lesson);
 
-  var sheet = _quizResultsSheet();
-  if (sheet.getLastRow() < 2) throw new Error("Submit the quiz first to see the answers.");
-  var c = _headerIndex(sheet);
-  var values = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
+  // Everything but the questions is read first; the questions of every attempt of every student are a lot of text.
+  var results = db_("QuizResults");
+  var tries = results.rows({ columns: ["student_id", "dedupe_key"].concat(attempt ? [] : ["subject", "lesson", "quiz_title", "lesson_path"]) })
+    .filter(function (r) { return _phonesMatch(r.student_id, student); });
+  if (!tries.length) throw new Error("Submit the quiz first to see the answers.");
   var row = null, maybe = null, examOf = attempt ? null : _examOf_(), year = attempt ? "" : _studentYears_()[_phoneKey(student)];
-  for (var i = values.length - 1; i >= 0; i--) {
-    var r = values[i];
-    if (!_phonesMatch(r[c.student_id - 1], student)) continue;
-    if (attempt) { if (String(r[c.dedupe_key - 1]) !== "c:" + attempt) continue; }
+  for (var i = tries.length - 1; i >= 0; i--) {
+    var r = tries[i];
+    if (attempt) { if (String(r.dedupe_key) !== "c:" + attempt) continue; }
     else {
-      if (slugs.indexOf(String(r[c.lesson - 1])) === -1) continue;
-      var exam = examOf({ subject: r[c.subject - 1], lesson: r[c.lesson - 1], quiz_title: r[c.quiz_title - 1], dedupe_key: r[c.dedupe_key - 1], lesson_path: r[c.lesson_path - 1] }, year);
+      if (slugs.indexOf(String(r.lesson)) === -1) continue;
+      var exam = examOf(r, year);
       if (exam.lesson && exam.lesson !== lesson) continue;   // the other grade's exam with the same folder name
       if (exam.unclear) { maybe = maybe || r; continue; }
     }
@@ -376,23 +341,20 @@ function p2_get_quiz_review(payload) {
   }
   row = row || maybe;
   if (!row) throw new Error("Submit the quiz first to see the answers.");
+  row = results.whole(row);
+  if (!row) throw new Error("Submit the quiz first to see the answers.");
 
-  var attemptId = String(row[c.dedupe_key - 1]).replace(/^c:/, "");
-  var written = {};
-  var wsheet = _peekSheet("WrittenAnswers");
-  if (wsheet && wsheet.getLastRow() >= 2) {
-    var wc = _headerIndex(wsheet);
-    wsheet.getRange(2, 1, wsheet.getLastRow() - 1, wsheet.getLastColumn()).getValues().forEach(function (w) {
-      if (String(w[wc.submission_id - 1]) !== "c:" + attemptId || !_phonesMatch(w[wc.student_id - 1], student)) return;
-      written[String(w[wc.question_id - 1])] = {
-        awarded: w[wc.awarded - 1], max: w[wc.max - 1], note: String(w[wc.note - 1] || ""),
-        graded: String(w[wc.graded_at - 1] || "") !== "",
-        has_photo: wc.image_ids ? String(w[wc.image_ids - 1] || "") !== "" : false   // Phase 3: a photo that arrived AFTER the submit
-      };
-    });
-  }
+  var attemptId = String(row.dedupe_key).replace(/^c:/, "");
+  var written = {}, photos = _peekTable("WrittenAnswers");
+  (photos ? photos.rows() : []).forEach(function (w) {
+    if (String(w.submission_id) !== "c:" + attemptId || !_phonesMatch(w.student_id, student)) return;
+    written[String(w.question_id)] = {
+      awarded: w.awarded, max: w.max, note: String(w.note || ""), graded: String(w.graded_at || "") !== "",
+      has_photo: String(w.image_ids || "") !== ""   // true also for a photo that arrived after the submit
+    };
+  });
 
-  var entries = _p2cParse(String(row[c.questions_json - 1])) || [];
+  var entries = _p2cParse(String(row.questions_json)) || [];
   var items = entries.map(function (q, k) {
     var it = { i: q.i !== undefined ? q.i : k, question: q.question, type: q.type || "mcq", chapter: q.chapter === undefined ? null : q.chapter,
                your_answer: q.your_answer, correct_answer: q.correct_answer, explain: q.explain || "" };
@@ -401,7 +363,7 @@ function p2_get_quiz_review(payload) {
       it.max = w && w.max !== "" && w.max != null ? Number(w.max) : (q.max || 1);
       it.correct_answer = "";
       if (w && w.graded) { it.status = "graded"; it.awarded = Number(w.awarded) || 0; it.note = w.note; it.is_correct = it.awarded >= it.max; }
-      else if (q.pending || (w && w.has_photo)) { it.status = "pending"; it.is_correct = null; }   // Phase 3: late photos (S2 posts answers first) still count as awaiting grading
+      else if (q.pending || (w && w.has_photo)) { it.status = "pending"; it.is_correct = null; }   // a late photo still counts as awaiting grading
       else { it.status = "wrong"; it.is_correct = false; }
     } else {
       it.is_correct = !!q.is_correct; it.status = q.is_correct ? "correct" : "wrong";
@@ -410,7 +372,7 @@ function p2_get_quiz_review(payload) {
     }
     return it;
   });
-  return { ok: true, review: { lesson: lesson, quiz_title: String(row[c.quiz_title - 1] || ""), client_id: attemptId,
-           score: Number(row[c.score - 1]), total: Number(row[c.total - 1]), items: items,
+  return { ok: true, review: { lesson: lesson, quiz_title: String(row.quiz_title || ""), client_id: attemptId,
+           score: Number(row.score), total: Number(row.total), items: items,
            pending: items.filter(function (x) { return x.status === "pending"; }).length } };
 }
