@@ -182,6 +182,16 @@ function pkg_covers_(id, lesson) {
   return !!p && p.lessons.some(function (item) { return _scopeCovers(item, lesson); });
 }
 
+// A lesson with its own price: a package on sale that opens this lesson and nothing else. {price, pay_info} or null.
+// Its price and payment text replace the general lesson price on the lesson's own page. Two of them: the newest wins.
+function pkg_lessonOffer_(lesson) {
+  var p = pkg_rows_().filter(function (x) { return x.state === "on" && x.price > 0 && x.lessons.length === 1 && x.lessons[0] === lesson; }).pop();
+  if (!p) return null;
+  var pay = p.pay_info || pkg_defaultPayInfo_(p.grade);
+  if (!pay) return null;
+  return { price: p.price, pay_info: /^\s*السعر/.test(pay) ? pay : "السعر : " + p.price + " جنيه للدرس.\nحوّل المبلغ على " + pay };
+}
+
 function pkg_name_(id) { var p = pkg_find_(id); return p ? p.name : ""; }
 
 function pkg_defaultPayInfo_(grade) {

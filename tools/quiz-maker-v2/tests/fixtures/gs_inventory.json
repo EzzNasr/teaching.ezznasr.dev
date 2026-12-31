@@ -51,7 +51,7 @@
   "tools/quiz-maker-v2/apps_script/WatchProgress.gs",
   "tools/quiz-maker-v2/apps_script/WrittenAnswers.gs"
  ],
- "count": 1353,
+ "count": 1356,
  "items": {
   "ATTACH_LIST_MAX": {
    "kind": "var",
@@ -1652,6 +1652,11 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/LessonLocks.gs",
    "hash": "6aca136971be8a31"
+  },
+  "_lessonOffer": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Videos.gs",
+   "hash": "f39b127e2341fc4a"
   },
   "_lessonPath": {
    "kind": "function",
@@ -4736,7 +4741,7 @@
   "handleGetVideo": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Videos.gs",
-   "hash": "eacff412adcf20ce"
+   "hash": "e783658c971f7d20"
   },
   "handleGetWrittenImage": {
    "kind": "function",
@@ -4776,7 +4781,7 @@
   "handleRequestAccess": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Access.gs",
-   "hash": "caa6e325de1b0fc6"
+   "hash": "41831bccf2267c4e"
   },
   "handleRequestSubscription": {
    "kind": "function",
@@ -6228,6 +6233,11 @@
    "file": "tools/quiz-maker-v2/apps_script/Packages.gs",
    "hash": "798e11dd0dfc562a"
   },
+  "pkg_lessonOffer_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Packages.gs",
+   "hash": "58a9165a136886be"
+  },
   "pkg_may_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Packages.gs",
@@ -6598,6 +6608,11 @@
    "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
    "hash": "ce7b19da25d94fdc"
   },
+  "rev_priceOfLesson_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
+   "hash": "43d6c1ffc74654bb"
+  },
   "rev_r2_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
@@ -6606,7 +6621,7 @@
   "rev_stampLessonPrice_": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Revenue.gs",
-   "hash": "1e29d0a522dddd53"
+   "hash": "653331a5c6db1a00"
   },
   "rev_teacherCtx_": {
    "kind": "function",

@@ -182,7 +182,7 @@ function handleGetVideo(payload) {
     if (rec) return withParts({ ok: true, found: true, locked: true, embed_url: rec.embed_url }, true);
     return { ok: true, found: false };   // admin already knows it's locked, from the dashboard
   }
-  var info = _payInfo();
+  function info() { var offer = _lessonOffer(key.lesson); return offer ? offer.pay_info : _payInfo(); }   // asked only when they must pay
   if (who === "student") {
     var acc = _accessState(payload.student_id, key.lesson);
     if (acc.active) {
@@ -194,14 +194,19 @@ function handleGetVideo(payload) {
     var req = _latestRequest(payload.student_id, key.lesson);
     if (req) out.request = req;                    // "pending" (waiting for you) or "rejected"
     if (acc.expired) out.expired = acc.expired;    // their access ended on this date
-    if (info) out.pay_info = info;
+    var pay = info(); if (pay) out.pay_info = pay;
     return withParts(out, false);
   }
   var login = { ok: true, found: true, locked: true, need: "login" };
   if (who === "stale") login.session_replaced = true;   // the page says "signed in on another device"
   if (!rec) login.no_video = true;
-  if (info) login.pay_info = info;
+  var howToPay = info(); if (howToPay) login.pay_info = howToPay;
   return withParts(login, false);
+}
+
+// A lesson sold at its own price (Packages.gs), or null.
+function _lessonOffer(lesson) {
+  return typeof pkg_lessonOffer_ === "function" ? pkg_lessonOffer_(lesson) : null;
 }
 
 // The public "how to pay" text shown in the lock box (Script Property PAY_INSTRUCTIONS).

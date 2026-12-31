@@ -125,11 +125,17 @@ function rev_amountOf_(P, r) {
   return m && m.currency === "EGP" ? m.amount : null;
 }
 
+// What one lesson costs: its own price when it is sold alone as a package, else the general lesson price (or null).
+function rev_priceOfLesson_(lesson) {
+  var offer = _lessonOffer(lesson);
+  return offer ? offer.price : rev_lessonPrice_();
+}
+
 // Called by handleRequestAccess right after it adds a lesson payment: writes today's lesson price into that row's
 // amount column (added on first use). Best effort: a failure never blocks the student's request.
-function rev_stampLessonPrice_(row) {
+function rev_stampLessonPrice_(row, lesson) {
   try {
-    var price = rev_lessonPrice_();
+    var price = rev_priceOfLesson_(lesson);
     if (price === null) return false;
     db_("Payments").prepare(["amount"]).update(row, { amount: price });
     return true;

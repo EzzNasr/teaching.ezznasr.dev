@@ -232,11 +232,11 @@ function handleRequestAccess(payload) {
       pay_method: typeof pi_cleanMethod_ === "function" ? pi_cleanMethod_(payload.pay_method) : "",
     });
     // Revenue.gs: write today's lesson price into the row's "amount" column (best effort, never blocks).
-    if (typeof rev_stampLessonPrice_ === "function") rev_stampLessonPrice_(row);
+    if (typeof rev_stampLessonPrice_ === "function") rev_stampLessonPrice_(row, lesson);
     return { ok: true, status: "pending", payment_id: id };
   });
   if (res && res.ok && res.status === "pending" && !res.duplicate) {
-    var lessonPrice = typeof rev_lessonPrice_ === "function" ? rev_lessonPrice_() : null;
+    var lessonPrice = typeof rev_priceOfLesson_ === "function" ? rev_priceOfLesson_(lesson) : null;
     _notifyAdmin("\ud83d\udcb3 <b>Payment request</b>\n\n\ud83d\udc64 " + _esc(found.display_name) + "\n\ud83d\udcf1 " + _esc(phone) +
       "\n\ud83d\udcd8 " + _esc(_prettyLesson(lesson)) + _paymentInfoLines({ scope: lesson, amount: lessonPrice }) +
       _payProofLines({ reference: reference, pay_txn_id: typeof pi_cleanTxnRef_ === "function" ? pi_cleanTxnRef_(payload.txn_id) : "", pay_method: typeof pi_cleanMethod_ === "function" ? pi_cleanMethod_(payload.pay_method) : "" }), res.payment_id);

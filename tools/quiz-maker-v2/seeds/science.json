@@ -12,7 +12,8 @@
        {"lessons": ["شرح", "تجميعات Give reason & What happens", "حل أسئلة", {"title": "امتحانين شاملين", "quiz": true}]},
        {"lessons": ["شرح", "تجميعات Give reason & What happens", "حل أسئلة", {"title": "امتحانين شاملين", "quiz": true}]},
        {"lessons": ["شرح", "تجميعات Give reason & What happens", "حل أسئلة", {"title": "امتحانين شاملين", "quiz": true}]}
-     ]},
+     ],
+     "sections": {"revisions": [{"slug": "exam-night-revision", "title": "مراجعة ليلة الامتحان"}]}},
     {"group": "secondary/grade-1-secondary",
      "title_format": "{title}",
      "quiz": false,

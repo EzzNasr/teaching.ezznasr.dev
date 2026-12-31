@@ -159,4 +159,29 @@ describe('who manages the cards', () => {
       .forEach(([x, d]) => refusesAndSavesNothing(be, x, d, p, null, who + ' ' + x)));
   });
 });
+
+describe('a lesson sold alone at its own price', () => {
+  const PRICED = Object.assign({ PAY_INSTRUCTIONS: 'السعر : 75 جنيه للدرس.', REV_LESSON_PRICE_EGP: '75' }, PAY);
+  const shop = () => { const be = start({ props: PRICED }); lockedVideos(be, A, B); return be; };
+  const box = (be, lesson, who) => be.send('get_video', { lesson, slot: 'lesson' }, who).pay_info;
+  const ask = (be, lesson, who) => { const r = be.send('request_access', Object.assign(proof(), { lesson }), who); ok(r.ok, JSON.stringify(r)); return Number(paymentRow(be, r.payment_id).amount); };
+
+  it('its page asks for that price, signed in or not, and the request is recorded with it', () => {
+    const be = shop(), sara = be.student('Sara'); made(be, { price: 10, lessons: [A] });
+    [box(be, A, sara), box(be, A)].forEach(t => { ok(/^السعر : 10 جنيه/.test(t), t); ok(/Chapter: pay 0101/.test(t), t); ok(!/75/.test(t), t); });
+    eq(ask(be, A, sara), 10);
+    eq([box(be, B, sara), ask(be, B, sara)], [PRICED.PAY_INSTRUCTIONS, 75]);
+  });
+
+  it('a payment text that already names the price is shown as it is', () => {
+    const be = shop(); made(be, { price: 10, lessons: [A], pay_info: 'السعر : 10 جنيه. حوّل على 0102' }); eq(box(be, A), 'السعر : 10 جنيه. حوّل على 0102');
+  });
+
+  it('the usual price stays when the package opens more, is switched off, or was removed', () => {
+    const usual = be => eq([box(be, A), ask(be, A, be.student('Sara'))], [PRICED.PAY_INSTRUCTIONS, 75]);
+    let be = shop(); made(be, { price: 10, lessons: [A, B] }); made(be, { price: 10, lessons: [S1 + '#ch1'] }); usual(be);
+    be = shop(); made(be, { price: 10, lessons: [A], on: false }); usual(be);
+    be = shop(); const p = made(be, { price: 10, lessons: [A] }); ok(be.send('admin_package_remove', { id: p.id }, be.owner).ok); usual(be);
+  });
+});
 finish();
