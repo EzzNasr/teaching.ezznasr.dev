@@ -66,8 +66,11 @@ PLAN = sl.planned(SEED)
 plan = [(x["group"], x["slug"], x["title"]) for x in PLAN]
 check("the science seed has lessons in both grades", SEED["subject"] == "science" and
       sorted({g for g, _s, _t in plan}) == sorted(GRADES), sorted({g for g, _s, _t in plan}))
-check("seeded folders are neutral (chapter-<n>-lesson-<m>)", all(re.fullmatch(r"chapter-\d+-lesson-\d+|ko-exams", s) for _g, s, _t in plan))
-prep = [x for x in PLAN if x["group"] == GRADES[0]]
+check("seeded folders are neutral (chapter-<n>-lesson-<m>)", all(re.fullmatch(r"chapter-\d+-lesson-\d+|ko-exams|exam-night-revision", s) for _g, s, _t in plan))
+prep = [x for x in PLAN if x["group"] == GRADES[0] and not x.get("section")]
+extra = [(x["slug"], x["title"], x["section"], x["quiz"], x["assignment"]) for x in PLAN if x["group"] == GRADES[0] and x.get("section")]
+check("3rd Prep: one revision outside the units, no quiz and no assignment",
+      extra == [("exam-night-revision", "مراجعة ليلة الامتحان", "revisions", False, False)], extra)
 check("3rd Prep is the teacher's list: 4 units x (شرح, تجميعات Give reason & What happens, حل أسئلة, امتحانين شاملين)",
       [x["title"] for x in prep[:4]] == ["Unit 1 | شرح", "Unit 1 | تجميعات Give reason & What happens", "Unit 1 | حل أسئلة", "Unit 1 | امتحانين شاملين"]
       and len(prep) == 16 and prep[-1]["slug"] == "chapter-4-lesson-4", [x["title"] for x in prep[:4]])
