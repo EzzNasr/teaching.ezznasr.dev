@@ -55,3 +55,4 @@ Older, hand-pasted deploys are recorded in `docs/attendance/decisions.md`.*
 | 2026-12-31 00:27 | 115 | `cf3e37d` | 114 | AccessOverview, SheetTools, StudentSummary | smoke green |
 | 2026-12-31 03:51 | 116 | `cfc2c64` | 115 | AccessOverview, SheetTools, StudentSummary, Tables | smoke green |
 | 2027-01-01 16:49 | 117 | `061a4ef` | 116 | Access, Packages, Revenue.gs, Videos | smoke green |
+| 2027-01-02 02:12 | 118 | `30bb6f5` | 117 | LessonKeys, Permissions, Quizzes, Routes, Tables, Teachers, TelegramNotify, ExamTimer (new) | smoke green |
