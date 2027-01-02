@@ -30,6 +30,12 @@ class QuizPublish:
             messagebox.showerror("No questions", "Add at least one question before generating.")
             return
 
+        try:
+            time_limit = self._time_limit()
+        except ValueError as e:
+            messagebox.showerror("Time limit", str(e))
+            return
+
         subject_slug = self._subject_slug()
         subject_title = self.subject_var.get()
         group_relpath = self._group_relpath()
@@ -61,6 +67,7 @@ class QuizPublish:
             "lesson_dir": lesson_dir, "location_label": location_label,
             "include_assignment": self.include_assignment_var.get(),
             "questions": copy.deepcopy(self.questions),
+            "time_limit_min": time_limit,
             "lesson_desc": self.lesson_desc_var.get().strip(),
             "section": self._section_id(),
             "assign_prompt": self.assign_prompt_var.get().strip(),
@@ -146,6 +153,12 @@ class QuizPublish:
         public, models = question_data.split_written_models(copy.deepcopy(self.questions))
         quiz_json = {"title": self.lesson_name_var.get().strip() or lesson_slug, "subject": subject_slug,
                      "lesson": lesson_slug, "questions": public}
+        try:
+            if self._time_limit() is not None:
+                quiz_json["time_limit_min"] = self._time_limit()
+        except ValueError as e:
+            messagebox.showerror("Time limit", str(e))
+            return
         rev = self._dirty_rev
 
         def task(job):

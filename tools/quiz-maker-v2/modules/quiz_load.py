@@ -62,7 +62,7 @@ class QuizLoad:
         # Everything that asks the backend runs off the Tk thread (modules/background.py); only reads, so the
         # user may cancel it. The form is only touched afterwards, in _apply_loaded_lesson().
         def fetch(job):
-            out = {"questions": questions, "models_error": None}
+            out = {"questions": questions, "models_error": None, "time_limit_min": 0}
             # After "Generate lesson files" has sent a quiz to the server, quiz.html holds only its title, subject
             # and lesson: the questions live on the server. Use that copy, so the list is not empty; keep what is in
             # the page when there is no server copy (older pages, or no Drive bridge).
@@ -74,6 +74,7 @@ class QuizLoad:
                     synced_quiz = None
                 if synced_quiz and isinstance(synced_quiz.get("questions"), list):
                     out["questions"] = synced_quiz["questions"]
+                    out["time_limit_min"] = synced_quiz.get("time_limit_min") or 0
                     if any(isinstance(q, dict) and q.get("type") == "written" for q in out["questions"]):
                         try:   # model answers live in WrittenModels, not in the quiz content
                             question_data.merge_written_models(out["questions"], drive_bridge.get_written_models(
@@ -144,6 +145,7 @@ class QuizLoad:
         self._snapshot()
         self.lesson_name_var.set(quiz_json.get("title") or lesson_slug.replace("-", " ").title())
         self.lesson_desc_var.set(lesson_desc)
+        self._set_time_limit(out["time_limit_min"])
         self._set_section(grade_page.lesson_section(
             lesson_paths.group_index_path(self.site_root_var.get().strip(), subject_slug, group_relpath), lesson_slug))
         self.video_url_var.set(video_url)

@@ -236,7 +236,7 @@ const EVERYTHING = {
   SubCards: `grade,key,name,price,pay_info,state\n${G1},ch3,,275,,on\n`,
   Payments: `payment_id,phone,name,scope,reference,note,status,created_at,decided_at,pay_txn_id,pay_method,amount\np1,1000000001,One,${G1}#p1,,,approved,2026-12-01 10:00:00,2026-12-01 11:00:00,0055,vf,200\n`,
   PayTxns: "txn_id,source,wallet,direction,amount,balance_after,chain,received_at,logged_at,status,payment_id,note,raw_text\n0055,phone,vf,in,200,900,ok,1/12 10:01,2026-12-01 10:01:00,used,p1,,you got 200\n",
-  Entitlements: `phone,scope,expires_at,granted_at,source\n1000000001,${G1}#p1,2026-12-31,2026-12-01 11:00:00,payment:p1\n`, QuizAccess: `phone,lesson,expires_at,granted_at,source\n1000000001,${G1}/loops,,,attendance\n`,
+  Entitlements: `phone,scope,expires_at,granted_at,source\n1000000001,${G1}#p1,2026-12-31,2026-12-01 11:00:00,payment:p1\n`, ExamStarts: `student_id,lesson,attempt_id,started_at,minutes,started_ms,submitted_at,late_min\n1000000001,${G1},exam-attempt-1,2026-12-01 12:00:00,120,1796119200000,2026-12-01 13:40:00,\n`, QuizAccess: `phone,lesson,expires_at,granted_at,source\n1000000001,${G1}/loops,,,attendance\n`,
   Groups: "group,phone,name,added_at\nSunday,1000000001,One,2026-11-01 10:00:00\nMath,01000000002,Two,\n", GroupOwners: "group,owner_id,created_at\nMath,01000000009,2026-11-01 10:00:00\n",
   GroupSettings: `group_key,group,weekday,time,review_lessons\nsunday,Sunday,0,16:30,"[""${G1}/loops""]"\n`, GroupGrants: `group_key,group,kind,target,expires_at,granted_at\nsunday,Sunday,access,${G1}#ch3,,\n`,
   NotifySettings: "group_key,enabled,hour,snooze_until\nsunday,TRUE,17,\n", FollowupTemplates: "key,body,updated_at\nwatch,Please watch,\nwatch:1000000009,My own text,\n",

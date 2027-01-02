@@ -65,6 +65,16 @@ class QuizForm:
         self.lesson_name_entry = tk.Entry(row2, textvariable=self.lesson_name_var)
         self.lesson_name_entry.pack(side="left", fill="x", expand=True)
 
+        row2b = tk.Frame(info_frame)
+        row2b.pack(fill="x", padx=8, pady=4)
+        tk.Label(row2b, text="Time limit:", width=14, anchor="w").pack(side="left")
+        self.time_limit_var = tk.StringVar()
+        self.time_limit_entry = tk.Entry(row2b, textvariable=self.time_limit_var, width=6)
+        self.time_limit_entry.pack(side="left")
+        tk.Label(row2b, text="minutes. Makes the quiz a timed exam: one try, a clock on screen, locked at the end. "
+                             "Blank = no limit.", fg="gray30", font=("TkDefaultFont", 8), justify="left",
+                 wraplength=430).pack(side="left", padx=6)
+
         row3 = tk.Frame(info_frame)
         row3.pack(fill="x", padx=8, pady=4)
         tk.Label(row3, text="Description:", width=14, anchor="w").pack(side="left")
@@ -304,6 +314,20 @@ class QuizForm:
         self._update_banner()
 
     # -- generation ---------------------------------------------------------
+
+    def _time_limit(self):
+        """Minutes for the quiz content: a number, 0 to remove the limit the loaded lesson had, None when it never had one.
+        Raises ValueError when the box holds something else."""
+        text = self.time_limit_var.get().strip()
+        if not text or text == "0":
+            return 0 if self._loaded_time_limit else None
+        if not text.isdigit() or int(text) > 600:
+            raise ValueError("The time limit is a whole number of minutes, up to 600 (or blank for no limit).")
+        return int(text)
+
+    def _set_time_limit(self, minutes):
+        self._loaded_time_limit = minutes or 0
+        self.time_limit_var.set(str(minutes) if minutes else "")
 
     def _section_id(self):
         """The Section box as grade_page.GRID_SECTIONS knows it; "" = by chapter."""

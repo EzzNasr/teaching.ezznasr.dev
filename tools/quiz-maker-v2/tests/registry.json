@@ -2492,6 +2492,17 @@
       ]
     },
     {
+      "id": "R-BEH-P13",
+      "title": "Site in a real browser: a timed exam, its clock and its lock",
+      "status": "active",
+      "needs": "playwright",
+      "owner": "behaviour",
+      "cmd": [
+        "python",
+        "../../tests/behaviour/pages/e2e_timed_exam.py"
+      ]
+    },
+    {
       "id": "R-BEH-P03",
       "title": "Site in a real browser: lesson videos, locks and parts",
       "status": "active",

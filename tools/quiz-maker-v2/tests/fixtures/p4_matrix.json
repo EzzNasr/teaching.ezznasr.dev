@@ -1061,6 +1061,14 @@
       "fields": {}
     },
     {
+      "action": "start_exam",
+      "rule": "PUB",
+      "needs": [],
+      "via": [],
+      "filter": null,
+      "fields": {}
+    },
+    {
       "action": "get_quiz_review",
       "rule": "PUB",
       "needs": [],

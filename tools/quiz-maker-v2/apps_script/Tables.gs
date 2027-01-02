@@ -42,6 +42,8 @@ var DB_TABLES = {
   Quizzes: { book: "students", columns: ["lesson", "locked", "updated_at"] },
   QuizContent: { book: "students", columns: ["lesson", "content_json", "updated_at"] },
   QuizAccess: { book: "students", columns: ["phone", "lesson", "expires_at", "granted_at", "source"] },
+  ExamStarts: { book: "students", columns: ["student_id", "lesson", "attempt_id", "started_at", "minutes", "started_ms", "submitted_at", "late_min"],
+    text: ["student_id", "attempt_id", "started_at", "submitted_at"] },
   WrittenModels: { book: "students", columns: ["lesson", "question_id", "max_marks", "model_answer", "prompt", "updated_at"], text: ["model_answer", "prompt"] },
   Groups: { book: "students", columns: ["group", "phone", "name", "added_at"] },
   GroupGrants: { book: "students", columns: ["group_key", "group", "kind", "target", "expires_at", "granted_at"] },

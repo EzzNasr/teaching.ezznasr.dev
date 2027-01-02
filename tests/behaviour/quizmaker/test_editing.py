@@ -548,7 +548,29 @@ def subject_list_page():
         check("delete removes only that card", "past-simple" not in page and page.count('href="/english/present-simple/"') == 1)
 
 
-run([grade_list, rename_and_move, overwrite_is_asked, missing_things, question_dialogs_keep_everything,
+def timed_exam():
+    """the time limit: saved with the quiz, comes back on load, and an emptied box removes it"""
+    with qm.Desk() as d:
+        stored = Stored(d.backend)
+        key = qm.GRADE1 + "/mid-year-exam"
+        new_lesson(d, "Mid Year Exam", time_limit="90")
+        check("the minutes go to the server with the quiz", stored.quiz[key].get("time_limit_min") == 90, stored.quiz[key])
+        d.press(d.quiz, "New lesson / clear form")
+        check("a new lesson starts without a limit", d.quiz.time_limit_var.get() == "")
+        load(d, "mid-year-exam")
+        check("loading the lesson shows its limit", d.quiz.time_limit_var.get() == "90", d.quiz.time_limit_var.get())
+        d.fill(d.quiz, time_limit="two hours")
+        d.backend.calls.clear()
+        d.press(d.quiz, "Generate lesson files")
+        check("words instead of a number are refused and nothing is sent", not d.backend.sent("admin_set_quiz_content"))
+        d.fill(d.quiz, time_limit="")
+        d.press(d.quiz, "Generate lesson files")
+        check("emptying the box removes the limit", stored.quiz[key].get("time_limit_min") == 0, stored.quiz[key])
+        new_lesson(d, "Plain Quiz")
+        check("an ordinary quiz says nothing about time", "time_limit_min" not in stored.quiz[qm.GRADE1 + "/plain-quiz"])
+
+
+run([timed_exam, grade_list, rename_and_move, overwrite_is_asked, missing_things, question_dialogs_keep_everything,
      reopen_and_save_again, reopen_without_bridge, older_quiz, drafts, assignment_settings, assignment_added_later,
      with_search_stamping, delete_and_recover, subject_list_page, refresh_keeps_the_choice, recover_onto_a_new_lesson,
      model_answers_not_read, another_assignment, preview_after_changing_folder])

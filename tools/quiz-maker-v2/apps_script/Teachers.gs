@@ -19,6 +19,7 @@ var P4T_PHONE_STORES = [
   { tab: "Entitlements", col: "phone" },
   { tab: "Payments", col: "phone" },
   { tab: "QuizAccess", col: "phone" },
+  { tab: "ExamStarts", col: "student_id" },
   { tab: "Groups", col: "phone" },
   { tab: "Attendance", col: "phone" },
   { tab: "WatchProgress", col: "phone" },
@@ -517,7 +518,7 @@ function p4_selfTest_team() {
   eq("phone landline refused", p4t_cleanPhone_("034567890"), "");
   eq("phone short refused", p4t_cleanPhone_("0101234"), "");
   eq("phone object refused", p4t_cleanPhone_({}), "");
-  eq("stores listed", P4T_PHONE_STORES.length, 11);
+  eq("stores listed", P4T_PHONE_STORES.length, 12);
   var out = bad.length ? "FAIL: " + bad.join(" | ") : "ALL PASS";
   Logger.log("p4_selfTest_team: " + out);
   return out;

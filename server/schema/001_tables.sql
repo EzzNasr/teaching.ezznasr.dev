@@ -282,6 +282,18 @@ create table quiz_access (
 create unique index quiz_access_one on quiz_access (student_id, lesson_id, (source = 'attendance'));
 create index quiz_access_lesson on quiz_access (lesson_id);
 
+-- A timed exam a student has started: one try each. It ends at started_at + minutes, or when handed in.
+create table exam_starts (
+  student_id    bigint not null references students (id),
+  lesson_id     bigint not null references lessons (id),
+  attempt_id    text not null unique,
+  started_at    timestamptz not null,
+  minutes       integer not null check (minutes > 0),
+  submitted_at  timestamptz,
+  late_min      integer,
+  primary key (student_id, lesson_id)
+);
+
 -- ===================================================================== groups
 
 -- Groups, GroupOwners, GroupSettings and NotifySettings were four tabs joined by the group's name. Now one row.

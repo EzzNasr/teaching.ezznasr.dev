@@ -10,6 +10,7 @@
   "tools/quiz-maker-v2/apps_script/CentreExams.gs",
   "tools/quiz-maker-v2/apps_script/Code.gs",
   "tools/quiz-maker-v2/apps_script/Core.gs",
+  "tools/quiz-maker-v2/apps_script/ExamTimer.gs",
   "tools/quiz-maker-v2/apps_script/Flags.gs",
   "tools/quiz-maker-v2/apps_script/Followup.gs",
   "tools/quiz-maker-v2/apps_script/FollowupLogic.gs",
@@ -51,7 +52,7 @@
   "tools/quiz-maker-v2/apps_script/WatchProgress.gs",
   "tools/quiz-maker-v2/apps_script/WrittenAnswers.gs"
  ],
- "count": 1356,
+ "count": 1365,
  "items": {
   "ATTACH_LIST_MAX": {
    "kind": "var",
@@ -252,6 +253,16 @@
    "kind": "var",
    "file": "tools/quiz-maker-v2/apps_script/Subscriptions.gs",
    "hash": "9273dbe30a2c815e"
+  },
+  "EXAM_LATE_AFTER_MS": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/ExamTimer.gs",
+   "hash": "71935c042adfa1e6"
+  },
+  "EXAM_MAX_MIN": {
+   "kind": "var",
+   "file": "tools/quiz-maker-v2/apps_script/ExamTimer.gs",
+   "hash": "2754b82b489a5899"
   },
   "FOLLOWUP_TEMPLATE_KEY_RE": {
    "kind": "var",
@@ -1628,6 +1639,11 @@
    "file": "tools/quiz-maker-v2/apps_script/Followup.gs",
    "hash": "fc801c55cab853ee"
   },
+  "_keepTimeLimit_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/Quizzes.gs",
+   "hash": "b896e8aa577573bf"
+  },
   "_lastSegment": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Followup.gs",
@@ -1746,7 +1762,7 @@
   "_notifyQuiz": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/TelegramNotify.gs",
-   "hash": "f1cb509fed6836cd"
+   "hash": "f3cefcdbe833719b"
   },
   "_notifySubmission": {
    "kind": "function",
@@ -3698,6 +3714,31 @@
    "file": "tools/quiz-maker-v2/apps_script/Code.gs",
    "hash": "ca42af9b6f8b839b"
   },
+  "exam_checkSubmit_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/ExamTimer.gs",
+   "hash": "25d1844268f3b9c9"
+  },
+  "exam_forPage_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/ExamTimer.gs",
+   "hash": "acba9d61ceac20e5"
+  },
+  "exam_handedIn_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/ExamTimer.gs",
+   "hash": "19729b1b0de8529f"
+  },
+  "exam_minutes_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/ExamTimer.gs",
+   "hash": "6cdd7b020ff8738b"
+  },
+  "exam_row_": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/ExamTimer.gs",
+   "hash": "35ee68e8427d82b3"
+  },
   "findPhoneCollisions": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Maintenance.gs",
@@ -4666,7 +4707,7 @@
   "handleAdminSetQuizContent": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Quizzes.gs",
-   "hash": "4f6e689ee8fc2a97"
+   "hash": "a99776e0f8633faa"
   },
   "handleAdminSetQuizLock": {
    "kind": "function",
@@ -4726,7 +4767,7 @@
   "handleGetQuizForPage": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Routes.gs",
-   "hash": "3ddf7261531696d4"
+   "hash": "24fae18294a189fd"
   },
   "handleGetQuizState": {
    "kind": "function",
@@ -4751,7 +4792,7 @@
   "handleGradeAndUploadQuizResult": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Routes.gs",
-   "hash": "f7c8c1e164162a87"
+   "hash": "a1cae3969e8a85df"
   },
   "handleLoginStudent": {
    "kind": "function",
@@ -4792,6 +4833,11 @@
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Accounts.gs",
    "hash": "d52f92f762a5fb38"
+  },
+  "handleStartExam": {
+   "kind": "function",
+   "file": "tools/quiz-maker-v2/apps_script/ExamTimer.gs",
+   "hash": "b803a025bf4e2f5a"
   },
   "handleTelegramUpdate": {
    "kind": "function",
@@ -5471,7 +5517,7 @@
   "p4_selfTest_team": {
    "kind": "function",
    "file": "tools/quiz-maker-v2/apps_script/Teachers.gs",
-   "hash": "867a0a21c34c6231"
+   "hash": "73d506be313d67d0"
   },
   "p4_selfTest_tg": {
    "kind": "function",

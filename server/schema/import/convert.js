@@ -14,7 +14,7 @@ class Skip extends Error {}
 class Merge extends Error {}
 
 const TABLES = ["students", "teacher_subjects", "sessions", "teacher_telegram", "lessons", "lesson_aliases", "quiz_contents", "videos",
-  "attachments", "written_models", "packages", "package_items", "sub_cards", "payments", "pay_txns", "entitlements", "quiz_access",
+  "attachments", "written_models", "packages", "package_items", "sub_cards", "payments", "pay_txns", "entitlements", "quiz_access", "exam_starts",
   "groups", "group_members", "group_lessons", "group_grants", "quiz_results", "submissions", "written_answers", "written_photos",
   "watch_progress", "lesson_attendance", "followup_templates", "parent_notifications", "monthly_reviews", "requirements",
   "group_requirements", "requirement_checks", "month_plans", "month_plan_lessons", "followup_notifications", "followup_done",
@@ -372,6 +372,19 @@ function convert(tabs, options = {}) {
       seen.set(key, { n: r.n, row: putId(table, g) });
     });
   }
+
+  // ---- timed exams: one try per student; when somebody has two rows, the last one counts, as today
+  const exams = new Map();
+  tab("ExamStarts", r => {
+    r.text("started_at");                                  // only for people reading the sheet: started_ms is the real one
+    const started = new Date(Number(r.text("started_ms")));
+    if (!(started.getTime() > 0)) throw new Bad("no start time");
+    const row = { student_id: r.person("student_id").id, lesson_id: r.lesson("lesson").id, attempt_id: r.text("attempt_id"), started_at: started.toISOString(),
+      minutes: Number(r.text("minutes")), submitted_at: r.stamp("submitted_at"), late_min: Number(r.text("late_min")) || null };
+    const key = row.student_id + "/" + row.lesson_id, old = exams.get(key);
+    if (old) { Object.assign(old.row, row); throw new Merge(`the same student and exam as row ${old.n}; the later one is kept`); }
+    exams.set(key, { n: r.n, row: put("exam_starts", row) });
+  });
 
   // ---- groups: four tabs, one row per group. A group is there only while the Groups tab has a member for it, as today.
   const spelling = new Map(), memberTab = tabs.Groups;

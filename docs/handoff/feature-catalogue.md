@@ -28,6 +28,7 @@ The Tests column names the registry group; the exact cases and what each checks 
 | A13 | Dark mode, Arabic + English wording | `assets/theme.js`, `theme.css` | | | |
 | A14 | SEO: sitemap, meta tags, 404 page | `tools/seo/`, `sitemap.xml`, `robots.txt`, `404.html` | | | |
 | A15 | Home-screen app (PWA): "no internet" page, guide for iPhone and Android | `sw.js`, `offline.html`, `app.html`, `icons/site.webmanifest`, registered in `assets/brand.js` | | | `R-PWA-1` |
+| A16 | Timed exam: a clock on screen, one try, bookmarks and a map of the questions, locked when handed in or at zero | `assets/quiz.js`, `quiz.html` per lesson; the minutes are set in the Quiz Maker ("Time limit") | `get_quiz`, `start_exam`, `upload_quiz_result`, `get_quiz_review` | needs `FF_DEFERRED_ANSWERS` | `R-BEH-P13` |
 
 ## B. Staff pages (`dashboard/`)
 

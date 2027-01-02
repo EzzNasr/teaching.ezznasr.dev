@@ -172,6 +172,16 @@ function _safeQuizContentJson(json) {
   return changed ? JSON.stringify(obj) : json;
 }
 
+// An editor that does not know about time limits (the web page for teachers, an older Quiz Maker) sends a quiz without the
+// field: the exam keeps the limit it has. Sending 0 removes it.
+function _keepTimeLimit_(json, saved) {
+  var old = null, quiz = JSON.parse(json);
+  try { old = JSON.parse(String(saved.content_json)); } catch (e) { return json; }
+  if (!old || !old.time_limit_min || !quiz || quiz.time_limit_min !== undefined) return json;
+  quiz.time_limit_min = old.time_limit_min;
+  return JSON.stringify(quiz);
+}
+
 function handleAdminSetQuizContent(payload) {
   _requireAdminAny(payload);
   var lesson = _lessonPath(payload.lesson);
@@ -180,6 +190,7 @@ function handleAdminSetQuizContent(payload) {
 
   var result = _withLock(function () {
     var table = db_("QuizContent"), found = _findQuizContentRow(table, lesson), now = _fmt(new Date(), TZ, true);
+    if (found) json = _keepTimeLimit_(json, table.whole(found));
     if (found) table.update(found._row, table.has("updated_at") ? { content_json: json, updated_at: now } : { content_json: json });
     else table.add({ lesson: lesson, content_json: json, updated_at: now });
     return { ok: true, lesson: lesson };

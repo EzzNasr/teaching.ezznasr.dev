@@ -125,6 +125,7 @@ const srv = http.createServer((req, res) => {
       }
       if (url.pathname === '/__test/world') return json({ now: NOW, lessons: L, people: Object.fromEntries(Object.entries(people).map(([k, p]) => [k, { name: p.name, phone: p.phone, password: p.password, hash: sha256(p.password) }])) });
       if (url.pathname === '/__test/rows') return json(be.rows(url.searchParams.get('tab')));
+      if (url.pathname === '/__test/wait') { be.wait({ minutes: Number(url.searchParams.get('minutes')) }); return json({ now: be.world.now }); }
       if (url.pathname === '/__test/tabs') return json(Object.keys(be.snapshot()));
       if (url.pathname === '/__test/telegram') return json(be.telegram().map(m => ({ chat: m.chat, text: m.text })));
       if (url.pathname === '/__test/tree') return json({ tree: siteFiles.map(p => ({ type: 'blob', path: p })) });

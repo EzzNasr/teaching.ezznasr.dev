@@ -98,6 +98,14 @@ Edit, then start it with `python tools/quiz-maker-v2/app_main.py`. Nothing to de
 builds sample pages and compares them with the saved ones in `golden/`. When you change a template on purpose, those samples must
 change too: look at each difference before you save it as the new expected page.
 
+## Timed exams
+
+- **Make one:** in the Quiz Maker, type the minutes in "Time limit". An empty box makes it an ordinary quiz again.
+- **More time for one student:** in the `ExamStarts` tab of the Students sheet, make the number in `minutes` larger on
+  that student's row. They refresh the page.
+- **A new try for one student:** delete their row in `ExamStarts`. Their first result stays in `QuizResults`.
+- Changing the time limit later does not change the clock of a student who has already started.
+
 ## Files that are made by a script
 
 | File | Made by | Edit instead |

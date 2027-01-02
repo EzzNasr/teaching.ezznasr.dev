@@ -19,6 +19,7 @@ class QuizDrafts:
             "lesson_name": self.lesson_name_var.get(),
             "section": self._section_id(),
             "lesson_desc": self.lesson_desc_var.get(),
+            "time_limit": self.time_limit_var.get(),
             "video_url": self.video_url_var.get(),
             "include_assignment": self.include_assignment_var.get(),
             "assign_prompt": self.assign_prompt_var.get(),
@@ -44,6 +45,7 @@ class QuizDrafts:
         self.lesson_name_var.set(state.get("lesson_name", ""))
         self._set_section(state.get("section", ""))
         self.lesson_desc_var.set(state.get("lesson_desc", ""))
+        self.time_limit_var.set(state.get("time_limit", ""))
         self.video_url_var.set(state.get("video_url", ""))
         self.include_assignment_var.set(state.get("include_assignment", True))
         self.assign_prompt_var.set(state.get("assign_prompt", ""))

@@ -35,6 +35,7 @@ session or token, decided by `p4_gate` and the handler's own check; **own** = ow
 | `upload_submission` | stu (same legacy rule) | Save homework (text, link, file) |
 | `upload_written_image` | stu | One handwritten-answer photo (max 2.5 MB, rate limited); `FF_CAMERA` |
 | `report_photos` | stu | Count the photos the server holds for an attempt, tell Telegram |
+| `start_exam` | stu | Starts this student's clock on a timed exam, once (`ExamTimer.gs`); the questions are sent only after it |
 | `get_quiz_review` | stu | Right / wrong per question, only after submitting |
 | `get_my_results` | stu | Own quiz and homework rows |
 | `get_written_image` | stu (own) or adm | Photo bytes |
@@ -133,7 +134,7 @@ it, and tests for each role (the P4 matrix test covers the table).
 
 | Spreadsheet | Tabs |
 |---|---|
-| Students (`STUDENTS_SHEET_ID`) | `Students`, `Videos`, `Lessons`, `Entitlements`, `Payments`, `Groups`, `GroupGrants`, `GroupOwners`, `GroupSettings`, `GroupRequirements`, `SubCards`, `Quizzes`, `QuizContent`, `QuizAccess`, `LessonTags`, `LessonRequirements`, `MonthLessons`, `RequirementChecks`, `Attendance`, `WatchProgress`, `FollowupTemplates`, `ParentNotifications`, `MonthlyReviews`, `Packages` (never delete rows: buyers' access reads them), `StudentEditLog`, `TeacherTelegram`, `WaOutbox` |
+| Students (`STUDENTS_SHEET_ID`) | `Students`, `Videos`, `Lessons`, `Entitlements`, `ExamStarts`, `Payments`, `Groups`, `GroupGrants`, `GroupOwners`, `GroupSettings`, `GroupRequirements`, `SubCards`, `Quizzes`, `QuizContent`, `QuizAccess`, `LessonTags`, `LessonRequirements`, `MonthLessons`, `RequirementChecks`, `Attendance`, `WatchProgress`, `FollowupTemplates`, `ParentNotifications`, `MonthlyReviews`, `Packages` (never delete rows: buyers' access reads them), `StudentEditLog`, `TeacherTelegram`, `WaOutbox` |
 | Data (`DATA_SHEET_ID`, falls back to the Students spreadsheet) | `QuizResults`, `Submissions`, `WrittenAnswers`, `WrittenModels`, `AuditLog` |
 | Attendance (`ATT_SHEET_ID`) | `AttStudents`, `AttDevices`, `AttRequests`, `AttRooms`, `AttSessions`, `AttCheckins`, `AttFlagLog`, `AttUsers` |
 

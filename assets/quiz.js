@@ -454,6 +454,17 @@
           function (data) {
             if (data && data.locked && data.session_replaced) { signedOut(); return; }
             if (data && data.locked) { renderLocked(session); return; }
+            if (data && data.timed && data.quiz) {      // a timed exam: the server keeps this student's clock
+              quiz.timed = data.timed; quiz.deferred = true; quiz.questions = data.quiz.questions || [];
+              if (mediaSlot) {                          // no solution video while the exam can still be taken
+                mediaSlot.setAttribute("data-vp-mounted", "1");
+                mediaSlot.style.display = "none";
+              }
+              var intro = document.querySelector("main .lede, .lede");
+              if (intro && /instant feedback/i.test(intro.textContent)) intro.textContent = "Timed exam · one try";
+              startDeferredQuiz(session);
+              return;
+            }
             var loaded = (data && data.quiz && data.quiz.questions) || legacyQuestions || null;
             if (!loaded || !loaded.length) { renderLoadError(session); return; }
             quiz.questions = loaded;
@@ -529,9 +540,35 @@
         ".qz-option--picked{border-color:var(--accent,#2563eb);background:var(--panel,var(--panel-soft))}" +
         ".qz-option--picked .qz-option__tag{color:var(--accent-strong,var(--accent,#2563eb))}" +
         ".qz-verdict__tag--pending{color:var(--ink-dim,#666)}" +
-        ".qz-review__item{margin:0 0 18px;padding-bottom:14px;border-bottom:1px dashed var(--line,#ccc)}" +
+        ".qz-review__item{scroll-margin-top:110px;outline-offset:6px;margin:0 0 18px;padding-bottom:14px;border-bottom:1px dashed var(--line,#ccc)}" +
         ".qz-review__line{font-size:14.5px;margin:4px 0;overflow-wrap:anywhere}" +
-        ".qz-nav{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}";
+        ".qz-nav{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}" +
+        // the clock sits under the site's own sticky header and stays in view while the student scrolls
+        ".qz-clock{position:sticky;top:0;z-index:30;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;" +
+          "padding:10px 16px;margin:0 0 14px;border:1px solid var(--line,#ccc);border-radius:10px;background:var(--panel,var(--bg,#fff));color:var(--ink,inherit)}" +
+        ".qz-clock__time{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;direction:ltr}" +
+        ".qz-clock__label{font-size:13.5px}" +
+        ".qz-clock--low{border-color:#b45309;background:#fef3c7;color:#713f12}" +
+        ".qz-clock--last{border-color:#b91c1c;background:#b91c1c;color:#fff}" +
+        ".qz-map{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px;margin-top:10px}" +
+        // fixed colours, the same in light and dark: white, blue, yellow, then green and red; a small sign too, not colour alone
+        ".qz-map button{position:relative;min-height:44px;border:1px solid #94a3b8;border-radius:8px;background:#fff;color:#0f172a;font:inherit;font-weight:600;cursor:pointer}" +
+        ".qz-map .is-done,.qz-legend .is-done{background:#1d4ed8;border-color:#1d4ed8;color:#fff}" +
+        ".qz-map .is-marked,.qz-legend .is-marked{background:#fde047;border-color:#ca8a04;color:#422006}" +
+        ".qz-map .is-done.is-marked{border:3px solid #1d4ed8}" +
+        ".qz-map .is-right,.qz-legend .is-right{background:#15803d;border-color:#15803d;color:#fff}" +
+        ".qz-map .is-wrong,.qz-legend .is-wrong{background:#b91c1c;border-color:#b91c1c;color:#fff}" +
+        ".qz-map .is-part,.qz-legend .is-part{background:#fdba74;border-color:#c2410c;color:#431407}" +
+        ".qz-map .is-wait,.qz-legend .is-wait{background:#cbd5e1;border-color:#64748b;color:#0f172a}" +
+        ".qz-map button::after{position:absolute;top:1px;right:4px;font-size:10px;line-height:1.3}" +
+        ".qz-map .is-marked::after{content:'\\2605'}.qz-map .is-right::after{content:'\\2713'}.qz-map .is-wrong::after{content:'\\2717'}" +
+        ".qz-map button[aria-current]{outline:3px solid var(--accent,#2563eb);outline-offset:2px}" +
+        ".qz-legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:6px 0 10px;font-size:13.5px}" +
+        ".qz-legend span{display:inline-flex;align-items:center;gap:6px}" +
+        ".qz-legend i{width:16px;height:16px;border:1px solid #94a3b8;border-radius:4px;background:#fff}" +
+        ".qz-bookmark[aria-pressed=true]{background:#fde047;border-color:#ca8a04;color:#422006}" +
+        ".qz-mapbox{margin-top:16px}.qz-mapbox summary{cursor:pointer;padding:10px 0}" +
+        ".qz-rules{margin:12px 0;padding-inline-start:20px}.qz-rules li{margin:6px 0}";
       document.head.appendChild(st);
     }
 
@@ -551,9 +588,10 @@
       var lessonPath = fullLessonPath();
       var draftKey = "teaching_quiz_draft:" + session.student_id + ":" + lessonPath;
       var qs = quiz.questions;
+      var timed = quiz.timed || null;       // { state: ready | running | over, minutes, count, attempt_id, remaining_ms, submitted }
       var st = {
         phase: "start",          // start | quiz | sending | sendfail | review
-        index: 0, answers: {}, clientId: null, startTime: null,
+        index: 0, answers: {}, marks: {}, clientId: null, startTime: null,
         widgets: {},             // qid -> capture widget (kept across navigation)
         error: "", busy: false, review: null, draft: null,
       };
@@ -562,7 +600,7 @@
         try { var d = JSON.parse(localStorage.getItem(draftKey) || "null"); return d && d.clientId && d.answers ? d : null; } catch (e) { return null; }
       }
       function saveDraft() {
-        try { localStorage.setItem(draftKey, JSON.stringify({ clientId: st.clientId, startTime: st.startTime, index: st.index, answers: st.answers })); } catch (e) { /* no storage: no draft */ }
+        try { localStorage.setItem(draftKey, JSON.stringify({ clientId: st.clientId, startTime: st.startTime, index: st.index, answers: st.answers, marks: st.marks })); } catch (e) { /* no storage: no draft */ }
       }
       function clearDraft() { try { localStorage.removeItem(draftKey); } catch (e) { /* ignore */ } }
       function post(payload, onBusy) {
@@ -570,13 +608,178 @@
       }
 
       st.draft = loadDraft();
-      render();
+      if (timed) openExam(); else render();
 
-      function render() { renderPage(); typeset(root); }
+      function render() { renderPage(); typeset(root); if (timed) showClock(); }
+
+      // ---- timed exam -----------------------------------------------------------------------------------------------
+      // The server's clock counts; this page only shows it. At zero the answers are handed in as they are.
+      var clock, ticking, deadline, said;
+      function openExam() {
+        var mine = timed.attempt_id && st.draft && st.draft.clientId === timed.attempt_id ? st.draft : null;
+        if (timed.state !== "ready") {
+          st.clientId = timed.attempt_id; st.startTime = timed.started_at;
+          st.answers = mine ? mine.answers : {}; st.marks = (mine && mine.marks) || {}; st.index = mine ? Math.min(Math.max(0, mine.index || 0), Math.max(0, qs.length - 1)) : 0;
+        }
+        if (timed.state === "running") { deadline = Date.now() + timed.remaining_ms; st.phase = "quiz"; saveDraft(); render(); startClock(); loadWidgets(); }
+        else if (timed.state === "ready") { st.phase = "examstart"; render(); }
+        else if (timed.submitted) { st.phase = "sending"; st.sendStep = "review"; render(); fetchReview(); }
+        else if (mine) submitD();                     // the time passed while the page was closed: send what was answered
+        else { st.phase = "examover"; render(); }
+      }
+
+      function renderExamStart() {
+        var err = el("div", { class: "qz-error", role: "alert" }, [st.error]);
+        var go = el("button", { class: "qz-next", type: "button" }, ["Start the exam / ابدأ الامتحان"]);
+        go.addEventListener("click", function () {
+          go.disabled = true; go.textContent = "Starting…"; err.textContent = "";
+          post({ action: "start_exam", lesson_path: lessonPath }).then(function (data) {
+            if (!data || data.locked || !data.timed || !data.quiz) { checkGateThenStart(session); return; }
+            timed = data.timed; quiz.questions = qs = data.quiz.questions || []; st.error = "";
+            openExam();
+          }, function (e) { st.error = (e && e.message) || "Couldn't reach the server. Try again."; render(); });
+        });
+        root.appendChild(card([
+          el("p", { class: "qz-question" }, [quiz.title || "Exam"]),
+          el("p", { class: "qz-lede" }, [timed.minutes + " minutes · " + timed.count + " questions · Signed in as " + session.student_name]),
+          el("ul", { class: "qz-rules" }, [
+            el("li", {}, ["The clock starts when you press Start and doesn't stop, even if you close the page."]),
+            el("li", {}, ["You can take this exam only once. When the time ends, your answers are sent and it locks."]),
+            el("li", {}, ["Written questions: answer on paper and add a photo before the time ends."]),
+          ]),
+          el("ul", { class: "qz-rules", dir: "rtl", lang: "ar" }, [
+            el("li", {}, ["الوقت بيبدأ لما تدوس ابدأ ومش بيقف حتى لو قفلت الصفحة."]),
+            el("li", {}, ["ليك محاولة واحدة بس. لما الوقت يخلص إجاباتك بتتبعت لوحدها والامتحان بيتقفل."]),
+            el("li", {}, ["الأسئلة المقالية: حل على ورق وارفع الصورة قبل ما الوقت يخلص."]),
+          ]),
+          err, el("div", { class: "qz-actions" }, [go]),
+        ]));
+      }
+
+      function renderExamOver() {
+        root.appendChild(card([
+          el("p", { class: "qz-question" }, ["Time is up: this exam is locked"]),
+          el("p", { class: "qz-lede" }, ["No answers were found on this device. If you took the exam on another device, open this page there to send them."]),
+          el("p", { class: "qz-lede", dir: "rtl", lang: "ar" }, ["الوقت خلص والامتحان اتقفل. لو حليت على جهاز تاني، افتح الصفحة دي منه عشان إجاباتك تتبعت."]),
+        ]));
+      }
+
+      function startClock() { clearInterval(ticking); said = null; ticking = setInterval(tick, 500); tick(); }
+      function left() { return Math.max(0, deadline - Date.now()); }
+      function clockText(ms) {
+        var s = Math.ceil(ms / 1000), h = Math.floor(s / 3600), two = function (n) { return (n < 10 ? "0" : "") + n; };
+        return (h ? h + ":" : "") + two(Math.floor(s / 60) % 60) + ":" + two(s % 60);
+      }
+      function examIsOpen() { return st.phase === "quiz" || st.phase === "confirm"; }
+      function showClock() {
+        if (!examIsOpen() || !deadline) return;
+        if (!clock) {
+          clock = el("div", { class: "qz-clock", id: "qz-clock" }, [
+            el("span", { class: "qz-clock__label" }, ["Time left / الوقت الباقي"]),
+            el("span", { class: "qz-clock__time", role: "timer" }, [""]),
+            el("span", { class: "qz-clock__label", role: "status" }, [""]),
+          ]);
+        }
+        var head = document.querySelector("header");      // stay below a header that is itself stuck to the top
+        var stuck = head && /sticky|fixed/.test(getComputedStyle(head).position) ? head.offsetHeight : 0;
+        clock.style.top = stuck + "px";
+        root.insertBefore(clock, root.firstChild);
+        paintClock();
+      }
+      function paintClock() {
+        var ms = left(), min = Math.ceil(ms / 60000);
+        clock.children[1].textContent = clockText(ms);
+        clock.className = "qz-clock" + (ms <= 60000 ? " qz-clock--last" : ms <= 600000 ? " qz-clock--low" : "");
+        var mark = min <= 1 ? 1 : min <= 5 ? 5 : min <= 10 ? 10 : null;      // spoken by a screen reader, once each
+        if (mark !== said) { said = mark; clock.children[2].textContent = mark ? (mark === 1 ? "Last minute!" : "Less than " + mark + " minutes left") : ""; }
+      }
+      function tick() {
+        if (!examIsOpen()) { clearInterval(ticking); return; }
+        paintClock();
+        if (left() > 0) return;
+        clearInterval(ticking);
+        leave(qs[st.index]); st.timeUp = true;
+        submitD();
+      }
+
+      // Every question at a glance: white = not answered, blue = answered, yellow = bookmarked. Tap one to go to it.
+      // After handing in (renderReview) the same map shows green = right and red = wrong.
+      function mapGrid(count, paint, go) {
+        var grid = el("div", { class: "qz-map" });
+        for (var i = 0; i < count; i++) (function (i) {
+          var b = el("button", { type: "button" }, [String(i + 1)]);
+          b.addEventListener("click", function () { go(i); });
+          grid.appendChild(b); paint(b, i);
+        })(i);
+        return grid;
+      }
+      function legend(list) {
+        return el("div", { class: "qz-legend" }, list.map(function (x) { return el("span", {}, [el("i", { class: x[0], "aria-hidden": "true" }), x[1]]); }));
+      }
+      function paintCell(b, i) {
+        var q = qs[i], ok = done(q), mark = !!st.marks[i];
+        b.className = (ok ? "is-done" : "") + (mark ? " is-marked" : "");
+        b.setAttribute("aria-label", "Question " + (i + 1) + (ok ? ", answered" : ", not answered") + (mark ? ", bookmarked" : ""));
+        if (i === st.index && st.phase === "quiz") b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
+      }
+      function examMap() {
+        st.grid = mapGrid(qs.length, paintCell, function (i) { leave(qs[st.index]); st.index = i; st.phase = "quiz"; st.error = ""; saveDraft(); render(); });
+        return el("div", {}, [legend([["", "Not solved / لسه"], ["is-done", "Solved / اتحل"], ["is-marked", "Bookmarked / للمراجعة"]]), st.grid]);
+      }
+      function repaintMap() { if (timed && st.grid) Array.prototype.forEach.call(st.grid.children, paintCell); }
+
+      function resultMap(items, boxes) {
+        function kind(it) { return it.status === "pending" ? "is-wait" : it.status === "graded" && !it.is_correct && it.awarded > 0 ? "is-part" : it.is_correct ? "is-right" : "is-wrong"; }
+        var words = { "is-right": "Right / صح", "is-wrong": "Wrong / غلط", "is-part": "Part of the marks / جزء من الدرجة", "is-wait": "Waiting for your teacher / مستني التصحيح" };
+        var used = Object.keys(words).filter(function (k) { return items.some(function (it) { return kind(it) === k; }); });
+        return el("div", { class: "qz-mapbox" }, [legend(used.map(function (k) { return [k, words[k]]; })), mapGrid(items.length, function (b, i) {
+          var k = kind(items[i]); b.className = k; b.setAttribute("aria-label", "Question " + (i + 1) + ", " + words[k].split(" /")[0].toLowerCase());
+        }, function (i) { boxes[i].scrollIntoView({ block: "start" }); boxes[i].focus({ preventScroll: true }); })]);
+      }
+      function done(q) { return q.type === "written" ? !!(st.widgets[q.qid] && st.widgets[q.qid].count()) : answered(q); }
+
+      function renderConfirm() {
+        root.appendChild(card([el("p", { class: "qz-question" }, ["Checking your photos…"])]));
+        loadWidgets().then(function () {
+          if (st.phase !== "confirm") return;
+          root.innerHTML = "";
+          var missing = qs.filter(function (q) { return !done(q); }).length;
+          var send = el("button", { class: "qz-next", type: "button" }, ["Hand in the exam / سلّم الامتحان"]);
+          send.addEventListener("click", function () { submitD(); });
+          var back = el("button", { class: "qz-retry", type: "button" }, ["← Keep solving"]);
+          back.addEventListener("click", function () { st.phase = "quiz"; render(); });
+          root.appendChild(card([
+            el("p", { class: "qz-question" }, [missing ? missing + " question" + (missing > 1 ? "s" : "") + " not answered yet" : "All questions answered"]),
+            el("p", { class: "qz-lede" }, ["After you hand it in, you can't change your answers or take it again."]),
+            examMap(),
+            el("div", { class: "qz-nav" }, [back, send]),
+          ]));
+          showClock();
+        });
+      }
+
+      // The photo boxes of all written questions, with the photos kept on this device, also after a refresh.
+      function loadWidgets() {
+        var written = qs.filter(function (q) { return q.type === "written"; });
+        if (!written.length) return Promise.resolve();
+        var all = loadCapture().then(function (cap) {
+          return Promise.all(written.map(function (q) { return widgetFor(cap, q).ready; }));
+        }).catch(function () { /* no camera tools: the answers still go */ });
+        return Promise.race([all, new Promise(function (go) { setTimeout(go, 6000); })]);     // never hold the answers back
+      }
+      // ---------------------------------------------------------------------------------------------------------------
+
+      function widgetFor(cap, q) {
+        if (!st.widgets[q.qid]) st.widgets[q.qid] = cap.createWidget({ key: draftKey + ":" + q.qid, max: q.max_images || 3, onChange: repaintMap });
+        return st.widgets[q.qid];
+      }
 
       function renderPage() {
         root.innerHTML = "";
         if (st.phase === "start") return renderStartD();
+        if (st.phase === "examstart") return renderExamStart();
+        if (st.phase === "examover") return renderExamOver();
+        if (st.phase === "confirm") return renderConfirm();
         if (st.phase === "review") return renderReview();
         if (st.phase === "sending" || st.phase === "sendfail") return renderSending();
         renderQuestionD();
@@ -631,8 +834,8 @@
       function renderQuestionD() {
         var q = qs[st.index];
         var body = el("div", { class: "qz-options" });
-        var nextBtn = el("button", { class: "qz-next", type: "button" }, [st.index + 1 >= qs.length ? "Submit quiz →" : "Next →"]);
-        function refresh() { nextBtn.disabled = !answered(q); }
+        var nextBtn = el("button", { class: "qz-next", type: "button" }, [st.index + 1 < qs.length ? "Next →" : timed ? "Finish →" : "Submit quiz →"]);
+        function refresh() { nextBtn.disabled = !timed && !answered(q); repaintMap(); }      // in an exam a question may be skipped
 
         if (q.type === "match") {
           var cur = Array.isArray(st.answers[q._i]) ? st.answers[q._i].slice() : q.rows.map(function () { return ""; });
@@ -650,8 +853,7 @@
           if (st.widgets[q.qid]) { slot.innerHTML = ""; slot.appendChild(st.widgets[q.qid].el); }
           else {
             loadCapture().then(function (cap) {
-              if (!st.widgets[q.qid]) st.widgets[q.qid] = cap.createWidget({ key: draftKey + ":" + q.qid, max: q.max_images || 3 });
-              slot.innerHTML = ""; slot.appendChild(st.widgets[q.qid].el);
+              slot.innerHTML = ""; slot.appendChild(widgetFor(cap, q).el);
             }, function (e) { slot.innerHTML = ""; slot.appendChild(el("div", { class: "qz-error" }, [e.message])); });
           }
         } else if (q.multi) {
@@ -689,10 +891,12 @@
         }
         nextBtn.addEventListener("click", function () {
           leave(q);
-          if (st.index + 1 >= qs.length) { st.error = ""; submitD(); return; }
+          if (st.index + 1 >= qs.length) { st.error = ""; if (timed) { st.phase = "confirm"; render(); } else submitD(); return; }
           st.index++; saveDraft(); render();
         });
         nav.appendChild(nextBtn);
+        if (timed) nav.appendChild(bookmarkButton());
+        st.grid = null;
         refresh();
 
         root.appendChild(el("div", { class: "qz-progress" }, ["Question " + (st.index + 1) + " of " + qs.length +
@@ -702,7 +906,32 @@
           body,
           st.error ? el("div", { class: "qz-error" }, [st.error]) : null,
           nav,
+          timed ? examTools() : null,
         ]));
+      }
+
+      // Under the question: the map, open unless the student folds it, and handing in early.
+      function examTools() {
+        var box = el("details", { class: "qz-mapbox" }, [el("summary", {}, ["All questions / كل الأسئلة"]), examMap()]);
+        box.open = !st.mapFolded;
+        box.addEventListener("toggle", function () { st.mapFolded = !box.open; });
+        var fin = el("button", { class: "qz-retry", type: "button", style: "margin-top:12px" }, ["Finish and hand in…"]);
+        fin.addEventListener("click", function () { leave(qs[st.index]); st.phase = "confirm"; render(); });
+        box.appendChild(fin);
+        return box;
+      }
+      function bookmarkButton() {
+        var b = el("button", { class: "qz-retry qz-bookmark", type: "button" }, [""]);
+        function paint() {
+          var on = !!st.marks[st.index];
+          b.textContent = on ? "★ Bookmarked / متعلّم" : "☆ Bookmark / علّم للمراجعة"; b.setAttribute("aria-pressed", String(on));
+        }
+        b.addEventListener("click", function () {
+          if (st.marks[st.index]) delete st.marks[st.index]; else st.marks[st.index] = true;
+          saveDraft(); paint(); repaintMap();
+        });
+        paint();
+        return b;
       }
 
       // 1) the answers, 2) photos for every written question (best effort), 3) the review.
@@ -710,7 +939,7 @@
       // The server pairs a photo with its answers by attempt_id, so the order is free.
       function submitD() {
         st.phase = "sending"; st.busy = false; st.photosLater = 0; render();
-        sendAnswers();
+        loadWidgets().then(sendAnswers);      // photos taken before a refresh are sent too
       }
 
       function sendPhotos() {
@@ -795,6 +1024,11 @@
       function fetchReview() {
         return post({ action: "get_quiz_review", lesson_path: lessonPath, client_id: st.clientId }).then(function (data) {
           st.review = data.review;
+          if (timed && mediaSlot && mediaSlot.style.display === "none") {      // handed in: the solution may be watched now
+            root.parentNode.insertBefore(mediaSlot, root.nextSibling);       // below the result
+            mediaSlot.style.display = ""; mediaSlot.removeAttribute("data-vp-mounted");
+            if (window.VideoSlot) window.VideoSlot.mountSlot(mediaSlot);
+          }
           saveLastAttempt(quiz, { score: data.review.score, total: data.review.total, date: isoDate(new Date(st.startTime)) });
           clearDraft();
           // Photos that did not go through stay on this device (and in the widgets) so they can be re-sent.
@@ -808,7 +1042,7 @@
       function renderSending() {
         var kids = [];
         if (st.phase === "sending") {
-          kids.push(el("p", { class: "qz-question" }, ["Submitting…"]));
+          kids.push(el("p", { class: "qz-question" }, [st.sendStep === "review" ? "Loading your answers…" : st.timeUp ? "Time is up. Sending your answers… / الوقت خلص، بنبعت إجاباتك" : "Submitting…"]));
           kids.push(el("div", { class: "qz-progress" }, [st.busy ? "Still saving — lots of results are coming in. Please keep this page open…" : "Sending your answers and photos. Please keep this page open."]));
         } else {
           kids.push(el("p", { class: "qz-question" }, [st.sendStep === "review" ? "Submitted — couldn't load your answers yet" : "Couldn't submit yet"]));
@@ -827,6 +1061,7 @@
           el("div", { class: "qz-summary__score" }, [rv.score + " / " + total]),
           el("div", { class: "qz-summary__label" }, [pct + "% · " + session.student_name + (rv.pending ? " · " + rv.pending + " answer" + (rv.pending > 1 ? "s" : "") + " waiting for your teacher to grade" : "")]),
         ];
+        if (timed) kids.push(el("div", { class: "qz-summary__label", dir: "auto" }, ["🔒 Handed in: this exam is now locked. / اتسلّم والامتحان اتقفل."]));
         if (st.photosLater) {
           var again = el("button", { class: "qz-next", type: "button" }, ["Send photos again"]);
           again.addEventListener("click", function () {
@@ -846,6 +1081,7 @@
             kids.push(inBtn);
           } else kids.push(again);
         }
+        var boxes = [], mapAt = kids.length;
         rv.items.forEach(function (it, k) {
           var tagText = it.status === "correct" ? "Correct" : it.status === "pending" ? "Pending grading"
             : it.status === "graded" ? (it.awarded + " / " + it.max) : "Not quite";
@@ -861,14 +1097,15 @@
             if (it.status !== "correct") lines.push(el("div", { class: "qz-review__line" }, ["Correct answer: ", it.correct_answer]));
           }
           if (it.explain) lines.push(el("span", { class: "qz-verdict__explain" }, [it.explain]));
-          kids.push(el("div", { class: "qz-review__item" }, [
+          kids.push(boxes[k] = el("div", { class: "qz-review__item", tabindex: "-1" }, [
             el("p", { class: "qz-question", rich: (k + 1) + ". " + it.question }),
             el("span", { class: "qz-verdict__tag qz-verdict__tag--" + tagClass }, [tagText]),
           ].concat(lines)));
         });
+        if (timed) kids.splice(mapAt, 0, resultMap(rv.items, boxes));
         kids.push(el("div", { class: "qz-nav" }, [
           el("a", { class: "qz-retry", href: "/dashboard/student.html", style: "text-decoration:none" }, ["My mistakes in the dashboard"]),
-          (function () {
+          timed ? null : (function () {
             var again = el("button", { class: "qz-retry", type: "button" }, ["Try again"]);
             again.addEventListener("click", function () {
               st.phase = "start"; st.review = null; st.answers = {}; st.index = 0; st.clientId = null; st.startTime = null; st.endTime = null; st.draft = null; render();

@@ -28,6 +28,7 @@ var ROUTES = {
   get_attachments: { run: "handleGetAttachments" },
   get_quiz_state: { run: "handleGetQuizState" },
   get_quiz: { run: "handleGetQuizForPage" },
+  start_exam: { run: "handleStartExam" },
   upload_quiz_result: { run: "handleGradeAndUploadQuizResult" },
   get_quiz_review: { run: "p2_get_quiz_review" },
   upload_submission: { run: "handleUploadSubmission" },
@@ -161,10 +162,13 @@ function handlePing(payload) {
 
 /** The quiz as the page may see it: without the answers when the server does the marking. */
 function handleGetQuizForPage(payload) {
-  return p2c_decorate_quiz(handleGetQuiz(payload), payload);
+  return exam_forPage_(p2c_decorate_quiz(handleGetQuiz(payload), payload), payload);
 }
 
 /** Marks the answers on the server when that is switched on, then saves the result. */
 function handleGradeAndUploadQuizResult(payload) {
-  return handleUploadQuizResult(p2c_prepare_quiz_payload(payload));
+  var exam = exam_checkSubmit_(payload);      // null: a quiz without a time limit
+  var saved = handleUploadQuizResult(p2c_prepare_quiz_payload(exam ? exam.payload : payload));
+  if (exam) exam_handedIn_(exam);
+  return saved;
 }

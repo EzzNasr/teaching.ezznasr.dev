@@ -120,6 +120,7 @@ function _studentYears_() {
 var MIGRATE_TARGETS = [
   { tab: "Entitlements", column: "scope" },
   { tab: "QuizAccess", column: "lesson" },
+  { tab: "ExamStarts", column: "lesson" },
   { tab: "Attendance", column: "lesson" },
   { tab: "WatchProgress", column: "lesson" },
   { tab: "Lessons", column: "lesson", unique: true },

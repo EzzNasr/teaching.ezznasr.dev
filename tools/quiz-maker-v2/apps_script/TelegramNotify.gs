@@ -160,7 +160,8 @@ function _notifyQuiz(payload, res) {
     var qs = Array.isArray(payload.questions) ? payload.questions : [];
     var score = _autoScoreLine(qs, payload.score, payload.total) + _writtenLine(qs, payload.photo_counts);
     _notifyAdmin("🧠 <b>Quiz completed</b>\n\n👤 " + _esc(payload.name || payload.student_id) +
-      "\n📘 " + _esc(_lessonWithTitle_(lesson, payload.quiz_title)) + score, undefined, _tgSubjectOfPayload_(payload));
+      "\n📘 " + _esc(_lessonWithTitle_(lesson, payload.quiz_title)) + score +
+      (payload.late_min ? "\n⏱ Arrived " + payload.late_min + " min after the time ended" : ""), undefined, _tgSubjectOfPayload_(payload));
   } catch (err) {
     console.error("notifyQuiz failed: " + err);
   }

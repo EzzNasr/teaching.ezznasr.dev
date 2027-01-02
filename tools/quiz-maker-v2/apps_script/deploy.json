@@ -26,6 +26,7 @@
     { "repo": "Quizzes.gs", "live": "Quizzes", "core": true },
     { "repo": "CentreExams.gs", "live": "CentreExams", "core": true },
     { "repo": "QuizAccess.gs", "live": "QuizAccess", "core": true },
+    { "repo": "ExamTimer.gs", "live": "ExamTimer", "core": true },
     { "repo": "Groups.gs", "live": "Groups", "core": true },
     { "repo": "Maintenance.gs", "live": "Maintenance", "core": true },
     { "repo": "Audit.gs", "live": "Audit", "core": true },

@@ -96,6 +96,11 @@ the phone, name or address is written once. "Person" below means `student_id`. A
 ### QuizAccess -> `quiz_access`
 - The same for locked quizzes, always one lesson. **Written by:** the quiz access page, groups, centre attendance.
 
+### ExamStarts -> `exam_starts`
+- **Holds:** when a student started a timed exam, its minutes, and when it was handed in. **Key:** student + lesson (one try each).
+  **Written by:** the exam page. **Size:** small.
+- **Traps:** `started_ms` is the real start, `started_at` is only for reading. Deleting a row gives that student a new try.
+
 ## Groups
 
 ### Groups, GroupOwners, GroupSettings, NotifySettings -> `groups`, `group_members`, `group_lessons`

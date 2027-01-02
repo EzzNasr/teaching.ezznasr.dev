@@ -108,7 +108,7 @@ The first lines of each file say what it is for.
 | Saved data | `Tables` (the data layer), `SheetTools`, `Maintenance` and `Recovery` (tools run by hand) |
 | People | `Accounts`, `Students`, `Roles`, `Teachers`, `TeacherScope`, `TeacherStats`, `SupportReset` |
 | Money and access | `Access`, `AccessOverview`, `BulkAccess`, `Subscriptions`, `Packages`, `Payments`, `PaymentIntake`, `Revenue` |
-| Lessons | `LessonKeys`, `LessonLocks`, `Videos`, `WatchProgress`, `Attachments`, `Quizzes`, `QuizAccess` |
+| Lessons | `LessonKeys`, `LessonLocks`, `Videos`, `WatchProgress`, `Attachments`, `Quizzes`, `QuizAccess`, `ExamTimer` |
 | Marks | `Uploads`, `WrittenAnswers`, `Grading`, `CentreExams`, `Results` |
 | Groups and follow-up | `Groups`, `Followup`, `StudentSummary`, `Requirements`, `FollowupRouter`, `FollowupLogic` (generated), `FollowupNotify`, `FollowupTeacher` |
 | Messages | `FollowupWhatsApp`, `InboxWake`, `TelegramNotify`, `TeacherTelegram` |

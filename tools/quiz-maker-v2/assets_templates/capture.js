@@ -303,8 +303,9 @@
     camBtn.addEventListener("click", function () { if (!camBox.hidden) return; openCamera(); });
 
     // restore a draft left by a reload / closed tab
+    var restored = Promise.resolve();
     if (key) {
-      draftLoad(key).then(function (d) {
+      restored = draftLoad(key).then(function (d) {
         if (!d || !d.items || !d.items.length || items.length) return;
         items = d.items.slice(0, max).map(function (i) { return { id: i.id, blob: i.blob, status: i.status === "ok" ? "ok" : "local", error: "" }; });
         say("Restored your photo" + (items.length > 1 ? "s" : "") + " from before."); render(); changed();
@@ -313,6 +314,7 @@
 
     return {
       el: wrap,
+      ready: restored.catch(function () { /* no draft */ }),   // settles once the photos kept on this device are back
       count: function () { return items.length; },
       pending: function () { return items.filter(function (i) { return i.status !== "ok"; }).length; },
       // send(item, base64) -> Promise. Resolves { ok, failed, error }.

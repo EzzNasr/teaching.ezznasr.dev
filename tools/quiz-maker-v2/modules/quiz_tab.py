@@ -44,6 +44,7 @@ class QuizTab(QuizForm, QuizLessons, QuizVideos, QuizLoad, QuizDrafts, QuizPubli
         # "this happens to reuse an existing folder name". Cleared by
         # _new_lesson() or whenever the form no longer matches it.
         self._editing = None
+        self._loaded_time_limit = 0           # the exam time of the loaded lesson, so an emptied box removes it
         widgets.enable_clipboard_shortcuts(self)
         self._build_form()
         self._bind_undo_redo()
@@ -51,7 +52,7 @@ class QuizTab(QuizForm, QuizLessons, QuizVideos, QuizLoad, QuizDrafts, QuizPubli
         self.dirty = False
         self._dirty_rev = 0
         self.on_dirty_changed = None          # app_main shows the marker in the header
-        for var in (self.section_var, self.lesson_name_var, self.lesson_desc_var, self.video_url_var, self.include_assignment_var,
+        for var in (self.section_var, self.lesson_name_var, self.lesson_desc_var, self.time_limit_var, self.video_url_var, self.include_assignment_var,
                     self.assign_prompt_var):
             var.trace_add("write", lambda *_a: self._mark_dirty())
 
@@ -145,6 +146,8 @@ class QuizTab(QuizForm, QuizLessons, QuizVideos, QuizLoad, QuizDrafts, QuizPubli
             "lesson": lesson_slug,
             "questions": public_questions,
         }
+        if inp.get("time_limit_min") is not None:      # a timed exam; left out, the server keeps the limit it has
+            quiz_json["time_limit_min"] = inp["time_limit_min"]
         track_class = site_assets.track_class_for_group(subject_slug, group_relpath)
         drive_cfg = common.get_drive_config(common.load_config())
 

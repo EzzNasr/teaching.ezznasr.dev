@@ -107,6 +107,7 @@ class QuizLessons:
         self.lesson_name_var.set("")
         self._set_section("")
         self.lesson_desc_var.set("")
+        self._set_time_limit(0)
         self.video_url_var.set("")
         self.quiz_solution_video_var.set("")
         self.include_assignment_var.set(True)
